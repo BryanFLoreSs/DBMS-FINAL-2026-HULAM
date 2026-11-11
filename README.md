@@ -18,8 +18,8 @@ PostgreSQL is the relational database. pgAdmin and psql are the proposed managem
 | Member | Proposed role for group confirmation |
 |---|---|
 | Bryan Flores | Project coordination and repository maintenance |
-| Greco Nonan | Requirements and documentation |
-| Kurt Vhasti Rapsing | Database planning and design |
+| Kurt Vhasti Rapsing | Requirements and documentation |
+| Greco Nonan| Database planning and design |
 | Dave Karl Sioco | Application integration and testing |
 
 ## Project status
