@@ -24,7 +24,7 @@ PostgreSQL is the relational database. pgAdmin and psql are the proposed managem
 
 ## Project status
 
-Day 1 project planning is complete. The team will review functional, non-functional, and data requirements in Day 2.
+Day 1 project planning is complete.
 
 - [Day 1 planning report](day-01/DBMS_Day01_HULAM.pdf)
 - `day-02/` and `day-03/` hold later activity reports.
