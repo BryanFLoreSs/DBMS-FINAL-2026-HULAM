@@ -82,3 +82,18 @@ A resident can act as both an owner and a borrower or renter using one account.
 6. A transaction progresses from awaiting release to released to returned. An actual return cannot precede release. Late returns retain the original due date.
 7. Deactivated accounts cannot sign in, and inactive listings cannot accept new requests or approvals. Historical records remain available to authorized users.
 8. Administrators can monitor transactions and review listings. The owners and requesters handle equipment handovers and payment.
+
+## Part 3 — Database Server and Hosting Planning
+
+| # | Planning item | Proposed setup |
+| --- | --- | --- |
+| 1 | Hosting type | Local, for development and the class demonstration. |
+| 2 | Database platform | Self-managed PostgreSQL. Use pgAdmin or `psql` for authorized maintenance. |
+| 3 | Operating system or environment | Existing macOS development computer on a private test LAN. The group will confirm the actual host and OS. |
+| 4 | Software and version | PostgreSQL 17 is the planned major version. Record the exact installed version during setup. |
+| 5 | Server resources | Plan for an existing host with at least 4 logical CPU cores, 8 GB RAM, and 20 GB free disk for the API, database, photo storage, and backup staging. Verify capacity before installation. |
+| 6 | Connectivity | Android and browser clients use HTTPS over the LAN to the API and dashboard. The API connects to PostgreSQL on the same host over loopback. |
+| 7 | Authentication and access control | Use application roles for residents and administrators. Give the API a restricted database login. Use a separate maintenance login for migrations and backups. Keep credentials outside Git. |
+| 8 | Network security | Restrict HTTPS access to the test LAN, bind PostgreSQL to loopback, and prevent inbound LAN access to its database port. Use a trusted test certificate on participating clients. |
+| 9 | Backup and recovery | Run a daily custom-format `pg_dump` plus a matching photo backup while writes are paused. Copy both to existing encrypted storage separate from the server, keep up to seven daily sets as space allows, and test `pg_restore` and photo recovery on a clean instance. Maintain role provisioning separately. |
+| 10 | Selection reason | An existing host is enough for class testing. A local setup allows the team to test LAN access and recovery without a subscription or new hardware. |

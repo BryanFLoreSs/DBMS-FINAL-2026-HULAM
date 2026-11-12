@@ -1,0 +1,28 @@
+flowchart TB
+    android["Resident Android app"]
+    browser["Administrator web browser"]
+
+    subgraph host["Local development host"]
+        api["Application server · API and dashboard"]
+        db["PostgreSQL 17 · hulam_db"]
+        data["Local database volume"]
+        photos["Local photo volume"]
+        job["Maintenance backup job"]
+        api -->|"SQL over loopback"| db
+        db -->|"Reads and writes"| data
+        api -->|"Reads and writes"| photos
+        job -->|"pg_dump over loopback"| db
+        job -->|"Copies photo files"| photos
+    end
+
+    backup["Separate encrypted backup drive"]
+    android -->|"HTTPS over test LAN"| api
+    browser -->|"HTTPS over test LAN"| api
+    job -->|"Database dump and matching photo copy"| backup
+
+    classDef endpoint fill:#e8f4f4,stroke:#307678,color:#142c3c;
+    classDef service fill:#e9f0fc,stroke:#3b5e9a,color:#142c3c;
+    classDef storage fill:#fff4dc,stroke:#a47325,color:#142c3c;
+    class android,browser endpoint;
+    class api,db,job service;
+    class data,photos,backup storage;
