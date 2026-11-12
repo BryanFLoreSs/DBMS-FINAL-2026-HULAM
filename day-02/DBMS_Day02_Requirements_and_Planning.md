@@ -97,3 +97,11 @@ A resident can act as both an owner and a borrower or renter using one account.
 | 8 | Network security | Restrict HTTPS access to the test LAN, bind PostgreSQL to loopback, and prevent inbound LAN access to its database port. Use a trusted test certificate on participating clients. |
 | 9 | Backup and recovery | Run a daily custom-format `pg_dump` plus a matching photo backup while writes are paused. Copy both to existing encrypted storage separate from the server, keep up to seven daily sets as space allows, and test `pg_restore` and photo recovery on a clean instance. Maintain role provisioning separately. |
 | 10 | Selection reason | An existing host is enough for class testing. A local setup allows the team to test LAN access and recovery without a subscription or new hardware. |
+
+## Part 4 — Physical Database Architecture Diagram
+
+![HULAM local database architecture](architecture/database-architecture.png)
+
+[Editable Mermaid source](architecture/database-architecture.mmd)
+
+The resident’s Android phone and the administrator’s browser connect to the application server over HTTPS on the private test LAN. The application server and PostgreSQL 17 run on the same local computer. The API reaches PostgreSQL through loopback, and the database and photos use local storage on the host. A scheduled backup job saves the database dump and its matching photo copy to a separate encrypted backup drive.
