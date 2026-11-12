@@ -28,21 +28,21 @@ Requested dates and owner-blocked dates include both endpoints. Application code
 should approve a request and create its equipment transaction in the same
 database transaction.
 
-## Group members
-
-| Member | Proposed role for group confirmation |
-|---|---|
-| Bryan Flores | Project coordination and repository maintenance |
-| Kurt Vhasti Rapsing | Requirements and documentation |
-| Greco Nonan| Database planning and design |
-| Dave Karl Sioco | Application integration and testing |
-
 ## Project status
 
-Day 1 project planning is complete.
+| Work | Status | What we did | Contributors recorded in Git |
+| --- | --- | --- | --- |
+| [Day 1 project plan](day-01/DBMS_Day01_HULAM.md) | Complete | Defined the project scope, target users, and core workflows. Selected PostgreSQL. | Bryan Flores |
+| [Day 2 requirements and database planning](day-02/DBMS_Day02_Requirements_and_Planning.md) | Ready for group review | Documented the requirements and the conceptual, logical, and physical database designs. Listed decisions the group still needs to confirm. | Bryan Flores, Greco Nonan |
+| [Physical architecture diagram](day-02/architecture/database-architecture.png) | Proposed | Mapped how the Android app and web dashboard reach the application server, PostgreSQL, and storage. Documented the local hosting and backup plan. | Bryan Flores |
+| [Day 2 group progress report](day-02/DBMS_Day02_Requirements_and_Planning.md#part-6--group-progress-report) | Ready for group review | Recorded completed work, problems, solutions, contributions, and next steps. | Bryan Flores |
+| [Initial PostgreSQL schema](database/001_initial_schema.sql) | Draft in repository | Added an initial SQL script for the core records and booking overlap checks. The final database design and testing are planned for a later phase. | Bryan Flores |
 
-- [Day 1 planning report](day-01/DBMS_Day01_HULAM.md)
-- `day-02/` and `day-03/` hold later activity reports.
-- `database-design/` and `database/` hold database models and implementation.
-- `screenshots/` holds GitHub evidence.
-- `progress-reports/` holds progress reports.
+## Group members and contributions
+
+| Member | Proposed role | Recorded contribution |
+| --- | --- | --- |
+| Bryan Flores | Project coordination and repository maintenance | Added the Day 1 plan, expanded the Day 2 requirements, and documented hosting, architecture, and group progress. Added the initial SQL draft. |
+| Greco Nonan | Database planning and design | Added and revised the conceptual, logical, and physical database planning section. |
+| Kurt Vhasti Rapsing | Requirements and documentation | Pending group confirmation. |
+| Dave Karl Sioco | Application integration and testing | Pending group confirmation. |
