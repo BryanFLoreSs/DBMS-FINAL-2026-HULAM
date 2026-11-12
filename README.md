@@ -2,6 +2,25 @@
 
 HULAM is a web and mobile tool and equipment rental and borrowing system for Barangay 10, Malaybalay City, Bukidnon. Residents use the Android app to list equipment, request available dates, and track returns. An authorized administrator uses the web dashboard to manage accounts, review listings, and monitor transactions.
 
+## Getting started
+
+1. Install Git, Flutter with its bundled Dart SDK, and the Android SDK. Use an Android emulator or connect a test phone with USB debugging enabled. Run `flutter doctor` to check the Android toolchain.
+2. Clone the `development` branch and run the Flutter starter:
+
+   ```sh
+   git clone --branch development https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM.git
+   cd DBMS-FINAL-2026-HULAM/mobile
+   flutter pub get
+   flutter analyze
+   flutter devices
+   flutter run
+   ```
+
+   If Flutter lists multiple devices, run `flutter run -d <device-id>` with the Android device ID. The starter opens a HULAM screen and runs without Supabase credentials.
+
+3. For backend work, read the [Supabase development notes](supabase/README.md) and use the group's development project with sample data. For dashboard work, check the [admin dashboard notes](admin-web/README.md) for the framework and hosting decisions still to confirm.
+4. Pick a [development issue](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues) and read the [repository instructions](AGENTS.md) before making changes.
+
 ## Objectives
 
 - Store accounts, equipment listings, photos, rental rates, and availability.
