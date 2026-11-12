@@ -32,6 +32,14 @@ Requested dates and owner-blocked dates include both endpoints. Application code
 should approve a request and create its equipment transaction in the same
 database transaction.
 
+## Development structure
+
+| Folder | Purpose |
+| --- | --- |
+| [`mobile/`](mobile/README.md) | Flutter starter for the resident Android app. |
+| [`admin-web/`](admin-web/README.md) | Admin dashboard scope and setup decisions. |
+| [`supabase/`](supabase/README.md) | Supabase development plan and migration guidance. |
+
 ## Project status
 
 | Work | Status | What we did | Contributors recorded in Git |
