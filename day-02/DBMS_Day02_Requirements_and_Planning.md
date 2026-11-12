@@ -510,3 +510,43 @@ Primary keys and unique constraints already create supporting indexes. Additiona
 | 8     | Network security                  | Restrict HTTPS access to the test LAN, bind PostgreSQL to loopback, and prevent inbound LAN access to its database port. Use a trusted test certificate on participating clients.                                                                                                                             |
 | 9     | Backup and recovery               | Run a daily custom-format `pg_dump` plus a matching photo backup while writes are paused. Copy both to existing encrypted storage separate from the server, keep up to seven daily sets as space allows, and test `pg_restore` and photo recovery on a clean instance. Maintain role provisioning separately. |
 | 10    | Selection reason                  | An existing host is enough for class testing. A local setup allows the team to test LAN access and recovery without a subscription or new hardware.                                                                                                                                                           |
+
+## PART 6 – GROUP PROGRESS REPORT
+
+### Completed activities
+
+- Finished the Day 1 project plan and identified the users, goals, and main features of HULAM.
+- Documented the Day 2 requirements and prepared the conceptual, logical, and physical database designs.
+- Prepared the local PostgreSQL hosting plan, backup procedure, and database architecture diagram.
+- Added the initial PostgreSQL schema for user accounts, equipment listings, availability, requests, and transactions.
+
+### Problems encountered
+
+- An owner could receive requests for the same equipment on overlapping dates. The database needed to prevent both requests from being approved for those dates.
+- Local and remote changes to the Day 2 report were committed separately, which blocked a normal Git push.
+
+### Solutions applied
+
+- Added database constraints to prevent overlapping approved reservations and to prevent reservations on dates blocked by the owner. These rules still need to be tested with sample data.
+- Merged the remote changes into the local branch to bring both sets of edits together.
+
+### Individual contributions
+
+| Group member | Contribution or assigned work |
+| --- | --- |
+| Bryan Flores | Expanded the requirements analysis, documented the hosting plan, added the architecture diagram, and wrote the initial PostgreSQL schema. |
+| Greco Nonan | Added and revised Part 2 of the Day 2 report, covering the database design. |
+| Kurt Vhasti Rapsing | Proposed role is requirements and documentation. Completed work is pending group confirmation. |
+| Dave Karl Sioco | Proposed role is application integration and testing. Completed work is pending group confirmation. |
+
+### Remaining tasks
+
+- Compare the initial schema with the database design and update the report where the table names, relationships, or rules differ.
+- Review the Day 2 report for duplicate sections and confirm each member's contributions.
+- Verify the schema on a clean PostgreSQL database and test the database backup and restore procedure.
+
+### Next development activities
+
+1. Set up a development database, run the schema, and add sample residents, listings, and requests.
+2. Test request approval, overlapping dates, owner-blocked dates, equipment release, and returns.
+3. Start the backend API for equipment listings and requests, then connect it to the Android app and web dashboard.
