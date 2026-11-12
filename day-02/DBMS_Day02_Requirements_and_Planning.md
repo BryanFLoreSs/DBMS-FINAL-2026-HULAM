@@ -83,8 +83,6 @@ A resident can act as both an owner and a borrower or renter using one account.
 7. Deactivated accounts cannot sign in, and inactive listings cannot accept new requests or approvals. Historical records remain available to authorized users.
 8. Administrators can monitor transactions and review listings. The owners and requesters handle equipment handovers and payment.
 
-## Part 2 - 
-# HULAM
 ## Part 2 – Three Database Planning Activities
 
 HULAM is a web and mobile tool and equipment rental and borrowing system for Barangay 10, Malaybalay City, Bukidnon. Residents use the Android app to list equipment, request available dates, and track returns. An authorized administrator uses the web dashboard to manage accounts, review listings, and monitor transactions.
