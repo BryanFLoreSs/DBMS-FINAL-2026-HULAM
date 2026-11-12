@@ -9,14 +9,18 @@ HULAM is a web and mobile tool and equipment rental and borrowing system for Bar
 - Prevent overlapping approvals and track equipment release, due dates, and returns.
 - Provide an admin dashboard for account, listing, and transaction monitoring.
 
+## Mobile app
+
+The resident Android app will use Flutter and Dart.
+
 ## Database and tools
 
-PostgreSQL is the relational database. pgAdmin and psql are the proposed management tools. dbdiagram.io is reserved for the later modeling phase.
+Supabase will host HULAM’s PostgreSQL database. The application server host, authentication, and photo storage are open for group confirmation. pgAdmin and psql are the proposed management tools. dbdiagram.io is reserved for the later modeling phase.
 
-## Database setup
+## Local SQL draft
 
 Run the [initial PostgreSQL schema](database/001_initial_schema.sql) from the
-repository root against an empty development database:
+repository root against an empty local development database:
 
 ```sh
 createdb hulam
@@ -34,7 +38,7 @@ database transaction.
 | --- | --- | --- | --- |
 | [Day 1 project plan](day-01/DBMS_Day01_HULAM.md) | Complete | Defined the project scope, target users, and core workflows. Selected PostgreSQL. | Bryan Flores |
 | [Day 2 requirements and database planning](day-02/DBMS_Day02_Requirements_and_Planning.md) | Ready for group review | Documented the requirements and the conceptual, logical, and physical database designs. Listed decisions the group still needs to confirm. | Bryan Flores, Greco Nonan |
-| [Physical architecture diagram](day-02/architecture/database-architecture.png) | Proposed | Mapped how the Android app and web dashboard reach the application server, PostgreSQL, and storage. Documented the local hosting and backup plan. | Bryan Flores |
+| [Physical architecture diagram](day-02/architecture/database-architecture.png) | Proposed | Mapped how the Android app and web dashboard reach the application server, PostgreSQL, and storage. Documented the Supabase database hosting plan and the backup decisions still to confirm. | Bryan Flores |
 | [Day 2 group progress report](day-02/DBMS_Day02_Requirements_and_Planning.md#part-6--group-progress-report) | Ready for group review | Recorded completed work, problems, solutions, contributions, and next steps. | Bryan Flores |
 | [Initial PostgreSQL schema](database/001_initial_schema.sql) | Draft in repository | Added an initial SQL script for the core records and booking overlap checks. The final database design and testing are planned for a later phase. | Bryan Flores |
 

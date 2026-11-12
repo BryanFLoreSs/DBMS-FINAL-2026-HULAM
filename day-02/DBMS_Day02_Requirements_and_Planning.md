@@ -94,7 +94,7 @@ The logical model targets third normal form. Photos and blocked periods occupy s
 
 ### C. Physical Database Design
 
-**Database platform** — PostgreSQL, the relational DBMS selected in Day 1. The diagram uses `hulam_db` as a working label. Confirm the deployment database name before setup. Day 1 identifies pgAdmin and `psql` for management and dbdiagram.io for later modeling.
+**Database platform** — PostgreSQL, the relational DBMS selected in Day 1. Supabase will host PostgreSQL for HULAM. Day 1 identifies pgAdmin and `psql` for management and dbdiagram.io for later modeling.
 
 | Data or access pattern | Proposed PostgreSQL design |
 | --- | --- |
@@ -105,27 +105,28 @@ The logical model targets third normal form. Photos and blocked periods occupy s
 | Release, due, return, and decision records | Use `TIMESTAMPTZ` for event timestamps, with Philippine time for local display. |
 | Approval integrity | Evaluate an approval transaction that locks the listing while checking existing reservations and owner-blocked periods. Confirm the approach during detailed design. |
 | Listing, availability, and history lookups | Consider indexes on listing ownership, request listing and requester, and blocked periods by listing. Review the need for category and review indexes if those records are adopted. |
-| Photo storage | Store the file reference in `listing_photos.image_location`. The architecture proposes local file storage and a matching photo backup. |
+| Photo storage | Store the file reference in `listing_photos.image_location`. The storage provider and photo backup procedure require group confirmation. |
 
 ## Part 3 — Database Server and Hosting Planning
 
 | Planning item | Proposed classroom setup |
 | --- | --- |
-| Host and platform | Use one available development computer for the application server and PostgreSQL on a private test LAN, subject to group confirmation. |
-| Software | Use PostgreSQL with pgAdmin or `psql` for authorized maintenance. The diagram shows PostgreSQL 17 as a proposed version. |
-| Capacity | Check CPU, memory, and free space on the proposed host. Size storage for database growth, photos, and backup staging using the expected classroom workload. |
-| Client connectivity | The Android app and web browser reach the application server over HTTPS on the test LAN. Verify that both test clients can trust the server certificate. |
-| Database connectivity | The application server reaches PostgreSQL over loopback. Restrict database connections to the host and use a restricted application login and separate maintenance access. |
-| Backup and recovery | Plan for `pg_dump` and a matching photo copy on separate encrypted storage. Confirm available storage, backup timing, retention, and who will test recovery with `pg_restore`. |
-| Reason for the proposal | A single local host can support a classroom demonstration if the group has suitable hardware, a private LAN, and backup storage. |
+| Database host | Supabase managed PostgreSQL. Confirm the project region, plan, and PostgreSQL version before setup. |
+| Application server | The API and administrator dashboard host require group confirmation. |
+| Client connectivity | The Flutter Android app and administrator browser connect to the application server over HTTPS. |
+| Database connectivity | The application server connects to Supabase PostgreSQL over TLS. Select the direct endpoint or session pooler based on host connectivity. Keep database credentials on the server. |
+| Backup and recovery | Confirm database backup coverage and retention for the selected Supabase plan. Confirm a separate photo backup and test how to restore both. |
+| Reason for the selection | Supabase provides a managed PostgreSQL server for the database selected in Day 1. |
+
+[Supabase database connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
 ## Part 4 — Physical Database Architecture Diagram
 
-![Proposed HULAM classroom architecture showing clients, application server, PostgreSQL, photo storage, and separate backup storage](architecture/database-architecture.png)
+![HULAM architecture showing the Flutter app and administrator browser connecting to the application server, which reaches Supabase PostgreSQL over TLS](architecture/database-architecture.png)
 
 [Editable Mermaid source](architecture/database-architecture.mmd)
 
-The diagram shows the proposed deployment and data flow. PostgreSQL and the application server share a local host. The Android app and browser connect to the application server, and the backup process copies the database dump and matching photos to separate storage.
+Supabase hosts the PostgreSQL database. The application server provides the API and administrator dashboard. The application server host and photo storage provider require group confirmation.
 
 ## Part 5 — GitHub Repository and Submission Evidence
 
@@ -183,6 +184,6 @@ The report and architecture diagram are in `day-02/`. The [Day 1 project plan](.
 | Requests and date boundaries | Confirm whether both boundary dates are occupied, whether same-day requests are allowed, whether owners may request their own items, and how changes to blocked dates affect existing reservations. |
 | Transactions and rental terms | Confirm when the transaction record is created, the exact statuses and transitions, how return deadlines and overdue items are handled, and the allowed rental rate units. |
 | Records and retention | Confirm when to archive or delete accounts, listings, photos, requests, transactions, and review records. |
-| Hosting, backup, and testing | Confirm the host, operating system, PostgreSQL version, LAN access, expected workload, photo storage limits, backup retention and recovery targets, and test devices. |
+| Hosting, backup, and testing | Confirm the application server host, classroom internet access, Supabase project region and plan, PostgreSQL version, authentication, photo storage, backup retention, and recovery testing. |
 | Submission evidence | Confirm the instructor's exact Part 5 requirements, including whether GitHub screenshots are required. |
 | Group contributions | Confirm Kurt Vhasti Rapsing's and Dave Karl Sioco's completed contributions before submission. |
