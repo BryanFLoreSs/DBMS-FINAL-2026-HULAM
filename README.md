@@ -15,7 +15,7 @@ The resident Android app will use Flutter and Dart.
 
 ## Database and tools
 
-Supabase will host HULAM’s PostgreSQL database. The application server host, authentication, and photo storage are open for group confirmation. pgAdmin and psql are the proposed management tools. dbdiagram.io is reserved for the later modeling phase.
+Supabase will provide HULAM’s managed backend and PostgreSQL database. The Flutter app and admin dashboard will call Supabase over HTTPS. Dashboard hosting and photo storage require group confirmation. pgAdmin and psql are the proposed management tools. dbdiagram.io is reserved for the later modeling phase.
 
 ## Local SQL draft
 
@@ -38,7 +38,7 @@ database transaction.
 | --- | --- | --- | --- |
 | [Day 1 project plan](day-01/DBMS_Day01_HULAM.md) | Complete | Defined the project scope, target users, and core workflows. Selected PostgreSQL. | Bryan Flores |
 | [Day 2 requirements and database planning](day-02/DBMS_Day02_Requirements_and_Planning.md) | Ready for group review | Documented the requirements and the conceptual, logical, and physical database designs. Listed decisions the group still needs to confirm. | Bryan Flores, Greco Nonan |
-| [Physical architecture diagram](day-02/architecture/database-architecture.png) | Proposed | Mapped how the Android app and web dashboard reach the application server, PostgreSQL, and storage. Documented the Supabase database hosting plan and the backup decisions still to confirm. | Bryan Flores |
+| [Physical architecture diagram](day-02/architecture/database-architecture.png) | Proposed | Mapped how the Flutter app and web dashboard reach Supabase. Documented database backups and restore testing. | Bryan Flores |
 | [Day 2 group progress report](day-02/DBMS_Day02_Requirements_and_Planning.md#part-6--group-progress-report) | Ready for group review | Recorded completed work, problems, solutions, contributions, and next steps. | Bryan Flores |
 | [Initial PostgreSQL schema](database/001_initial_schema.sql) | Draft in repository | Added an initial SQL script for the core records and booking overlap checks. The final database design and testing are planned for a later phase. | Bryan Flores |
 

@@ -1,18 +1,14 @@
 flowchart TB
     android["Resident Android app · Flutter"]
-    browser["Administrator web browser"]
-    api["Application server · API and dashboard<br/>Host to confirm"]
-    db["Supabase · Managed PostgreSQL"]
-    photos["Photo storage<br/>Provider to confirm"]
-
-    android -->|HTTPS| api
-    browser -->|HTTPS| api
-    api -->|PostgreSQL over TLS| db
-    api -->|Photo files| photos
-
+    browser["Administrator web dashboard<br/>Web host to confirm"]
+    supabase["Supabase managed backend<br/>Auth · Data API · PostgreSQL"]
+    backup["Encrypted backup storage<br/>Separate photo backup once storage is selected"]
+    android -->|HTTPS| supabase
+    browser -->|HTTPS| supabase
+    supabase -->|Dated schema and data exports| backup
     classDef endpoint fill:#e8f4f4,stroke:#307678,color:#142c3c;
     classDef service fill:#e9f0fc,stroke:#3b5e9a,color:#142c3c;
     classDef storage fill:#fff4dc,stroke:#a47325,color:#142c3c;
     class android,browser endpoint;
-    class api,db service;
-    class photos storage;
+    class supabase service;
+    class backup storage;

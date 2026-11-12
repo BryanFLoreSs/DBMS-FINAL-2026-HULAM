@@ -111,22 +111,27 @@ The logical model targets third normal form. Photos and blocked periods occupy s
 
 | Planning item | Proposed classroom setup |
 | --- | --- |
-| Database host | Supabase managed PostgreSQL. Confirm the project region, plan, and PostgreSQL version before setup. |
-| Application server | The API and administrator dashboard host require group confirmation. |
-| Client connectivity | The Flutter Android app and administrator browser connect to the application server over HTTPS. |
-| Database connectivity | The application server connects to Supabase PostgreSQL over TLS. Select the direct endpoint or session pooler based on host connectivity. Keep database credentials on the server. |
-| Backup and recovery | Confirm database backup coverage and retention for the selected Supabase plan. Confirm a separate photo backup and test how to restore both. |
-| Reason for the selection | Supabase provides a managed PostgreSQL server for the database selected in Day 1. |
+| Backend and database | Supabase hosts PostgreSQL and provides Auth and the Data API. Confirm the project region, plan, and database version. |
+| Client connectivity | The Flutter Android app and admin dashboard call Supabase over HTTPS with a publishable key. The dashboard still needs web hosting. |
+| Authorization | Use PostgreSQL row-level security and limited grants. Plan a database function that checks listing ownership and applies booking approval in a single transaction. Use Supabase Edge Functions if a workflow needs server-side secrets. |
+| Traffic routing | Use Supabase’s managed endpoints for the classroom workload. The plan uses no separate load-balancing server. |
+| Recovery | Export dated SQL backups and keep encrypted copies outside Git. Back up photo files separately once the storage provider is selected. |
 
-[Supabase database connection guide](https://supabase.com/docs/guides/database/connecting-to-postgres)
+### Backup and restore plan
+
+1. Export the schema and data with the Supabase CLI before schema changes and before the classroom demo. Confirm the retention period and backup owner with the group. If the selected plan includes daily managed backups, record its retention and restore options.
+2. Confirm how to recover Auth data and any custom roles or policies. Export photo files separately and keep them with the matching database backup date.
+3. Restore into an isolated test environment. Verify sign-in, resident and administrator permissions, booking records, and access to the matching photos. Record the result before relying on the backup.
+
+[Supabase backup and restore guide](https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore)
 
 ## Part 4 — Physical Database Architecture Diagram
 
-![HULAM architecture showing the Flutter app and administrator browser connecting to the application server, which reaches Supabase PostgreSQL over TLS](architecture/database-architecture.png)
+![HULAM clients connect to Supabase over HTTPS. SQL backups go to encrypted storage.](architecture/database-architecture.png)
 
 [Editable Mermaid source](architecture/database-architecture.mmd)
 
-Supabase hosts the PostgreSQL database. The application server provides the API and administrator dashboard. The application server host and photo storage provider require group confirmation.
+Supabase provides the API, authentication, and PostgreSQL database. The Flutter app and admin dashboard connect over HTTPS. The team exports SQL backups to separate encrypted storage.
 
 ## Part 5 — GitHub Repository and Submission Evidence
 
@@ -184,6 +189,6 @@ The report and architecture diagram are in `day-02/`. The [Day 1 project plan](.
 | Requests and date boundaries | Confirm whether both boundary dates are occupied, whether same-day requests are allowed, whether owners may request their own items, and how changes to blocked dates affect existing reservations. |
 | Transactions and rental terms | Confirm when the transaction record is created, the exact statuses and transitions, how return deadlines and overdue items are handled, and the allowed rental rate units. |
 | Records and retention | Confirm when to archive or delete accounts, listings, photos, requests, transactions, and review records. |
-| Hosting, backup, and testing | Confirm the application server host, classroom internet access, Supabase project region and plan, PostgreSQL version, authentication, photo storage, backup retention, and recovery testing. |
+| Hosting, backup, and testing | Confirm dashboard hosting, classroom internet access, the Supabase project region and plan, photo storage, backup ownership and retention, and a recovery test date. |
 | Submission evidence | Confirm the instructor's exact Part 5 requirements, including whether GitHub screenshots are required. |
 | Group contributions | Confirm Kurt Vhasti Rapsing's and Dave Karl Sioco's completed contributions before submission. |
