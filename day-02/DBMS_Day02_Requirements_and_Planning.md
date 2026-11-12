@@ -84,32 +84,41 @@ A resident can act as both an owner and a borrower or renter using one account.
 8. Administrators can monitor transactions and review listings. The owners and requesters handle equipment handovers and payment.
 
 ## Part 2 - 
-Part 2 – Three Database Planning Activities
+# HULAM
+## Part 2 – Three Database Planning Activities
+
 HULAM is a web and mobile tool and equipment rental and borrowing system for Barangay 10, Malaybalay City, Bukidnon. Residents use the Android app to list equipment, request available dates, and track returns. An authorized administrator uses the web dashboard to manage accounts, review listings, and monitor transactions.
 
 The following entities and fields are proposals for discussion. The ERD is not yet finalized.
-A. Conceptual Database Design
-1. Major Entities and Important Attributes
-Entity	Purpose	Important attributes
-User Account	Stores residents and authorized administrators. A resident may own equipment and borrow or rent equipment from others.	User ID, full name, contact number, email, password hash, address, account role, account status
-Equipment	Stores tools and equipment listed by residents.	Equipment ID, owner, category, name, description, condition, borrowing or rental option, rental rate, listing review status, listing status
-Equipment Category	Groups similar equipment for easier browsing.	Category ID, category name, description
-Equipment Photo	Stores references to photos attached to equipment listings.	Photo ID, equipment, photo location, display order
-Availability Block	Records dates when an owner makes equipment unavailable.	Block ID, equipment, start date and time, end date and time, reason
-Booking Request	Records a resident’s request to borrow or rent equipment for selected dates.	Request ID, equipment, requester, requested dates, request status, agreed rate, owner’s decision date
-Equipment Transaction	Tracks the actual release and return of equipment following an approved request.	Transaction ID, booking request, release date and time, due date and time, actual return date and time, release condition, return condition
 
+## A. Conceptual Database Design
 
-Proposed scope: Each equipment listing represents one physical item, and each booking request covers one item. If an owner has two identical drills, each drill receives a separate listing so its availability and return can be tracked individually.
-2. Relationships Between Entities
-- A user account may own several equipment listings.
-- An equipment category may contain several equipment listings.
-- An equipment listing may have several photos, availability blocks, and booking requests.
-- A user account may submit several booking requests.
-- A booking request belongs to one requester and one equipment listing.
-- An approved booking request may produce one equipment transaction when the equipment is released.
-- An administrator may review several listings through the web dashboard.
-3. Business Rules Affecting the Data
+### 1. Major Entities and Important Attributes
+
+| Entity | Purpose | Important attributes |
+|---|---|---|
+| **User Account** | Stores residents and authorized administrators. A resident may own equipment and borrow or rent equipment from others. | User ID, full name, contact number, email, password hash, address, account role, account status |
+| **Equipment** | Stores tools and equipment listed by residents. | Equipment ID, owner, category, name, description, condition, borrowing or rental option, rental rate, listing review status, listing status |
+| **Equipment Category** | Groups similar equipment for easier browsing. | Category ID, category name, description |
+| **Equipment Photo** | Stores references to photos attached to equipment listings. | Photo ID, equipment, photo location, display order |
+| **Availability Block** | Records dates when an owner makes equipment unavailable. | Block ID, equipment, start date and time, end date and time, reason |
+| **Booking Request** | Records a resident’s request to borrow or rent equipment for selected dates. | Request ID, equipment, requester, requested dates, request status, agreed rate, owner’s decision date |
+| **Equipment Transaction** | Tracks the actual release and return of equipment following an approved request. | Transaction ID, booking request, release date and time, due date and time, actual return date and time, release condition, return condition |
+
+**Proposed scope:** Each equipment listing represents **one physical item**, and each booking request covers one item. If an owner has two identical drills, each drill receives a separate listing so its availability and return can be tracked individually.
+
+### 2. Relationships Between Entities
+
+- A **user account** may own several equipment listings.
+- An **equipment category** may contain several equipment listings.
+- An **equipment listing** may have several photos, availability blocks, and booking requests.
+- A **user account** may submit several booking requests.
+- A **booking request** belongs to one requester and one equipment listing.
+- An **approved booking request** may produce one equipment transaction when the equipment is released.
+- An **administrator** may review several listings through the web dashboard.
+
+### 3. Business Rules Affecting the Data
+
 1. Only active resident accounts may list equipment or submit booking requests.
 2. A resident may act as both an equipment owner and a borrower or renter using the same account.
 3. A resident cannot request their own equipment.
@@ -117,7 +126,7 @@ Proposed scope: Each equipment listing represents one physical item, and each bo
 5. The requested end date and time must be later than the start date and time.
 6. Equipment may be offered for free borrowing, paid rental, or both.
 7. Free borrowing has an agreed rental rate of zero. Paid rental requires a positive agreed rate.
-8. Multiple pending requests may cover the same dates, but overlapping requests for the same item cannot both be approved.
+8. Multiple pending requests may cover the same dates, but **overlapping requests for the same item cannot both be approved**.
 9. An owner’s availability block must prevent approval of a request covering that blocked period.
 10. Approval must check availability again, even if the equipment appeared available when the request was submitted.
 11. Equipment can be released only against an approved booking request, with at most one transaction per request.
@@ -125,122 +134,153 @@ Proposed scope: Each equipment listing represents one physical item, and each bo
 13. An actual return date and time cannot be earlier than the release date and time.
 14. Administrators manage accounts, review listings, and monitor transactions. Owners remain responsible for approving or declining requests.
 15. Accounts and listings with transaction history should be deactivated or archived to preserve records.
-Proposed listing rule for group confirmation: New listings remain pending until an authorized administrator approves them for public display.
-4. Description of the Conceptual Database Model
+
+**Proposed listing rule for group confirmation:** New listings remain pending until an authorized administrator approves them for public display.
+
+### 4. Description of the Conceptual Database Model
+
 HULAM’s conceptual model centers on residents, their equipment, and booking requests. Residents publish equipment listings with photos, rental information, and availability. Other residents request specific dates, and equipment owners approve or decline those requests. Approved requests reserve the equipment, while equipment transactions record its release, due date, and return. Authorized administrators use the same stored records to manage accounts, review listings, and monitor activity through the web dashboard.
-B. Logical Database Design
-1. Proposed Entities, Attributes, and Keys
+
+## B. Logical Database Design
+
+### 1. Proposed Entities, Attributes, and Keys
+
 The following table uses proposed database table and column names.
-Proposed table	Proposed attributes	Candidate primary key	Possible foreign keys
-users	user_id, full_name, email, contact_number, password_hash, address, role, account_status, created_at, updated_at	user_id	None
-equipment_categories	category_id, category_name, description	category_id	None
-equipment	equipment_id, owner_id, category_id, equipment_name, description, condition_notes, offer_type, rental_rate, rate_unit, review_status, listing_status, reviewed_by, reviewed_at, created_at, updated_at	equipment_id	owner_id → users; category_id → equipment_categories; reviewed_by → users
-equipment_photos	photo_id, equipment_id, storage_key, display_order, uploaded_at	photo_id	equipment_id → equipment
-availability_blocks	block_id, equipment_id, start_at, end_at, reason, created_at	block_id	equipment_id → equipment
-booking_requests	request_id, equipment_id, requester_id, requested_start_at, requested_end_at, request_type, request_status, agreed_rate, agreed_rate_unit, request_notes, decision_at, created_at, updated_at	request_id	equipment_id → equipment; requester_id → users
-equipment_transactions	transaction_id, request_id, released_at, due_at, returned_at, release_condition, return_condition, notes	transaction_id	request_id → booking_requests
 
+| Proposed table | Proposed attributes | Candidate primary key | Possible foreign keys |
+|---|---|---|---|
+| **users** | user_id, full_name, email, contact_number, password_hash, address, role, account_status, created_at, updated_at | user_id | None |
+| **equipment_categories** | category_id, category_name, description | category_id | None |
+| **equipment** | equipment_id, owner_id, category_id, equipment_name, description, condition_notes, offer_type, rental_rate, rate_unit, review_status, listing_status, reviewed_by, reviewed_at, created_at, updated_at | equipment_id | owner_id → users; category_id → equipment_categories; reviewed_by → users |
+| **equipment_photos** | photo_id, equipment_id, storage_key, display_order, uploaded_at | photo_id | equipment_id → equipment |
+| **availability_blocks** | block_id, equipment_id, start_at, end_at, reason, created_at | block_id | equipment_id → equipment |
+| **booking_requests** | request_id, equipment_id, requester_id, requested_start_at, requested_end_at, request_type, request_status, agreed_rate, agreed_rate_unit, request_notes, decision_at, created_at, updated_at | request_id | equipment_id → equipment; requester_id → users |
+| **equipment_transactions** | transaction_id, request_id, released_at, due_at, returned_at, release_condition, return_condition, notes | transaction_id | request_id → booking_requests |
 
-If email is required and unique for every account, email is also a candidate key. However, user_id is the proposed primary key because an email address may change.
+If email is required and unique for every account, **email is also a candidate key**. However, `user_id` is the proposed primary key because an email address may change.
 
-equipment_transactions.request_id should be unique to enforce one transaction per booking request.
-2. Relationships and Cardinalities
-Relationship	Proposed cardinality	Meaning
-User → Equipment	1 to 0..many	One resident may own no equipment or several listings. Each listing has one owner.
-Category → Equipment	1 to 0..many	One category may classify several listings. Each listing belongs to one category.
-Equipment → Photo	1 to 0..many	One listing may have several photos. Each photo belongs to one listing.
-Equipment → Availability Block	1 to 0..many	One item may have several periods of owner-defined unavailability.
-User → Booking Request	1 to 0..many	One resident may submit several requests. Each request has one requester.
-Equipment → Booking Request	1 to 0..many	One item may receive several requests over time.
-Booking Request → Equipment Transaction	1 to 0..1	A request may have no release transaction or one release transaction.
-Administrator → Reviewed Equipment	0..1 to 0..many	A listing may await review or have one recorded reviewer; an administrator may review several listings.
+`equipment_transactions.request_id` should be unique to enforce one transaction per booking request.
 
+### 2. Relationships and Cardinalities
 
-3. Normalization Considerations
-The proposed design targets Third Normal Form (3NF).
-- First Normal Form: Each field holds one value. Equipment photos are separate rows rather than columns such as photo1, photo2, and photo3.
-- Second Normal Form: Each table describes its own subject, and its attributes depend on its primary key.
-- Third Normal Form: Related information stays in the appropriate table. For example, owner contact details remain in users, and category names remain in equipment_categories.
-Booking requests store agreed rates separately from the listing’s current rate. This preserves the terms of an existing booking if an owner later changes the advertised price.
-4. Data Redundancy Concerns
-Potential redundancy	Proposed approach
-Repeating owner names and contact details in every listing	Store owner_id and retrieve account details from users.
-Repeating category names across listings	Store category_id and maintain category names in a separate table.
-Repeating equipment descriptions in every request	Reference the equipment through equipment_id.
-Keeping separate resident, owner, and borrower accounts for the same person	Use one resident account; ownership and requests determine the person’s role in each activity.
-Storing an “available” flag that may conflict with booking dates	Calculate date availability from listing status, availability blocks, approved requests, and outstanding returns.
-Storing an overdue flag that may become outdated	Determine overdue status from due_at, returned_at, and the current time.
+| Relationship | Proposed cardinality | Meaning |
+|---|---|---|
+| User → Equipment | 1 to 0..many | One resident may own no equipment or several listings. Each listing has one owner. |
+| Category → Equipment | 1 to 0..many | One category may classify several listings. Each listing belongs to one category. |
+| Equipment → Photo | 1 to 0..many | One listing may have several photos. Each photo belongs to one listing. |
+| Equipment → Availability Block | 1 to 0..many | One item may have several periods of owner-defined unavailability. |
+| User → Booking Request | 1 to 0..many | One resident may submit several requests. Each request has one requester. |
+| Equipment → Booking Request | 1 to 0..many | One item may receive several requests over time. |
+| Booking Request → Equipment Transaction | 1 to 0..1 | A request may have no release transaction or one release transaction. |
+| Administrator → Reviewed Equipment | 0..1 to 0..many | A listing may await review or have one recorded reviewer; an administrator may review several listings. |
 
+### 3. Normalization Considerations
 
-Requested dates and actual release or return dates are stored separately because they represent different events. The transaction’s due_at records the actual agreed return deadline.
-C. Physical Database Design
-1. Selected DBMS and Database Name
-Item	Proposal
-Selected DBMS	PostgreSQL
-Database name	hulam_db
-Management tools	pgAdmin and psql
-Later modeling tool	dbdiagram.io
+The proposed design targets **Third Normal Form (3NF)**.
 
+- **First Normal Form:** Each field holds one value. Equipment photos are separate rows rather than columns such as `photo1`, `photo2`, and `photo3`.
+- **Second Normal Form:** Each table describes its own subject, and its attributes depend on its primary key.
+- **Third Normal Form:** Related information stays in the appropriate table. For example, owner contact details remain in `users`, and category names remain in `equipment_categories`.
 
-2. Proposed Data Types
-Data	Proposed PostgreSQL type	Examples
-Record identifiers	BIGINT GENERATED ALWAYS AS IDENTITY	user_id, equipment_id, request_id
-Foreign key identifiers	BIGINT	owner_id, equipment_id, requester_id
-Names	VARCHAR(150)	full_name, equipment_name
-Email address	VARCHAR(254)	email
-Contact number	VARCHAR(20)	contact_number; stored as text to preserve leading zeros and +63
-Password hash	TEXT	password_hash
-Address and descriptions	TEXT	address, description, condition notes
-Roles, statuses, and rental units	VARCHAR(30) with CHECK constraints	role, request_status, rate_unit
-Monetary rates	NUMERIC(10,2)	rental_rate, agreed_rate
-Dates and times	TIMESTAMPTZ	requested_start_at, released_at, due_at, returned_at
-Photo storage reference	TEXT	storage_key
-Photo display order	INTEGER	display_order
+Booking requests store **agreed rates** separately from the listing’s current rate. This preserves the terms of an existing booking if an owner later changes the advertised price.
 
+### 4. Data Redundancy Concerns
 
-Dates and times should be displayed to users in Philippine time (Asia/Manila).
-3. Proposed Constraints
-Constraint	Intended use
-PRIMARY KEY	Uniquely identifies each record.
-FOREIGN KEY	Ensures referenced users, equipment, categories, and requests exist.
-NOT NULL	Requires essential information, including owner, requester, equipment name, and requested dates.
-UNIQUE	Prevents duplicate required email addresses, category names, and multiple transactions for one request.
-CHECK	Limits roles, statuses, offer types, and rate units to allowed values.
-CHECK	Ensures rates are nonnegative and paid rental rates are positive.
-CHECK	Ensures end times follow start times and return times do not precede release times.
-Deletion restrictions	Protects accounts, equipment, and requests referenced by historical transactions.
+| Potential redundancy | Proposed approach |
+|---|---|
+| Repeating owner names and contact details in every listing | Store `owner_id` and retrieve account details from `users`. |
+| Repeating category names across listings | Store `category_id` and maintain category names in a separate table. |
+| Repeating equipment descriptions in every request | Reference the equipment through `equipment_id`. |
+| Keeping separate resident, owner, and borrower accounts for the same person | Use one resident account; ownership and requests determine the person’s role in each activity. |
+| Storing an “available” flag that may conflict with booking dates | Calculate date availability from listing status, availability blocks, approved requests, and outstanding returns. |
+| Storing an overdue flag that may become outdated | Determine overdue status from `due_at`, `returned_at`, and the current time. |
 
+Requested dates and actual release or return dates are stored separately because they represent different events. The transaction’s `due_at` records the actual agreed return deadline.
 
-Preventing overlapping approvals: The backend must perform approval inside a database transaction and lock the equipment record while checking approved bookings and availability blocks. This prevents two simultaneous approvals from reserving the same item.
+## C. Physical Database Design
 
-A PostgreSQL exclusion constraint on approved booking time ranges is also a proposed database safeguard. Its exact implementation will be decided during detailed modeling. Rules involving other tables—such as preventing residents from requesting their own equipment—require backend validation or database triggers rather than a simple row-level CHECK.
-4. Indexing Considerations
+### 1. Selected DBMS and Database Name
+
+| Item | Proposal |
+|---|---|
+| **Selected DBMS** | PostgreSQL |
+| **Database name** | `hulam_db` |
+| **Management tools** | pgAdmin and psql |
+| **Later modeling tool** | dbdiagram.io |
+
+### 2. Proposed Data Types
+
+| Data | Proposed PostgreSQL type | Examples |
+|---|---|---|
+| Record identifiers | `BIGINT GENERATED ALWAYS AS IDENTITY` | user_id, equipment_id, request_id |
+| Foreign key identifiers | `BIGINT` | owner_id, equipment_id, requester_id |
+| Names | `VARCHAR(150)` | full_name, equipment_name |
+| Email address | `VARCHAR(254)` | email |
+| Contact number | `VARCHAR(20)` | contact_number; stored as text to preserve leading zeros and `+63` |
+| Password hash | `TEXT` | password_hash |
+| Address and descriptions | `TEXT` | address, description, condition notes |
+| Roles, statuses, and rental units | `VARCHAR(30)` with `CHECK` constraints | role, request_status, rate_unit |
+| Monetary rates | `NUMERIC(10,2)` | rental_rate, agreed_rate |
+| Dates and times | `TIMESTAMPTZ` | requested_start_at, released_at, due_at, returned_at |
+| Photo storage reference | `TEXT` | storage_key |
+| Photo display order | `INTEGER` | display_order |
+
+Dates and times should be displayed to users in **Philippine time (`Asia/Manila`)**.
+
+### 3. Proposed Constraints
+
+| Constraint | Intended use |
+|---|---|
+| **PRIMARY KEY** | Uniquely identifies each record. |
+| **FOREIGN KEY** | Ensures referenced users, equipment, categories, and requests exist. |
+| **NOT NULL** | Requires essential information, including owner, requester, equipment name, and requested dates. |
+| **UNIQUE** | Prevents duplicate required email addresses, category names, and multiple transactions for one request. |
+| **CHECK** | Limits roles, statuses, offer types, and rate units to allowed values. |
+| **CHECK** | Ensures rates are nonnegative and paid rental rates are positive. |
+| **CHECK** | Ensures end times follow start times and return times do not precede release times. |
+| **Deletion restrictions** | Protects accounts, equipment, and requests referenced by historical transactions. |
+
+**Preventing overlapping approvals:** The backend must perform approval inside a database transaction and lock the equipment record while checking approved bookings and availability blocks. This prevents two simultaneous approvals from reserving the same item.
+
+A PostgreSQL exclusion constraint on approved booking time ranges is also a proposed database safeguard. Its exact implementation will be decided during detailed modeling. Rules involving other tables—such as preventing residents from requesting their own equipment—require backend validation or database triggers rather than a simple row-level `CHECK`.
+
+### 4. Indexing Considerations
+
 Proposed indexes should support the app’s browsing and the administrator’s monitoring tasks.
-Proposed index	Purpose
-Unique index on normalized email	Supports account lookup and prevents duplicate email registrations.
-equipment(owner_id)	Retrieves a resident’s equipment listings.
-equipment(category_id, listing_status)	Supports browsing equipment by category and status.
-equipment(review_status)	Retrieves listings awaiting administrator review.
-booking_requests(requester_id, request_status)	Retrieves a resident’s requests.
-booking_requests(equipment_id, request_status)	Retrieves requests for an owner’s equipment.
-availability_blocks(equipment_id, start_at, end_at)	Supports availability checks.
-Partial index on equipment_transactions(due_at) where returned_at IS NULL	Supports monitoring outstanding and overdue returns.
 
+| Proposed index | Purpose |
+|---|---|
+| Unique index on normalized email | Supports account lookup and prevents duplicate email registrations. |
+| `equipment(owner_id)` | Retrieves a resident’s equipment listings. |
+| `equipment(category_id, listing_status)` | Supports browsing equipment by category and status. |
+| `equipment(review_status)` | Retrieves listings awaiting administrator review. |
+| `booking_requests(requester_id, request_status)` | Retrieves a resident’s requests. |
+| `booking_requests(equipment_id, request_status)` | Retrieves requests for an owner’s equipment. |
+| `availability_blocks(equipment_id, start_at, end_at)` | Supports availability checks. |
+| Partial index on `equipment_transactions(due_at)` where `returned_at IS NULL` | Supports monitoring outstanding and overdue returns. |
 
 Primary keys and unique constraints already create supporting indexes. Additional indexes should be added only when needed because they consume storage and affect write performance.
-5. Storage Considerations
+
+### 5. Storage Considerations
+
 - Store account, listing, booking, and transaction records in PostgreSQL.
-- Store equipment photos in file or object storage and save their storage references in equipment_photos.
+- Store equipment photos in file or object storage and save their storage references in `equipment_photos`.
 - Compress uploaded photos and limit file size to control storage use.
 - Store password hashes instead of plain-text passwords.
 - Back up both the database and equipment photos.
 - Preserve transaction history when accounts or equipment listings are archived.
 - Estimate storage requirements after confirming the expected number of residents, listings, photos, and transactions.
-6. Database Hosting Environment
-Stage	Proposed environment
-Development and classroom testing	PostgreSQL on a development computer, managed using pgAdmin or psql.
-Shared testing or deployment	One centrally hosted PostgreSQL database accessible to the application backend. The hosting provider is still to be selected.
-Application access	The Android app and administrator web dashboard communicate with the backend API, which accesses PostgreSQL. Database credentials stay on the backend.
+
+### 6. Database Hosting Environment
+
+| Stage | Proposed environment |
+|---|---|
+| **Development and classroom testing** | PostgreSQL on a development computer, managed using pgAdmin or psql. |
+| **Shared testing or deployment** | One centrally hosted PostgreSQL database accessible to the application backend. The hosting provider is still to be selected. |
+| **Application access** | The Android app and administrator web dashboard communicate with the backend API, which accesses PostgreSQL. Database credentials stay on the backend. |
+
+This arrangement allows the Android app and web dashboard to use the same accounts, equipment availability, requests, and return records.
+
 
 ## Part 3 — Database Server and Hosting Planning
 
