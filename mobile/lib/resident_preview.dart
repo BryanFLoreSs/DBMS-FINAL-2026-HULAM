@@ -1,0 +1,600 @@
+import 'dart:ui' show ImageFilter;
+
+import 'package:flutter/material.dart';
+
+import 'sample_catalog.dart';
+
+const forest = Color(0xff235338);
+const _sage = Color(0xffe1ebdc);
+const _amber = Color(0xff7c4507);
+
+enum _Stage {
+  pending('Pending'),
+  declined('Declined'),
+  approved('Awaiting pickup'),
+  released('Released'),
+  returned('Returned');
+
+  const _Stage(this.label);
+  final String label;
+}
+
+enum _Page { explore, details, request, requests, owner }
+
+class _Booking {
+  _Booking(this.tool, this.dates);
+  final SampleTool tool;
+  final DateTimeRange dates;
+  _Stage stage = _Stage.pending;
+  DateTime? releasedAt;
+  DateTime? returnedAt;
+}
+
+class ResidentPreview extends StatefulWidget {
+  const ResidentPreview({super.key});
+
+  @override
+  State<ResidentPreview> createState() => _ResidentPreviewState();
+}
+
+class _ResidentPreviewState extends State<ResidentPreview> {
+  _Page _page = _Page.explore;
+  SampleTool _tool = catalog.first;
+  DateTimeRange? _dates;
+  _Booking? _booking;
+  String _query = '';
+  bool? _rentFilter;
+  final _search = TextEditingController();
+  final _scroll = ScrollController();
+  late final _today = DateUtils.dateOnly(DateTime.now());
+  late final _blocked = _day(4);
+
+  DateTime _day(int offset) =>
+      DateTime(_today.year, _today.month, _today.day + offset);
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _open(_Page page) {
+    setState(() => _page = page);
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+  }
+
+  String _date(DateTime date) =>
+      MaterialLocalizations.of(context).formatMediumDate(date);
+
+  String _range(DateTimeRange range) =>
+      '${_date(range.start)} – ${_date(range.end)}';
+
+  int _days(DateTimeRange range) {
+    final start = range.start;
+    final end = range.end;
+    return DateTime.utc(
+          end.year,
+          end.month,
+          end.day,
+        ).difference(DateTime.utc(start.year, start.month, start.day)).inDays +
+        1;
+  }
+
+  String? _conflict(SampleTool tool, DateTimeRange dates) {
+    if (tool == catalog.first &&
+        !_blocked.isBefore(dates.start) &&
+        !_blocked.isAfter(dates.end)) {
+      return 'The owner blocked ${_date(_blocked)}. Choose other dates.';
+    }
+    return null;
+  }
+
+  Future<void> _chooseDates() async {
+    final result = await showDateRangePicker(
+      context: context,
+      firstDate: _today,
+      lastDate: _day(90),
+      builder: (context, child) {
+        final theme = Theme.of(context);
+        return Theme(
+          data: theme.copyWith(
+            datePickerTheme: theme.datePickerTheme.copyWith(
+              rangePickerHeaderHeadlineStyle: theme.textTheme.titleMedium,
+            ),
+          ),
+          child: child!,
+        );
+      },
+      initialDateRange: _dates,
+    );
+    if (mounted && result != null) setState(() => _dates = result);
+  }
+
+  bool get _active =>
+      _booking != null &&
+      _booking!.stage != _Stage.declined &&
+      _booking!.stage != _Stage.returned;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = switch (_page) {
+      _Page.explore => 'Explore',
+      _Page.details => 'Equipment details',
+      _Page.request => 'Request dates',
+      _Page.requests => 'My requests',
+      _Page.owner => 'Owner workspace',
+    };
+    final isDetail = _page == _Page.details || _page == _Page.request;
+    return Scaffold(
+      extendBody: true,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        scrolledUnderElevation: 0,
+        flexibleSpace: const _Glass(child: SizedBox.expand()),
+        leading: isDetail
+            ? BackButton(
+                onPressed: () => _open(
+                  _page == _Page.request ? _Page.details : _Page.explore,
+                ),
+              )
+            : const Icon(Icons.handyman_outlined, color: forest),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        actions: const [
+          Padding(
+            padding: EdgeInsets.only(right: 16),
+            child: Center(child: Text('HULAM')),
+          ),
+        ],
+      ),
+      body: LayoutBuilder(
+        builder: (context, constraints) => ListView(
+          controller: _scroll,
+          padding: EdgeInsets.fromLTRB(
+            constraints.maxWidth > 720 ? (constraints.maxWidth - 680) / 2 : 16,
+            MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
+            constraints.maxWidth > 720 ? (constraints.maxWidth - 680) / 2 : 16,
+            126 + MediaQuery.viewPaddingOf(context).bottom,
+          ),
+          children: switch (_page) {
+            _Page.explore => _explore(),
+            _Page.details => _details(),
+            _Page.request => _request(),
+            _Page.requests => _tracking(owner: false),
+            _Page.owner => _tracking(owner: true),
+          },
+        ),
+      ),
+      bottomNavigationBar: _Glass(
+        child: SafeArea(
+          top: false,
+          child: isDetail
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                  child: _page == _Page.details
+                      ? FilledButton(
+                          onPressed: _active
+                              ? null
+                              : () => _open(_Page.request),
+                          child: Text(
+                            _active ? 'Request in progress' : 'Request dates',
+                          ),
+                        )
+                      : FilledButton(
+                          onPressed:
+                              _dates == null ||
+                                  _active ||
+                                  _conflict(_tool, _dates!) != null
+                              ? null
+                              : () {
+                                  _booking = _Booking(_tool, _dates!);
+                                  _open(_Page.requests);
+                                },
+                          child: const Text('Submit request'),
+                        ),
+                )
+              : NavigationBar(
+                  backgroundColor: Colors.transparent,
+                  surfaceTintColor: Colors.transparent,
+                  selectedIndex: switch (_page) {
+                    _Page.requests => 1,
+                    _Page.owner => 2,
+                    _ => 0,
+                  },
+                  onDestinationSelected: (index) => _open(
+                    [_Page.explore, _Page.requests, _Page.owner][index],
+                  ),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.search),
+                      label: 'Explore',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.event_note_outlined),
+                      label: 'My requests',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.inventory_2_outlined),
+                      label: 'Owner',
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _explore() {
+    final results = catalog.where((tool) {
+      return tool.name.toLowerCase().contains(_query.toLowerCase().trim()) &&
+          (_rentFilter == null || tool.rents == _rentFilter);
+    });
+    return [
+      const _Heading('Tools near you', 'Barangay 10 · Malaybalay City'),
+      TextField(
+        controller: _search,
+        decoration: const InputDecoration(
+          hintText: 'Search equipment',
+          prefixIcon: Icon(Icons.search),
+        ),
+        onChanged: (value) => setState(() => _query = value),
+      ),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Wrap(
+          spacing: 8,
+          children: [
+            for (final (label, value) in [
+              ('All', null),
+              ('Borrow', false),
+              ('Rent', true),
+            ])
+              ChoiceChip(
+                label: Text(label),
+                selected: _rentFilter == value,
+                onSelected: (_) => setState(() => _rentFilter = value),
+              ),
+          ],
+        ),
+      ),
+      if (results.isEmpty)
+        const _Panel(child: Text('No tools match your search.')),
+      for (final tool in results)
+        _Panel(
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _ToolPhoto(tool),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Tag(tool.offer),
+                    const SizedBox(height: 8),
+                    Text(
+                      tool.name,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 4),
+                    Text('Listed by ${tool.owner}'),
+                    const SizedBox(height: 12),
+                    FilledButton.tonal(
+                      onPressed: () {
+                        _tool = tool;
+                        _dates = null;
+                        _open(_Page.details);
+                      },
+                      child: const Text('View equipment'),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _details() => [
+    _Panel(padding: EdgeInsets.zero, child: _ToolPhoto(_tool)),
+    _Heading(_tool.name, 'Listed by ${_tool.owner}'),
+    _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _Tag(_tool.offer),
+          const SizedBox(height: 12),
+          Text(_tool.description),
+        ],
+      ),
+    ),
+    _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Heading('Availability', 'Check the pickup and return dates.'),
+          if (_tool == catalog.first) Text('Owner blocked ${_date(_blocked)}.'),
+          if (_dates != null) Text(_range(_dates!)),
+          if ((_dates == null ? null : _conflict(_tool, _dates!))
+              case final String message)
+            Text(message, style: const TextStyle(color: _amber)),
+          TextButton.icon(
+            onPressed: _chooseDates,
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: const Text('Check dates'),
+          ),
+        ],
+      ),
+    ),
+  ];
+
+  List<Widget> _request() {
+    final dates = _dates;
+    final error = dates == null ? null : _conflict(_tool, dates);
+    return [
+      _Heading('Review your request', _tool.name),
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              dates == null ? 'Choose pickup and return dates' : _range(dates),
+            ),
+            if (error != null)
+              Text(error, style: const TextStyle(color: _amber)),
+            TextButton.icon(
+              onPressed: _chooseDates,
+              icon: const Icon(Icons.calendar_month_outlined),
+              label: Text(dates == null ? 'Select dates' : 'Change dates'),
+            ),
+          ],
+        ),
+      ),
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Tag(_tool.offer),
+            if (_tool.rents && dates != null && error == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  '₱${_tool.rate * _days(dates)} total · ${_days(dates)} day(s)',
+                ),
+              ),
+            const SizedBox(height: 12),
+            const Text(
+              'The owner must approve your request to reserve the dates. Arrange pickup, return, and any payment directly with the owner.',
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _tracking({required bool owner}) {
+    final booking = _booking;
+    if (booking == null) {
+      return [
+        _Heading(
+          owner ? 'Incoming requests' : 'My requests',
+          owner ? 'Owner view · Preview' : 'Ana Santos · Preview',
+        ),
+        _Panel(
+          child: Text(
+            owner
+                ? 'No incoming requests.'
+                : 'You haven’t requested any equipment yet.',
+          ),
+        ),
+      ];
+    }
+    final stage = booking.stage;
+    final conflict = _conflict(booking.tool, booking.dates);
+    final due = booking.dates.end;
+    return [
+      _Heading(
+        owner ? 'Incoming request' : 'Request status',
+        owner ? 'Requested by Ana Santos' : 'Owner · ${booking.tool.owner}',
+      ),
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Tag(
+              stage.label,
+              attention: stage == _Stage.pending || stage == _Stage.declined,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              booking.tool.name,
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(_range(booking.dates)),
+            if (stage.index >= _Stage.approved.index)
+              Text('Return due ${_date(due)}'),
+          ],
+        ),
+      ),
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _Heading('Booking activity', 'Pickup and return records'),
+            const ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.send_outlined),
+              title: Text('Request submitted'),
+            ),
+            if (stage == _Stage.pending)
+              const Text('Waiting for the owner to decide.'),
+            if (stage == _Stage.declined)
+              const Text('The owner declined this request.'),
+            if (stage.index >= _Stage.approved.index)
+              const ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.check_circle_outline),
+                title: Text('Dates approved'),
+              ),
+            if (booking.releasedAt case final DateTime released)
+              Text('Released · ${_timestamp(released)}'),
+            if (booking.returnedAt case final DateTime returned)
+              Text('Returned · ${_timestamp(returned)}'),
+          ],
+        ),
+      ),
+      if (owner && stage == _Stage.pending)
+        _Panel(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (conflict != null) Text(conflict),
+              FilledButton(
+                onPressed: conflict == null
+                    ? () => setState(() => booking.stage = _Stage.approved)
+                    : null,
+                child: const Text('Approve request'),
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => booking.stage = _Stage.declined),
+                child: const Text('Decline request'),
+              ),
+            ],
+          ),
+        ),
+      if (owner && (stage == _Stage.approved || stage == _Stage.released))
+        _Panel(
+          child: FilledButton(
+            onPressed: () => setState(() {
+              if (stage == _Stage.approved) {
+                booking.releasedAt = DateTime.now();
+                booking.stage = _Stage.released;
+              } else {
+                booking.returnedAt = DateTime.now();
+                booking.stage = _Stage.returned;
+              }
+            }),
+            child: Text(
+              stage == _Stage.approved
+                  ? 'Mark as released'
+                  : 'Mark as returned',
+            ),
+          ),
+        ),
+    ];
+  }
+
+  String _timestamp(DateTime time) =>
+      '${_date(time)} · ${TimeOfDay.fromDateTime(time).format(context)}';
+}
+
+class _Glass extends StatelessWidget {
+  const _Glass({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceEffects =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.highContrastOf(context);
+    final surface = DecoratedBox(
+      decoration: BoxDecoration(
+        color: reduceEffects ? _sage : _sage.withValues(alpha: 0.88),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.68)),
+      ),
+      child: child,
+    );
+    return ClipRect(
+      child: reduceEffects
+          ? surface
+          : BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+              child: surface,
+            ),
+    );
+  }
+}
+
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child, this.padding = const EdgeInsets.all(18)});
+  final Widget child;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      elevation: 0,
+      color: Theme.of(context).colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(24),
+        side: const BorderSide(color: Color(0xffd3e0ce)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      margin: const EdgeInsets.only(bottom: 14),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.title, this.subtitle);
+  final String title;
+  final String subtitle;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: Theme.of(context).textTheme.headlineSmall
+              ?.copyWith(fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 4),
+        Text(subtitle),
+      ],
+    ),
+  );
+}
+
+class _Tag extends StatelessWidget {
+  const _Tag(this.label, {this.attention = false});
+  final String label;
+  final bool attention;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: attention ? const Color(0xffffecd0) : _sage,
+      borderRadius: BorderRadius.circular(30),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          color: attention ? _amber : forest,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ),
+  );
+}
+
+class _ToolPhoto extends StatelessWidget {
+  const _ToolPhoto(this.tool);
+  final SampleTool tool;
+
+  @override
+  Widget build(BuildContext context) => AspectRatio(
+    aspectRatio: 16 / 9,
+    child: Image.asset(tool.image, fit: BoxFit.cover, semanticLabel: tool.name),
+  );
+}

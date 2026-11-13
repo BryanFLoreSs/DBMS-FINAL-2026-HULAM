@@ -1,0 +1,54 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hulam/main.dart';
+
+void main() {
+  testWidgets('a request can be approved, released, and returned', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(const HulamApp());
+
+    Future<void> tap(String label, {bool scroll = false}) async {
+      final target = find.text(label).first;
+      if (scroll && target.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(target, 130);
+      }
+      if (scroll && target.hitTestable().evaluate().isEmpty) {
+        await tester.drag(find.byType(ListView).first, const Offset(0, -160));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+      await tester.tap(target.hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    }
+
+    await tap('View equipment', scroll: true);
+    await tap('Request dates');
+    await tap('Select dates');
+    final today = DateTime.now();
+    final day = find.text(today.day.toString()).hitTestable().first;
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.tap(day);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tap('Save');
+    await tap('Submit request');
+    expect(find.text('Pending'), findsOneWidget);
+
+    await tap('Owner');
+    await tap('Approve request', scroll: true);
+    expect(find.text('Awaiting pickup'), findsOneWidget);
+    await tap('Mark as released', scroll: true);
+    await tap('Mark as returned', scroll: true);
+    await tap('My requests');
+    expect(find.text('Returned'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}
