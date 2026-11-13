@@ -13,7 +13,7 @@ San Isidro College of Malaybalay Bukidnon, Inc. | School of Information Technolo
 
 **Intended environment** — Selected adult residents of Barangay 10 and an authorized administrator.
 
-**System description** — Residents use an Android app to list equipment, check availability, request dates, and track releases and returns. Owners approve or decline requests. An administrator uses a web dashboard to manage accounts, review listings, and monitor records. Users arrange pickup, returns, and payment directly.
+**System description** — Residents use a mobile app to list equipment, check availability, request dates, and track releases and returns. Owners approve or decline requests. An administrator uses a web dashboard to manage accounts, review listings, and monitor records. Users arrange pickup, returns, and payment directly.
 
 **Existing process** — The proposal describes residents asking neighbors and other contacts whether an item is available, how much it costs, and when it must be returned. Agreements are handled directly between residents.
 

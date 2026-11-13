@@ -1,4 +1,4 @@
-# HULAM Android App
+# HULAM Mobile App
 
 This Flutter starter is for residents who list equipment, request available dates, and track release and return.
 

@@ -112,7 +112,7 @@ The logical model targets third normal form. Photos and blocked periods occupy s
 | Planning item | Proposed classroom setup |
 | --- | --- |
 | Backend and database | Supabase hosts PostgreSQL and provides Auth and the Data API. Confirm the project region, plan, and database version. |
-| Client connectivity | The Flutter Android app and admin dashboard call Supabase over HTTPS with a publishable key. The dashboard still needs web hosting. |
+| Client connectivity | The Flutter mobile app and admin dashboard call Supabase over HTTPS with a publishable key. The dashboard still needs web hosting. |
 | Authorization | Use PostgreSQL row-level security and limited grants. Plan a database function that checks listing ownership and applies booking approval in a single transaction. Use Supabase Edge Functions if a workflow needs server-side secrets. |
 | Traffic routing | Use Supabase’s managed endpoints for the classroom workload. The plan uses no separate load-balancing server. |
 | Recovery | Export dated SQL backups and keep encrypted copies outside Git. Back up photo files separately once the storage provider is selected. |
@@ -131,7 +131,7 @@ The logical model targets third normal form. Photos and blocked periods occupy s
 
 [Editable Mermaid source](architecture/database-architecture.mmd)
 
-Supabase provides the API, authentication, and PostgreSQL database. The Flutter app and admin dashboard connect over HTTPS. The team exports SQL backups to separate encrypted storage.
+Supabase provides the API, authentication, and PostgreSQL database. The Flutter mobile app and admin dashboard connect over HTTPS. The diagram shows the current Android build target. The team exports SQL backups to separate encrypted storage.
 
 ## Part 5 — GitHub Repository and Submission Evidence
 
