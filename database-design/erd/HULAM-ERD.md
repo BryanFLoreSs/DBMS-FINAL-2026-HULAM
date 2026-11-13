@@ -337,6 +337,4 @@ Ref calendar_request: equipment_requests.request_id - equipment_calendar.request
 Ref calendar_availability: equipment_availability.availability_id - equipment_calendar.availability_id [delete: cascade]
 ```
 
-## 6. Documentation and maintenance
 
-When the database structure changes, update this DBML source, re-export `hulam-erd.png`, and update the shared diagram. The DBML describes the logical schema and documents PostgreSQL-specific constraints and triggers in notes; it is not a replacement for the full executable PostgreSQL SQL schema.
