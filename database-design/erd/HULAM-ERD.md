@@ -13,8 +13,7 @@ The database design models user accounts, equipment listings and categories, lis
 
 ## 2. ERD diagram and online reference
 
-**Interactive dbdiagram link:** [View the HULAM ERD](PASTE_YOUR_DBDIAGRAM_SHARE_LINK_HERE)  
-*Replace the placeholder above with the actual shareable dbdiagram.io project URL.*
+**Interactive dbdiagram link:** [View the HULAM ERD](https://dbdiagram.io/d/HULAM-6af5bbe8dec310ec25ee392a)
 
 **Diagram image:** Add the exported image at `hulam-erd.png` in the same folder as this README to display it below.
 
