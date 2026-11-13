@@ -18,7 +18,7 @@ The database design models user accounts, equipment listings and categories, lis
 
 **Diagram image:** Add the exported image at `hulam-erd.png` in the same folder as this README to display it below.
 
-![HULAM Entity Relationship Diagram](hulam-erd.png)
+![HULAM Entity Relationship Diagram](HULAM.png)
 
 ## 3. Database entities
 
