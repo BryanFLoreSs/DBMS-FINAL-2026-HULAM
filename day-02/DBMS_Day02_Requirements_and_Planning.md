@@ -1,4 +1,4 @@
-# HULAM — Day 2 Requirements Analysis and Database Planning
+# HULAM — Day 2 Requirements Analysis and Database Planning.
 
 **Database Management Systems · Group HULAM**
 
