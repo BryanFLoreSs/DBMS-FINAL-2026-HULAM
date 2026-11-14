@@ -22,6 +22,56 @@ Sign in → Explore ───────→ Equipment details → Request dates
 | Incoming requests (#32) | Requester, item, requested dates, approve and decline | No requests, decision saved, shared day or owner-block conflict |
 | Handover (#33, #43) | Item and borrower, due date, deposit state, release and return controls | Deposit pending → release disabled. Deposit confirmed → release available. Released → return available. The group still needs to approve when the gate applies and how deposits are confirmed and refunded. |
 
+### Resident screen sketches · Issue #44
+
+In this sample, Ana Reyes requests a cordless drill from Marco Santos for November 18–19. The same booking follows both residents through the flow.
+
+```text
+SIGN IN (#29)                  EXPLORE (#31)
+HULAM                          [ Search: cordless drill ]
+[ Email                  ]     [ Borrow ] [ Rent ] [ Dates ]
+[ Password               ]     1 result
+[ Sign in ]                    Cordless drill · Marco Santos
+Error: Check your credentials.  [ View listing ]
+On success → Explore            Explore | My requests | Owner
+
+LISTING DETAILS (#31)          REQUEST DATES (#31)
+Cordless drill · Marco Santos   Cordless drill
+Available: Nov 18–19           [ Nov 18 ] → [ Nov 19 ]
+[ Request dates ]              [ Submit request ]
+                                On success → My requests
+
+MY REQUESTS (#31, #33)
+Cordless drill · Nov 18–19
+Pending → Approved · Awaiting pickup
+[ View pickup and return timeline ]
+```
+
+```text
+MY LISTINGS (#30)              ADD / EDIT LISTING (#30)
+Cordless drill · Active        [ Name: Cordless drill ]
+[ Add listing ] [ Edit ]       [ Description ] [ Offer ] [ Rate ]
+                                [ Save ] [ Photos ] [ Block dates ]
+
+MANAGE PHOTOS (#30)             BLOCK DATES (#30)
+Cordless drill                 [ Start ] → [ End ]
+[ Photo preview ]              [ Save unavailable dates ]
+[ Add photo ] [ Remove photo ]  Conflict: Dates overlap a reservation.
+
+INCOMING REQUESTS (#32)         REVIEW REQUEST (#32)
+Ana Reyes · Cordless drill      Ana Reyes · Cordless drill
+Nov 18–19 · Pending             Nov 18–19
+[ Review ]                      [ Decline ] [ Approve ]
+                                Approved → Release / Return
+                                Conflict → Dates already reserved.
+
+TRANSACTION DETAILS (#33)
+Cordless drill · Ana Reyes · Nov 18–19
+Deposit confirmed → [ Release ]
+Released · Due Nov 19 → [ Record return ]
+Returned → Show recorded return time
+```
+
 ### Owner handover · Issue #43
 
 From **Owner → Incoming requests → Release / Return**, open an approved request that requires a deposit. Both sketches show the same sample booking before pickup.
@@ -57,5 +107,26 @@ Admin sign in → Dashboard
 | Accounts (#34) | Search, name, role, status, account detail, status action | Loading, no matches, save failure |
 | Listing reviews (#34) | Listing, owner, photos, review history, review form | Empty queue, review saved, save failure |
 | Transactions (#34) | Filters, item, participants, state, due date, activity | Empty results, released, returned, overdue if approved |
+
+### Administrator screen sketches · Issue #44
+
+```text
+ADMIN SIGN IN (#34)             DASHBOARD (#34)
+[ Email                   ]    [ Accounts ] [ Listings ] [ Transactions ]
+[ Password                ]
+[ Sign in ]
+
+ACCOUNTS (#34)                  LISTING REVIEWS (#34)
+[ Search: Ana Reyes ]          Cordless drill · Marco Santos
+Ana Reyes · Active             [ Photo ] [ Review history ]
+[ Account details ]            [ Review notes ] [ Record review ]
+[ Set account status ]
+
+TRANSACTION MONITORING (#34)
+[ Filter by state ]
+Cordless drill · Marco Santos → Ana Reyes
+Nov 18–19 · Due Nov 19 · Returned
+[ View activity timeline ]
+```
 
 Use the six existing resident references for screen layout and the [completion checklist](project-completion-checklist.md) for open decisions on publication, date boundaries, and overdue returns. Group review and linking these wireframes on GitHub remain pending.
