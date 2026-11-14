@@ -37,6 +37,8 @@ These rules apply across the Flutter app, admin dashboard, Supabase backend, and
 
 ## Flutter app and admin dashboard
 
+- Use the [resident UI design guide](docs/frontend-ux-ui.md) and shared Flutter theme when adding or revising resident screens.
+
 - Develop the Flutter and Dart Android app under `mobile/`. Run formatting and `flutter analyze` after Dart changes. For changes to sign-in or user workflows, run the app on an Android phone or emulator and exercise the changed flow.
 - Develop the admin dashboard under `admin-web/` once the group confirms its framework and host. Treat UI role checks as navigation controls. Enforce permissions through Supabase policies and backend operations.
 - Use Supabase Auth and the Data API over HTTPS for both clients. Handle loading, empty, and error states in user-facing workflows. Keep duplicate submissions from creating duplicate records.

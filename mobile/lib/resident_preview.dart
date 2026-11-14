@@ -1,12 +1,10 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
+import 'resident_app_bar.dart';
+import 'resident_theme.dart';
 import 'sample_catalog.dart';
 import 'resident_listings.dart';
 
-const forest = Color(0xff235338);
-const _sage = Color(0xffe1ebdc);
 const _amber = Color(0xff7c4507);
 
 enum _Stage {
@@ -137,12 +135,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     };
     final isDetail = _page == _Page.details || _page == _Page.request;
     return Scaffold(
-      extendBody: true,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        scrolledUnderElevation: 0,
-        flexibleSpace: const _Glass(child: SizedBox.expand()),
+      appBar: ResidentAppBar(
         leading: isDetail
             ? BackButton(
                 onPressed: () => _open(
@@ -150,7 +143,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                 ),
               )
             : const Icon(Icons.handyman_outlined, color: forest),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        title: title,
         actions: const [
           Padding(
             padding: EdgeInsets.only(right: 16),
@@ -163,9 +156,9 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           controller: _scroll,
           padding: EdgeInsets.fromLTRB(
             constraints.maxWidth > 720 ? (constraints.maxWidth - 680) / 2 : 16,
-            MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
+            12,
             constraints.maxWidth > 720 ? (constraints.maxWidth - 680) / 2 : 16,
-            126 + MediaQuery.viewPaddingOf(context).bottom,
+            24,
           ),
           children: switch (_page) {
             _Page.explore => _explore(),
@@ -196,7 +189,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           },
         ),
       ),
-      bottomNavigationBar: _Glass(
+      bottomNavigationBar: ResidentBarSurface(
         child: SafeArea(
           top: false,
           child: isDetail
@@ -266,7 +259,29 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           (_rentFilter == null || (_rentFilter! ? tool.rents : tool.canBorrow));
     });
     return [
-      const _Heading('Tools near you', 'Barangay 10 · Malaybalay City'),
+      Container(
+        margin: const EdgeInsets.only(bottom: 16),
+        padding: const EdgeInsets.all(22),
+        decoration: BoxDecoration(
+          color: forest,
+          borderRadius: BorderRadius.circular(residentCardRadius),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Barangay 10 · Malaybalay City',
+              style: TextStyle(color: residentSage),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Tools near you',
+              style: Theme.of(context).textTheme.headlineMedium
+                  ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
+            ),
+          ],
+        ),
+      ),
       TextField(
         controller: _search,
         decoration: const InputDecoration(
@@ -293,6 +308,10 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           ],
         ),
       ),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text('Equipment', style: Theme.of(context).textTheme.titleLarge),
+      ),
       if (results.isEmpty)
         const _Panel(child: Text('No tools match your search.')),
       for (final tool in results)
@@ -301,7 +320,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _ToolPhoto(tool),
+              _ToolPhoto(tool, aspectRatio: 2.3),
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -621,33 +640,6 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       '${_date(time)} · ${TimeOfDay.fromDateTime(time).format(context)}';
 }
 
-class _Glass extends StatelessWidget {
-  const _Glass({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final reduceEffects =
-        MediaQuery.disableAnimationsOf(context) ||
-        MediaQuery.highContrastOf(context);
-    final surface = DecoratedBox(
-      decoration: BoxDecoration(
-        color: reduceEffects ? _sage : _sage.withValues(alpha: 0.88),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.68)),
-      ),
-      child: child,
-    );
-    return ClipRect(
-      child: reduceEffects
-          ? surface
-          : BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-              child: surface,
-            ),
-    );
-  }
-}
-
 class _Panel extends StatelessWidget {
   const _Panel({required this.child, this.padding = const EdgeInsets.all(18)});
   final Widget child;
@@ -656,12 +648,6 @@ class _Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Card(
-      elevation: 0,
-      color: Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(24),
-        side: const BorderSide(color: Color(0xffd3e0ce)),
-      ),
       clipBehavior: Clip.antiAlias,
       margin: const EdgeInsets.only(bottom: 14),
       child: Padding(padding: padding, child: child),
@@ -686,7 +672,7 @@ class _Heading extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 4),
-        Text(subtitle),
+        Text(subtitle, style: const TextStyle(color: residentMuted)),
       ],
     ),
   );
@@ -700,7 +686,7 @@ class _Tag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: attention ? const Color(0xffffecd0) : _sage,
+      color: attention ? const Color(0xffffecd0) : residentSage,
       borderRadius: BorderRadius.circular(30),
     ),
     child: Padding(
@@ -717,12 +703,13 @@ class _Tag extends StatelessWidget {
 }
 
 class _ToolPhoto extends StatelessWidget {
-  const _ToolPhoto(this.tool);
+  const _ToolPhoto(this.tool, {this.aspectRatio = 16 / 9});
   final SampleTool tool;
+  final double aspectRatio;
 
   @override
   Widget build(BuildContext context) => AspectRatio(
-    aspectRatio: 16 / 9,
+    aspectRatio: aspectRatio,
     child: switch (tool.image) {
       final String image => Image.asset(
         image,
@@ -730,7 +717,7 @@ class _ToolPhoto extends StatelessWidget {
         semanticLabel: tool.name,
       ),
       null => const ColoredBox(
-        color: _sage,
+        color: residentSage,
         child: Icon(Icons.handyman_outlined, size: 52, color: forest),
       ),
     },

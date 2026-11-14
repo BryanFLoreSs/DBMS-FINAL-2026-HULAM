@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'resident_app_bar.dart';
+
 enum ListingOffer {
   borrow('Borrow'),
   rent('Rent'),
@@ -58,7 +60,7 @@ class _ResidentListingsState extends State<ResidentListings> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My listings')),
+    appBar: const ResidentAppBar(title: 'My listings'),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -72,9 +74,6 @@ class _ResidentListingsState extends State<ResidentListings> {
           const Text('Add a tool you can lend or rent to neighbors.'),
         for (final (index, listing) in widget.listings.indexed)
           Card(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-            ),
             child: ListTile(
               leading: const Icon(Icons.handyman_outlined),
               title: Text(listing.name),
@@ -173,8 +172,8 @@ class _ListingEditorState extends State<_ListingEditor> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: Text(widget.listing == null ? 'Add listing' : 'Edit listing'),
+    appBar: ResidentAppBar(
+      title: widget.listing == null ? 'Add listing' : 'Edit listing',
     ),
     body: SafeArea(
       child: Form(

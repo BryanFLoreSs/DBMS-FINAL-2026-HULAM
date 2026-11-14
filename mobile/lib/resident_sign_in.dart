@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'resident_preview.dart';
+import 'resident_theme.dart';
+import 'sample_catalog.dart';
 
 class ResidentSignIn extends StatelessWidget {
   const ResidentSignIn({super.key});
@@ -18,27 +20,31 @@ class ResidentSignIn extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 48),
-                  const Icon(Icons.handyman_outlined, size: 52, color: forest),
                   const SizedBox(height: 16),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(residentCardRadius),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: Image.asset(
+                        catalog.first.image!,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 24),
                   Text(
                     'HULAM',
-                    textAlign: TextAlign.center,
                     style: theme.textTheme.displaySmall?.copyWith(
                       fontWeight: FontWeight.w800,
                       color: forest,
                     ),
                   ),
                   const Text(
-                    'Barangay 10 · Malaybalay City',
-                    textAlign: TextAlign.center,
+                    'Borrow and rent equipment in Barangay 10.',
+                    style: TextStyle(color: residentMuted),
                   ),
-                  const SizedBox(height: 36),
+                  const SizedBox(height: 22),
                   Card(
-                    color: theme.colorScheme.surface,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(24),
-                    ),
                     margin: EdgeInsets.zero,
                     child: Padding(
                       padding: const EdgeInsets.all(20),
