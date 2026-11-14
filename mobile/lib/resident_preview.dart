@@ -180,11 +180,14 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   title: const Text('My listings'),
                   subtitle: const Text('Add or edit equipment you own'),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => ResidentListings(listings: _listings),
-                    ),
-                  ),
+                  onTap: () async {
+                    await Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => ResidentListings(listings: _listings),
+                      ),
+                    );
+                    if (mounted) setState(() {});
+                  },
                 ),
               ),
               ..._incomingControls(),
