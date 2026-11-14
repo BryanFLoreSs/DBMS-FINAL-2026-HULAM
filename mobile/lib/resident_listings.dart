@@ -17,6 +17,7 @@ class ResidentListing {
     required this.description,
     required this.offer,
     required this.dailyRate,
+    this.blockedDates = const [],
   });
 
   final String name;
@@ -24,6 +25,7 @@ class ResidentListing {
   final String description;
   final ListingOffer offer;
   final int? dailyRate;
+  final List<DateTimeRange> blockedDates;
 }
 
 class ResidentListings extends StatefulWidget {
@@ -120,6 +122,33 @@ class _ListingEditorState extends State<_ListingEditor> {
     'Other equipment',
   ];
 
+  late final _blockedDates = [...?widget.listing?.blockedDates];
+
+  Future<void> _blockDates() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: today,
+      lastDate: DateTime(today.year + 1, today.month, today.day),
+      builder: (context, child) {
+        final theme = Theme.of(context);
+        return Theme(
+          data: theme.copyWith(
+            datePickerTheme: theme.datePickerTheme.copyWith(
+              rangePickerHeaderHeadlineStyle: theme.textTheme.titleMedium,
+            ),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (!mounted || range == null || _blockedDates.contains(range)) return;
+    setState(() {
+      _blockedDates.add(range);
+      _blockedDates.sort((a, b) => a.start.compareTo(b.start));
+    });
+  }
+
   @override
   void dispose() {
     _name.dispose();
@@ -136,6 +165,7 @@ class _ListingEditorState extends State<_ListingEditor> {
         category: _category!,
         description: _description.text.trim(),
         offer: _offer,
+        blockedDates: List.unmodifiable(_blockedDates),
         dailyRate: _offer == ListingOffer.borrow ? null : int.parse(_rate.text),
       ),
     );
@@ -210,6 +240,34 @@ class _ListingEditorState extends State<_ListingEditor> {
               ),
             ],
             const SizedBox(height: 20),
+            Text(
+              'Availability',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const Text(
+              'Block dates when the equipment cannot be picked up or used.',
+            ),
+            for (final range in _blockedDates)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  '${MaterialLocalizations.of(context).formatMediumDate(range.start)} – '
+                  '${MaterialLocalizations.of(context).formatMediumDate(range.end)}',
+                ),
+                trailing: IconButton(
+                  tooltip: 'Remove blocked dates',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() => _blockedDates.remove(range)),
+                ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: _blockDates,
+                icon: const Icon(Icons.event_busy_outlined),
+                label: const Text('Block dates'),
+              ),
+            ),
             FilledButton(onPressed: _save, child: const Text('Save listing')),
           ],
         ),
