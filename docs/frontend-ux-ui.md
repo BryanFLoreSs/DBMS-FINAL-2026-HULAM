@@ -4,11 +4,13 @@ HULAM helps residents of Barangay 10, Malaybalay City find equipment, request da
 
 | Screen | What the resident can do |
 | --- | --- |
-| Explore | Search the sample catalog and filter by borrowing or rental. |
+| Resident entry | Open the sample account from the welcome screen. |
+| Explore | Search names and descriptions. Filter by category, offer type, and available dates. |
 | Equipment details | Check the photo, owner, offer, and dates. |
 | Request dates | Choose a date range, review the rental estimate where applicable, and submit the request. |
 | Borrower status | See the owner's decision and follow pickup and return. |
-| Owner request review | Approve or decline the request. A conflict with an owner-blocked date prevents approval. |
+| My listings | Create or edit a sample listing, choose a bundled photo, and manage blocked dates. |
+| Owner request review | Approve or decline the request. Owner-blocked dates and overlapping active reservations prevent approval. |
 | Owner handoff and return | Record release and return times. The borrower can see those records in My requests. |
 
 ## Current resident app design
@@ -23,6 +25,8 @@ The resident preview opens with a collage of equipment photos and one action to 
 
 ## Preview the flow
 
-From the `mobile` directory, run `flutter pub get` and `flutter run`. Open the cordless drill, select dates, and submit a request. Open **Owner** to approve it, mark it released, and mark it returned. Open **My requests** after each action to check the matching borrower status.
+From the `mobile` directory, run `flutter pub get` and `flutter run`. Choose **Enter resident preview**, open the cordless drill, select dates, and submit a request. Open **Owner** to approve it, mark it released, and mark it returned. Open **My requests** to check the matching borrower status.
 
-The preview uses one booking in memory and resets when the app restarts. The Owner tab represents the other side of the demo booking. Authentication, listing management, persistence, and overlap checks across real users belong to the backend integration. Residents arrange pickup, return, and payment directly.
+To try an overlap, create a listing under **Owner → My listings**. Return to Owner, expand the listing, and approve Marco's sample request. Select Ernesto's request for the same listing. Its approval action is disabled because the reservation includes one of the same dates.
+
+The preview uses sample accounts, bundled photos, and in-memory data that resets on restart. Supabase authentication, device photo uploads, persistent records, and server-side checks across real users are separate from the Flutter demo. Residents arrange pickup, return, and payment directly.
