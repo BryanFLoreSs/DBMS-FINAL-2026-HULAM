@@ -43,6 +43,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   SampleTool _tool = catalog.first;
   DateTimeRange? _dates;
   _Booking? _booking;
+  final _incoming = <int, _Booking>{};
+  int? _reviewingListing;
   String _query = '';
   bool? _rentFilter;
   final _listings = <ResidentListing>[];
@@ -184,6 +186,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   ),
                 ),
               ),
+              ..._incomingControls(),
               ..._tracking(owner: true),
             ],
           },
@@ -253,19 +256,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   }
 
   List<Widget> _explore() {
-    final tools = [
-      ...catalog,
-      for (final listing in _listings)
-        SampleTool(
-          name: listing.name,
-          description: listing.description,
-          owner: 'Ana Santos',
-          rate: listing.dailyRate ?? 0,
-          owned: true,
-          canBorrowWithRental: listing.offer == ListingOffer.both,
-          blockedDates: listing.blockedDates,
-        ),
-    ];
+    final tools = [...catalog, ..._listings.map(_listedTool)];
     final results = tools.where((tool) {
       return tool.name.toLowerCase().contains(_query.toLowerCase().trim()) &&
           (_rentFilter == null || (_rentFilter! ? tool.rents : tool.canBorrow));
@@ -416,8 +407,56 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     ];
   }
 
+  SampleTool _listedTool(ResidentListing listing) => SampleTool(
+    name: listing.name,
+    description: listing.description,
+    owner: 'Ana Santos',
+    rate: listing.dailyRate ?? 0,
+    owned: true,
+    canBorrowWithRental: listing.offer == ListingOffer.both,
+    blockedDates: listing.blockedDates,
+  );
+
+  List<Widget> _incomingControls() => [
+    if (_listings.isNotEmpty)
+      _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Incoming requests for your listings'),
+            for (final (index, listing) in _listings.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(listing.name),
+                subtitle: Text(
+                  _incoming[index]?.stage.label ?? 'Open sample request',
+                ),
+                selected: _reviewingListing == index,
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => setState(() {
+                  _incoming.putIfAbsent(
+                    index,
+                    () => _Booking(
+                      _listedTool(listing),
+                      DateTimeRange(start: _day(4), end: _day(5)),
+                    ),
+                  );
+                  _reviewingListing = index;
+                }),
+              ),
+            if (_reviewingListing != null && _booking != null)
+              TextButton(
+                onPressed: () => setState(() => _reviewingListing = null),
+                child: const Text('Review the catalog demo request'),
+              ),
+          ],
+        ),
+      ),
+  ];
+
   List<Widget> _tracking({required bool owner}) {
-    final booking = _booking;
+    final listingIndex = owner ? _reviewingListing : null;
+    final booking = listingIndex == null ? _booking : _incoming[listingIndex];
     if (booking == null) {
       return [
         _Heading(
@@ -434,12 +473,19 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       ];
     }
     final stage = booking.stage;
-    final conflict = _conflict(booking.tool, booking.dates);
+    final currentTool = listingIndex == null
+        ? booking.tool
+        : _listedTool(_listings[listingIndex]);
+    final conflict = _conflict(currentTool, booking.dates);
     final due = booking.dates.end;
     return [
       _Heading(
         owner ? 'Incoming request' : 'Request status',
-        owner ? 'Requested by Ana Santos' : 'Owner · ${booking.tool.owner}',
+        owner
+            ? listingIndex == null
+                  ? 'Requested by Ana Santos · Catalog demo'
+                  : 'Requested by Marco Cruz · Sample request'
+            : 'Owner · ${booking.tool.owner}',
       ),
       _Panel(
         child: Column(
@@ -451,7 +497,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             ),
             const SizedBox(height: 12),
             Text(
-              booking.tool.name,
+              currentTool.name,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 4),
