@@ -23,7 +23,8 @@ enum _Stage {
 enum _Page { explore, details, request, requests, owner }
 
 class _Booking {
-  _Booking(this.tool, this.dates);
+  _Booking(this.tool, this.dates, {this.requester = 'Ana Santos'});
+  final String requester;
   final SampleTool tool;
   final DateTimeRange dates;
   _Stage stage = _Stage.pending;
@@ -43,8 +44,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   SampleTool _tool = catalog.first;
   DateTimeRange? _dates;
   _Booking? _booking;
-  final _incoming = <int, _Booking>{};
-  int? _reviewingListing;
+  final _incoming = <int, List<_Booking>>{};
+  (int, int)? _reviewingRequest;
   String _query = '';
   bool? _rentFilter;
   final _listings = <ResidentListing>[];
@@ -425,28 +426,44 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           children: [
             const Text('Incoming requests for your listings'),
             for (final (index, listing) in _listings.indexed)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
+              ExpansionTile(
                 title: Text(listing.name),
-                subtitle: Text(
-                  _incoming[index]?.stage.label ?? 'Open sample request',
-                ),
-                selected: _reviewingListing == index,
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => setState(() {
-                  _incoming.putIfAbsent(
-                    index,
-                    () => _Booking(
-                      _listedTool(listing),
-                      DateTimeRange(start: _day(4), end: _day(5)),
+                children: [
+                  for (final (requestIndex, requester) in [
+                    'Marco Cruz',
+                    'Ernesto Tan',
+                  ].indexed)
+                    ListTile(
+                      title: Text(requester),
+                      subtitle: Text(
+                        _incoming[index]?[requestIndex].stage.label ??
+                            'Pending · Sample request',
+                      ),
+                      selected: _reviewingRequest == (index, requestIndex),
+                      onTap: () => setState(() {
+                        _incoming.putIfAbsent(
+                          index,
+                          () => [
+                            _Booking(
+                              _listedTool(listing),
+                              DateTimeRange(start: _day(4), end: _day(5)),
+                              requester: 'Marco Cruz',
+                            ),
+                            _Booking(
+                              _listedTool(listing),
+                              DateTimeRange(start: _day(5), end: _day(6)),
+                              requester: 'Ernesto Tan',
+                            ),
+                          ],
+                        );
+                        _reviewingRequest = (index, requestIndex);
+                      }),
                     ),
-                  );
-                  _reviewingListing = index;
-                }),
+                ],
               ),
-            if (_reviewingListing != null && _booking != null)
+            if (_reviewingRequest != null && _booking != null)
               TextButton(
-                onPressed: () => setState(() => _reviewingListing = null),
+                onPressed: () => setState(() => _reviewingRequest = null),
                 child: const Text('Review the catalog demo request'),
               ),
           ],
@@ -454,9 +471,26 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       ),
   ];
 
+  String? _reservationConflict(int listingIndex, _Booking booking) {
+    for (final other in _incoming[listingIndex]!) {
+      if (identical(other, booking) ||
+          (other.stage != _Stage.approved && other.stage != _Stage.released)) {
+        continue;
+      }
+      if (!other.dates.end.isBefore(booking.dates.start) &&
+          !other.dates.start.isAfter(booking.dates.end)) {
+        return 'Already reserved for ${_range(other.dates)}.';
+      }
+    }
+    return null;
+  }
+
   List<Widget> _tracking({required bool owner}) {
-    final listingIndex = owner ? _reviewingListing : null;
-    final booking = listingIndex == null ? _booking : _incoming[listingIndex];
+    final selection = owner ? _reviewingRequest : null;
+    final listingIndex = selection?.$1;
+    final booking = selection == null
+        ? _booking
+        : _incoming[selection.$1]![selection.$2];
     if (booking == null) {
       return [
         _Heading(
@@ -476,7 +510,11 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     final currentTool = listingIndex == null
         ? booking.tool
         : _listedTool(_listings[listingIndex]);
-    final conflict = _conflict(currentTool, booking.dates);
+    final conflict =
+        _conflict(currentTool, booking.dates) ??
+        (listingIndex == null
+            ? null
+            : _reservationConflict(listingIndex, booking));
     final due = booking.dates.end;
     return [
       _Heading(
@@ -484,7 +522,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         owner
             ? listingIndex == null
                   ? 'Requested by Ana Santos · Catalog demo'
-                  : 'Requested by Marco Cruz · Sample request'
+                  : 'Requested by ${booking.requester} · Sample request'
             : 'Owner · ${booking.tool.owner}',
       ),
       _Panel(
