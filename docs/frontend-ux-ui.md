@@ -1,6 +1,6 @@
 # HULAM Frontend UX/UI
 
-HULAM helps residents of Barangay 10, Malaybalay City find equipment, request dates, and track pickup and return. The Flutter preview uses the Stitch design as its visual reference and connects the borrower and owner screens around the same sample request.
+HULAM helps residents of Barangay 10, Malaybalay City find equipment, request dates, and track pickup and return. The Flutter preview connects the borrower and owner screens around the same sample request. The current mobile design uses the equipment photos from the original Stitch reference.
 
 | Screen | What the resident can do |
 | --- | --- |
@@ -11,11 +11,15 @@ HULAM helps residents of Barangay 10, Malaybalay City find equipment, request da
 | Owner request review | Approve or decline the request. A conflict with an owner-blocked date prevents approval. |
 | Owner handoff and return | Record release and return times. The borrower can see those records in My requests. |
 
-## Visual design
+## Current resident app design
 
-The preview uses forest green for primary actions, pale sage for the background and navigation, and warm amber for status messages that need attention. Cards have 24 px corners. Buttons and inputs have 16 px corners. Tool photos are cropped from the supplied Stitch reference.
+The resident preview opens with a collage of equipment photos and one action to enter the sample account. Explore shows the service area above the search field. Borrow and Rent filters sit beside All, with a live result count above the catalog. Cards show an equipment photo, offer or daily rate, name, and owner. The catalog uses one column on phones and two columns from 620 logical pixels. Borrowers can return directly to Explore from an empty requests screen. Booking activity shows pickup and return timestamps beside their corresponding events.
 
-The app applies a subtle backdrop blur to the top bar, bottom navigation, and fixed request actions. Cards, date fields, prices, and booking records use opaque surfaces so that text stays readable. The bars use opaque sage when the device requests high contrast or reduced animation.
+- Use [`resident_theme.dart`](../mobile/lib/resident_theme.dart) for the palette and component themes. The canvas is light gray-green, cards and fields are white, and forest green marks primary actions. Pale green highlights selected navigation and filters. Sage marks offers and other status labels, with amber reserved for statuses that need attention.
+- Use the shared 20 px card radius and 16 px button and field radius. Use the themed title sizes and keep layouts readable on narrow phones.
+- Use [`ResidentAppBar`](../mobile/lib/resident_app_bar.dart) for resident headers and `ResidentBarSurface` for navigation or fixed booking actions. Both use opaque surfaces. Let the scaffold reserve space for fixed bars.
+- Keep booking statuses visible as text. Keep the three navigation labels Explore, My requests, and Owner.
+- When changing a resident screen, verify it at phone width and run the resident booking and owner-overlap widget tests. Update this guide if the shared design changes.
 
 ## Preview the flow
 

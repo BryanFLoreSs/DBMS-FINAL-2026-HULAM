@@ -1,13 +1,9 @@
 # HULAM Android App
 
-This Flutter starter is for residents who list equipment, request available dates, and track release and return.
+Start with the [Android setup and run commands](../README.md#run-the-android-app).
+The app starts at [`lib/main.dart`](lib/main.dart). Tap **Enter resident preview**
+to use the sample catalog and listing editor.
 
-From this directory, run:
-
-```sh
-flutter pub get
-flutter analyze
-flutter run
-```
-
-Start an Android emulator or connect an Android phone before running the app. The starter opens a HULAM screen. Supabase sign-in and the equipment workflows are planned for later development.
+- [`lib/`](lib/) contains the Dart app code.
+- [`assets/equipment/`](assets/equipment/) contains the sample equipment photos.
+- [`test/`](test/) contains the Flutter tests.
