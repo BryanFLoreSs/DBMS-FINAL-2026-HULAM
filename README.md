@@ -9,9 +9,61 @@ HULAM is a web and mobile tool and equipment rental and borrowing system for Bar
 - Prevent overlapping approvals and track equipment release, due dates, and returns.
 - Provide an admin dashboard for account, listing, and transaction monitoring.
 
-## Mobile app
+## Run the Android app
 
-The resident Android app will use Flutter and Dart.
+Install the Flutter SDK and add its `bin` folder to your PATH. Flutter includes
+Dart, and this project requires Dart 3.13.5 or newer within the 3.x series.
+Install Android Studio with the Android SDK and Platform Tools, then follow the
+[Flutter Android setup guide](https://docs.flutter.dev/platform-integration/android/setup)
+if `flutter doctor` reports a missing tool or license.
+
+Clone the development branch:
+
+```sh
+git clone --branch development https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM.git
+cd DBMS-FINAL-2026-HULAM/mobile
+```
+
+If you already have the repository, switch to `development`, pull the latest
+changes, and open a terminal in `mobile/`. Start an Android emulator in Android
+Studio's Device Manager or connect an Android phone with USB debugging enabled.
+
+```sh
+flutter --version
+dart --version
+flutter doctor
+flutter pub get
+flutter devices
+flutter run lib/main.dart
+```
+
+`lib/main.dart` is the Dart entry point. Run it with `flutter run` so Flutter
+can build the app and launch it on your device. If several devices appear, use
+`flutter run -d <device-id> lib/main.dart` with the ID shown by `flutter devices`.
+
+Tap **Enter resident preview** on the sign-in screen to try the sample catalog
+and listing editor. The preview uses local sample data and runs without
+Supabase credentials.
+
+### Development commands
+
+Run these from `mobile/`.
+
+| Command | What it does |
+| --- | --- |
+| `dart format lib test` | Formats the app and test Dart files. |
+| `flutter analyze` | Checks the Flutter project for code issues. |
+| `flutter test` | Runs the Flutter tests. |
+| `flutter build apk --debug` | Builds a test APK at `build/app/outputs/flutter-apk/app-debug.apk`. |
+
+While `flutter run` is open, press `r` for hot reload, `R` for hot restart,
+or `q` to quit. See the [Flutter command reference](https://docs.flutter.dev/reference/flutter-cli)
+for more commands.
+
+If the device is missing, check that the emulator has finished starting or
+unlock the phone and accept the USB debugging prompt. If Android licenses are
+missing, run `flutter doctor --android-licenses`. If Flutter cannot find
+`pubspec.yaml`, check that your terminal is in `mobile/`.
 
 ## Database and tools
 
@@ -36,7 +88,7 @@ database transaction.
 
 | Folder | Purpose |
 | --- | --- |
-| [`mobile/`](mobile/README.md) | Flutter starter for the resident Android app. |
+| [`mobile/`](mobile/README.md) | Flutter resident app and local preview. |
 | [`admin-web/`](admin-web/README.md) | Admin dashboard scope and setup decisions. |
 | [`supabase/`](supabase/README.md) | Supabase development plan and migration guidance. |
 
