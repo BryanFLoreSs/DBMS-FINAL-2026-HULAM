@@ -435,6 +435,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     name: listing.name,
     description: listing.description,
     category: listing.category,
+    image: listing.photoAsset,
     owner: 'Ana Santos',
     rate: listing.dailyRate ?? 0,
     owned: true,
