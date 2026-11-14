@@ -27,6 +27,7 @@ void main() {
       expect(tester.takeException(), isNull);
     }
 
+    await tap('Enter resident preview');
     await tap('View equipment', scroll: true);
     await tap('Request dates');
     await tap('Select dates');
