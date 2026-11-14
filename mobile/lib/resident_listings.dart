@@ -1,0 +1,219 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+enum ListingOffer {
+  borrow('Borrow'),
+  rent('Rent'),
+  both('Borrow or rent');
+
+  const ListingOffer(this.label);
+  final String label;
+}
+
+class ResidentListing {
+  const ResidentListing({
+    required this.name,
+    required this.category,
+    required this.description,
+    required this.offer,
+    required this.dailyRate,
+  });
+
+  final String name;
+  final String category;
+  final String description;
+  final ListingOffer offer;
+  final int? dailyRate;
+}
+
+class ResidentListings extends StatefulWidget {
+  const ResidentListings({super.key, required this.listings});
+
+  final List<ResidentListing> listings;
+
+  @override
+  State<ResidentListings> createState() => _ResidentListingsState();
+}
+
+class _ResidentListingsState extends State<ResidentListings> {
+  Future<void> _edit([int? index]) async {
+    final saved = await Navigator.of(context).push<ResidentListing>(
+      MaterialPageRoute(
+        builder: (_) => _ListingEditor(
+          listing: index == null ? null : widget.listings[index],
+        ),
+      ),
+    );
+    if (!mounted || saved == null) return;
+    setState(() {
+      if (index == null) {
+        widget.listings.add(saved);
+      } else {
+        widget.listings[index] = saved;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('My listings')),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        FilledButton.icon(
+          onPressed: () => _edit(),
+          icon: const Icon(Icons.add),
+          label: const Text('Add listing'),
+        ),
+        const SizedBox(height: 16),
+        if (widget.listings.isEmpty)
+          const Text('Add a tool you can lend or rent to neighbors.'),
+        for (final (index, listing) in widget.listings.indexed)
+          Card(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: ListTile(
+              leading: const Icon(Icons.handyman_outlined),
+              title: Text(listing.name),
+              subtitle: Text(
+                [
+                  listing.category,
+                  listing.offer.label,
+                  if (listing.dailyRate case final int rate) '₱$rate/day',
+                ].join(' · '),
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _edit(index),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
+class _ListingEditor extends StatefulWidget {
+  const _ListingEditor({this.listing});
+
+  final ResidentListing? listing;
+
+  @override
+  State<_ListingEditor> createState() => _ListingEditorState();
+}
+
+class _ListingEditorState extends State<_ListingEditor> {
+  final _form = GlobalKey<FormState>();
+  late final _name = TextEditingController(text: widget.listing?.name);
+  late final _description = TextEditingController(
+    text: widget.listing?.description,
+  );
+  late final _rate = TextEditingController(
+    text: widget.listing?.dailyRate?.toString(),
+  );
+  late String? _category = widget.listing?.category;
+  late ListingOffer _offer = widget.listing?.offer ?? ListingOffer.borrow;
+
+  static const _categories = [
+    'Power tools',
+    'Garden equipment',
+    'Ladders',
+    'Other equipment',
+  ];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    _rate.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (!_form.currentState!.validate()) return;
+    Navigator.of(context).pop(
+      ResidentListing(
+        name: _name.text.trim(),
+        category: _category!,
+        description: _description.text.trim(),
+        offer: _offer,
+        dailyRate: _offer == ListingOffer.borrow ? null : int.parse(_rate.text),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: Text(widget.listing == null ? 'Add listing' : 'Edit listing'),
+    ),
+    body: SafeArea(
+      child: Form(
+        key: _form,
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            TextFormField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Equipment name'),
+              validator: (value) => value?.trim().isNotEmpty == true
+                  ? null
+                  : 'Enter an equipment name.',
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _category,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                for (final category in _categories)
+                  DropdownMenuItem(value: category, child: Text(category)),
+              ],
+              onChanged: (value) => _category = value,
+              validator: (value) => value == null ? 'Choose a category.' : null,
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _description,
+              minLines: 2,
+              maxLines: 4,
+              decoration: const InputDecoration(labelText: 'Description'),
+              validator: (value) => value?.trim().isNotEmpty == true
+                  ? null
+                  : 'Describe the equipment.',
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<ListingOffer>(
+              initialValue: _offer,
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Offer type'),
+              items: [
+                for (final offer in ListingOffer.values)
+                  DropdownMenuItem(value: offer, child: Text(offer.label)),
+              ],
+              onChanged: (offer) {
+                if (offer != null) setState(() => _offer = offer);
+              },
+            ),
+            if (_offer != ListingOffer.borrow) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _rate,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(
+                  labelText: 'Daily rental rate',
+                  prefixText: '₱ ',
+                ),
+                validator: (value) => (int.tryParse(value ?? '') ?? 0) > 0
+                    ? null
+                    : 'Enter a daily rate greater than zero.',
+              ),
+            ],
+            const SizedBox(height: 20),
+            FilledButton(onPressed: _save, child: const Text('Save listing')),
+          ],
+        ),
+      ),
+    ),
+  );
+}

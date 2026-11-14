@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 
 import 'sample_catalog.dart';
+import 'resident_listings.dart';
 
 const forest = Color(0xff235338);
 const _sage = Color(0xffe1ebdc);
@@ -44,6 +45,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   _Booking? _booking;
   String _query = '';
   bool? _rentFilter;
+  final _listings = <ResidentListing>[];
   final _search = TextEditingController();
   final _scroll = ScrollController();
   late final _today = DateUtils.dateOnly(DateTime.now());
@@ -162,7 +164,23 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             _Page.details => _details(),
             _Page.request => _request(),
             _Page.requests => _tracking(owner: false),
-            _Page.owner => _tracking(owner: true),
+            _Page.owner => [
+              _Panel(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.inventory_2_outlined),
+                  title: const Text('My listings'),
+                  subtitle: const Text('Add or edit equipment you own'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => ResidentListings(listings: _listings),
+                    ),
+                  ),
+                ),
+              ),
+              ..._tracking(owner: true),
+            ],
           },
         ),
       ),

@@ -13,10 +13,11 @@ void main() {
     await tester.pumpWidget(const HulamApp());
 
     Future<void> tap(String label, {bool scroll = false}) async {
-      final target = find.text(label).first;
-      if (scroll && target.evaluate().isEmpty) {
-        await tester.scrollUntilVisible(target, 130);
+      final matches = find.text(label);
+      if (scroll && matches.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(matches, 120);
       }
+      final target = matches.first;
       if (scroll && target.hitTestable().evaluate().isEmpty) {
         await tester.drag(find.byType(ListView).first, const Offset(0, -160));
         await tester.pumpAndSettle();
