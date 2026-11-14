@@ -33,3 +33,38 @@ The HULAM development project is in Sydney (`ap-southeast-2`). The dashboard rep
 - Record the region, plan, and test results in the issue handoff. Keep credentials, connection strings, and tokens out of Git and issue comments.
 
 [Supabase Flutter setup](https://supabase.com/docs/guides/getting-started/quickstarts/flutter) · [Supabase Auth users](https://supabase.com/docs/guides/auth/users)
+
+## Verify the local migration candidate
+
+Apply the files under `migrations/` in filename order to an empty, isolated
+Supabase database. Run `tests/initial_schema.sql` and `tests/account_access.sql`
+with `psql -v ON_ERROR_STOP=1` as the database owner. Both scripts roll back their
+sample rows. The second migration keeps numeric application IDs, links accounts
+to Auth user UUIDs, and exposes only the signed-in active profile to clients.
+Provision the Auth link through trusted administration. The owner policy allows signed-in owners to read their own listings and
+update the name and description. Catalog visibility, the remaining application
+policies, and hosted migration history still require review.
+
+## Classroom backup and restore drill
+
+1. Assign a backup owner and record the chosen retention period. Before a
+   shared migration or the demo, export dated schema and data from the hosted
+   development project. Store the exports encrypted outside Git.
+2. Export the matching equipment photo objects separately and record the bucket
+   and object paths. Record Auth users and any custom roles or policies that
+   require separate recovery steps.
+3. Restore to an isolated project. Sign in as the sample owner, borrower, and
+   administrator and test authorized and denied actions for each. Compare a
+   booking with its owner, borrower, release and return state, and photo.
+4. Record the backup date, restore date, operator, and pass or fail for Auth,
+   role boundaries, booking data, and photo access. Keep credentials and backup
+   contents out of the handoff.
+
+The PostgreSQL migration smoke test is separate from this hosted drill.
+
+The database CI job runs `bash supabase/tests/verify_postgres.sh` against
+a fresh PostgreSQL 17 service, using the usual `PGHOST`, `PGPORT`, `PGUSER`,
+`PGPASSWORD`, and `PGDATABASE` settings. It creates a minimal Auth schema,
+applies the migrations, checks participant permissions, and races two
+overlapping approvals. Use a disposable instance because the concurrency
+test creates committed fixtures.
