@@ -1,20 +1,33 @@
+import 'package:flutter/material.dart' show DateTimeRange;
+
 class SampleTool {
   const SampleTool({
     required this.name,
     required this.owner,
     required this.description,
-    required this.image,
+    this.image,
+    this.owned = false,
+    this.canBorrowWithRental = false,
+    this.blockedDates = const [],
     this.rate = 0,
   });
 
   final String name;
   final String owner;
   final String description;
-  final String image;
+  final String? image;
+  final bool owned;
+  final bool canBorrowWithRental;
+  final List<DateTimeRange> blockedDates;
+  bool get canBorrow => !rents || canBorrowWithRental;
   final int rate;
 
   bool get rents => rate > 0;
-  String get offer => rents ? 'Rent · ₱$rate/day' : 'Free to borrow';
+  String get offer => !rents
+      ? 'Free to borrow'
+      : canBorrowWithRental
+      ? 'Borrow or rent · ₱$rate/day'
+      : 'Rent · ₱$rate/day';
 }
 
 const catalog = [
