@@ -83,11 +83,16 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         1;
   }
 
+  List<DateTimeRange> _blockedFor(SampleTool tool) => [
+    if (tool == catalog.first) DateTimeRange(start: _blocked, end: _blocked),
+    ...tool.blockedDates,
+  ];
+
   String? _conflict(SampleTool tool, DateTimeRange dates) {
-    if (tool == catalog.first &&
-        !_blocked.isBefore(dates.start) &&
-        !_blocked.isAfter(dates.end)) {
-      return 'The owner blocked ${_date(_blocked)}. Choose other dates.';
+    for (final range in _blockedFor(tool)) {
+      if (!range.end.isBefore(dates.start) && !range.start.isAfter(dates.end)) {
+        return 'Owner blocked ${_range(range)}. Choose other dates.';
+      }
     }
     return null;
   }
@@ -192,11 +197,15 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                   child: _page == _Page.details
                       ? FilledButton(
-                          onPressed: _active
+                          onPressed: _active || _tool.owned
                               ? null
                               : () => _open(_Page.request),
                           child: Text(
-                            _active ? 'Request in progress' : 'Request dates',
+                            _tool.owned
+                                ? 'This is your listing'
+                                : _active
+                                ? 'Request in progress'
+                                : 'Request dates',
                           ),
                         )
                       : FilledButton(
@@ -244,9 +253,22 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   }
 
   List<Widget> _explore() {
-    final results = catalog.where((tool) {
+    final tools = [
+      ...catalog,
+      for (final listing in _listings)
+        SampleTool(
+          name: listing.name,
+          description: listing.description,
+          owner: 'Ana Santos',
+          rate: listing.dailyRate ?? 0,
+          owned: true,
+          canBorrowWithRental: listing.offer == ListingOffer.both,
+          blockedDates: listing.blockedDates,
+        ),
+    ];
+    final results = tools.where((tool) {
       return tool.name.toLowerCase().contains(_query.toLowerCase().trim()) &&
-          (_rentFilter == null || tool.rents == _rentFilter);
+          (_rentFilter == null || (_rentFilter! ? tool.rents : tool.canBorrow));
     });
     return [
       const _Heading('Tools near you', 'Barangay 10 · Malaybalay City'),
@@ -334,7 +356,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _Heading('Availability', 'Check the pickup and return dates.'),
-          if (_tool == catalog.first) Text('Owner blocked ${_date(_blocked)}.'),
+          for (final range in _blockedFor(_tool))
+            Text('Owner blocked ${_range(range)}.'),
           if (_dates != null) Text(_range(_dates!)),
           if ((_dates == null ? null : _conflict(_tool, _dates!))
               case final String message)
@@ -613,6 +636,16 @@ class _ToolPhoto extends StatelessWidget {
   @override
   Widget build(BuildContext context) => AspectRatio(
     aspectRatio: 16 / 9,
-    child: Image.asset(tool.image, fit: BoxFit.cover, semanticLabel: tool.name),
+    child: switch (tool.image) {
+      final String image => Image.asset(
+        image,
+        fit: BoxFit.cover,
+        semanticLabel: tool.name,
+      ),
+      null => const ColoredBox(
+        color: _sage,
+        child: Icon(Icons.handyman_outlined, size: 52, color: forest),
+      ),
+    },
   );
 }
