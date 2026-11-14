@@ -22,6 +22,26 @@ Sign in → Explore ───────→ Equipment details → Request dates
 | Incoming requests (#32) | Requester, item, requested dates, approve and decline | No requests, decision saved, shared day or owner-block conflict |
 | Handover (#33, #43) | Item and borrower, due date, deposit state, release and return controls | Deposit pending → release disabled. Deposit confirmed → release available. Released → return available. The group still needs to approve when the gate applies and how deposits are confirmed and refunded. |
 
+### Owner handover · Issue #43
+
+From **Owner → Incoming requests → Release / Return**, open an approved request that requires a deposit. Both sketches show the same sample booking before pickup.
+
+```text
+┌─────────────────────────────┐   ┌─────────────────────────────┐
+│ Handover                    │   │ Handover                    │
+│ Cordless drill              │   │ Cordless drill              │
+│ Borrower: Ana Reyes         │   │ Borrower: Ana Reyes         │
+│ Booking: Nov 18–19          │   │ Booking: Nov 18–19          │
+│                             │   │                             │
+│ Deposit pending             │   │ Deposit confirmed           │
+│ Waiting for confirmation.   │   │ Ready for pickup.           │
+│                             │   │                             │
+│ [ Release ]  Disabled       │   │ [ Release ]  Enabled        │
+└─────────────────────────────┘   └─────────────────────────────┘
+```
+
+The team still needs to decide which bookings require a deposit, the deposit amount and payment method, who confirms receipt, and the refund rules.
+
 ## Administrator navigation
 
 ```text
