@@ -19,7 +19,7 @@ void main() {
       }
       final target = matches.first;
       if (scroll && target.hitTestable().evaluate().isEmpty) {
-        await tester.drag(find.byType(ListView).first, const Offset(0, -160));
+        await Scrollable.ensureVisible(tester.element(target), alignment: 0.5);
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
       }

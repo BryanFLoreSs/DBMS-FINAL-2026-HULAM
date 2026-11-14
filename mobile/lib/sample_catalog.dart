@@ -8,6 +8,7 @@ class SampleTool {
     required this.category,
     this.image,
     this.owned = false,
+    this.listingIndex,
     this.canBorrowWithRental = false,
     this.blockedDates = const [],
     this.rate = 0,
@@ -19,6 +20,7 @@ class SampleTool {
   final String category;
   final String? image;
   final bool owned;
+  final int? listingIndex;
   final bool canBorrowWithRental;
   final List<DateTimeRange> blockedDates;
   bool get canBorrow => !rents || canBorrowWithRental;

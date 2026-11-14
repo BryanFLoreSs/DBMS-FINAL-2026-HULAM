@@ -43,6 +43,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   _Page _page = _Page.explore;
   SampleTool _tool = catalog.first;
   DateTimeRange? _dates;
+  DateTimeRange? _availabilityFilter;
   _Booking? _booking;
   final _incoming = <int, List<_Booking>>{};
   (int, int)? _reviewingRequest;
@@ -87,6 +88,29 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         1;
   }
 
+  bool _overlaps(DateTimeRange first, DateTimeRange second) =>
+      !first.end.isBefore(second.start) && !first.start.isAfter(second.end);
+
+  bool _reservesDates(_Booking booking) =>
+      booking.stage == _Stage.approved || booking.stage == _Stage.released;
+
+  List<DateTimeRange> _reservedFor(SampleTool tool) {
+    if (tool.owned && tool.listingIndex != null) {
+      return [
+        for (final booking
+            in _incoming[tool.listingIndex] ?? const <_Booking>[])
+          if (_reservesDates(booking)) booking.dates,
+      ];
+    }
+    final booking = _booking;
+    return [
+      if (booking != null &&
+          identical(booking.tool, tool) &&
+          _reservesDates(booking))
+        booking.dates,
+    ];
+  }
+
   List<DateTimeRange> _blockedFor(SampleTool tool) => [
     if (tool == catalog.first) DateTimeRange(start: _blocked, end: _blocked),
     ...tool.blockedDates,
@@ -94,14 +118,14 @@ class _ResidentPreviewState extends State<ResidentPreview> {
 
   String? _conflict(SampleTool tool, DateTimeRange dates) {
     for (final range in _blockedFor(tool)) {
-      if (!range.end.isBefore(dates.start) && !range.start.isAfter(dates.end)) {
+      if (_overlaps(range, dates)) {
         return 'Owner blocked ${_range(range)}. Choose other dates.';
       }
     }
     return null;
   }
 
-  Future<void> _chooseDates() async {
+  Future<void> _chooseDates({bool forExplore = false}) async {
     final result = await showDateRangePicker(
       context: context,
       firstDate: _today,
@@ -117,9 +141,16 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           child: child!,
         );
       },
-      initialDateRange: _dates,
+      initialDateRange: forExplore ? _availabilityFilter : _dates,
     );
-    if (mounted && result != null) setState(() => _dates = result);
+    if (!mounted || result == null) return;
+    setState(() {
+      if (forExplore) {
+        _availabilityFilter = result;
+      } else {
+        _dates = result;
+      }
+    });
   }
 
   bool get _active =>
@@ -261,14 +292,23 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   }
 
   List<Widget> _explore() {
-    final tools = [...catalog, ..._listings.map(_listedTool)];
+    final tools = [
+      ...catalog,
+      for (final (index, listing) in _listings.indexed)
+        _listedTool(listing, listingIndex: index),
+    ];
     final categories = tools.map((tool) => tool.category).toSet().toList()
       ..sort();
     final query = _query.trim().toLowerCase();
+    final dates = _availabilityFilter;
     final results = tools.where((tool) {
       return (tool.name.toLowerCase().contains(query) ||
               tool.description.toLowerCase().contains(query)) &&
           (_categoryFilter == null || tool.category == _categoryFilter) &&
+          (dates == null ||
+              (_conflict(tool, dates) == null &&
+                  !_reservedFor(tool)
+                      .any((range) => _overlaps(range, dates)))) &&
           (_rentFilter == null || (_rentFilter! ? tool.rents : tool.canBorrow));
     });
     return [
@@ -313,6 +353,24 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         }),
       ),
       const SizedBox(height: 16),
+      Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          OutlinedButton.icon(
+            onPressed: () => _chooseDates(forExplore: true),
+            icon: const Icon(Icons.calendar_month_outlined),
+            label: Text(dates == null ? 'Filter by dates' : _range(dates)),
+          ),
+          if (dates != null)
+            IconButton(
+              tooltip: 'Clear date filter',
+              onPressed: () => setState(() => _availabilityFilter = null),
+              icon: const Icon(Icons.close),
+            ),
+        ],
+      ),
+      const SizedBox(height: 12),
       if (results.isEmpty)
         const _Panel(child: Text('No tools match your search or filters.')),
       for (final tool in results)
@@ -339,7 +397,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                     FilledButton.tonal(
                       onPressed: () {
                         _tool = tool;
-                        _dates = null;
+                        _dates = _availabilityFilter;
                         _open(_Page.details);
                       },
                       child: const Text('View equipment'),
@@ -373,6 +431,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           const _Heading('Availability', 'Check the pickup and return dates.'),
           for (final range in _blockedFor(_tool))
             Text('Owner blocked ${_range(range)}.'),
+          for (final range in _reservedFor(_tool))
+            Text('Reserved ${_range(range)}.'),
           if (_dates != null) Text(_range(_dates!)),
           if ((_dates == null ? null : _conflict(_tool, _dates!))
               case final String message)
@@ -431,17 +491,19 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     ];
   }
 
-  SampleTool _listedTool(ResidentListing listing) => SampleTool(
-    name: listing.name,
-    description: listing.description,
-    category: listing.category,
-    image: listing.photoAsset,
-    owner: 'Ana Santos',
-    rate: listing.dailyRate ?? 0,
-    owned: true,
-    canBorrowWithRental: listing.offer == ListingOffer.both,
-    blockedDates: listing.blockedDates,
-  );
+  SampleTool _listedTool(ResidentListing listing, {int? listingIndex}) =>
+      SampleTool(
+        listingIndex: listingIndex,
+        name: listing.name,
+        description: listing.description,
+        category: listing.category,
+        image: listing.photoAsset,
+        owner: 'Ana Santos',
+        rate: listing.dailyRate ?? 0,
+        owned: true,
+        canBorrowWithRental: listing.offer == ListingOffer.both,
+        blockedDates: listing.blockedDates,
+      );
 
   List<Widget> _incomingControls() => [
     if (_listings.isNotEmpty)
