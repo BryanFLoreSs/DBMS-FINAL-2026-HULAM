@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'resident_preview.dart';
+import 'resident_sign_in.dart';
 
 void main() => runApp(const HulamApp());
 
@@ -33,7 +34,7 @@ class HulamApp extends StatelessWidget {
           border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
         ),
       ),
-      home: const ResidentPreview(),
+      home: const ResidentSignIn(),
     );
   }
 }
