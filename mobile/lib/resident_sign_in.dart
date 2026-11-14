@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'resident_app_bar.dart';
 import 'resident_preview.dart';
 import 'resident_theme.dart';
 import 'sample_catalog.dart';
@@ -9,68 +10,73 @@ class ResidentSignIn extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final text = Theme.of(context).textTheme;
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: const EdgeInsets.all(20),
           child: Center(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 420),
+              constraints: const BoxConstraints(maxWidth: 480),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      const ResidentBrandMark(),
+                      const SizedBox(width: 10),
+                      Text('HULAM', style: text.titleLarge),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(residentCardRadius),
                     child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: Image.asset(
-                        catalog.first.image!,
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    'HULAM',
-                    style: theme.textTheme.displaySmall?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: forest,
-                    ),
-                  ),
-                  const Text(
-                    'Borrow and rent equipment in Barangay 10.',
-                    style: TextStyle(color: residentMuted),
-                  ),
-                  const SizedBox(height: 22),
-                  Card(
-                    margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
+                      aspectRatio: 4 / 3,
+                      child: Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'Resident sign-in',
-                            style: theme.textTheme.titleLarge,
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Account sign-in requires Supabase. Use the sample resident to try borrowing and lending.',
-                          ),
-                          const SizedBox(height: 20),
-                          FilledButton(
-                            onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute<void>(
-                                builder: (_) => const ResidentPreview(),
-                              ),
+                          Expanded(flex: 2, child: _photo(catalog[0])),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: _photo(catalog[1])),
+                                const SizedBox(height: 4),
+                                Expanded(child: _photo(catalog[3])),
+                              ],
                             ),
-                            child: const Text('Enter resident preview'),
                           ),
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 24),
+                  const Text(
+                    'Barangay 10 · Malaybalay City',
+                    style: TextStyle(
+                      color: forest,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Borrow or rent equipment', style: text.displaySmall),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Try finding tools and requesting dates with a sample resident account.',
+                    style: text.bodyLarge?.copyWith(color: residentMuted),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ResidentPreview(),
+                      ),
+                    ),
+                    label: const Text('Enter resident preview'),
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                    iconAlignment: IconAlignment.end,
                   ),
                 ],
               ),
@@ -80,4 +86,7 @@ class ResidentSignIn extends StatelessWidget {
       ),
     );
   }
+
+  Widget _photo(SampleTool tool) =>
+      Image.asset(tool.image!, fit: BoxFit.cover, excludeFromSemantics: true);
 }

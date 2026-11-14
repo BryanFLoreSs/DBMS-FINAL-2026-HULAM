@@ -127,7 +127,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   @override
   Widget build(BuildContext context) {
     final title = switch (_page) {
-      _Page.explore => 'Explore',
+      _Page.explore => 'HULAM',
       _Page.details => 'Equipment details',
       _Page.request => 'Request dates',
       _Page.requests => 'My requests',
@@ -142,14 +142,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   _page == _Page.request ? _Page.details : _Page.explore,
                 ),
               )
-            : const Icon(Icons.handyman_outlined, color: forest),
+            : const Center(child: ResidentBrandMark()),
         title: title,
-        actions: const [
-          Padding(
-            padding: EdgeInsets.only(right: 16),
-            child: Center(child: Text('HULAM')),
-          ),
-        ],
       ),
       body: LayoutBuilder(
         builder: (context, constraints) => ListView(
@@ -161,7 +155,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             24,
           ),
           children: switch (_page) {
-            _Page.explore => _explore(),
+            _Page.explore => _explore(constraints.maxWidth >= 620),
             _Page.details => _details(),
             _Page.request => _request(),
             _Page.requests => _tracking(owner: false),
@@ -234,15 +228,18 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   ),
                   destinations: const [
                     NavigationDestination(
-                      icon: Icon(Icons.search),
+                      icon: Icon(Icons.explore_outlined),
+                      selectedIcon: Icon(Icons.explore),
                       label: 'Explore',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.event_note_outlined),
+                      selectedIcon: Icon(Icons.event_note),
                       label: 'My requests',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.inventory_2_outlined),
+                      selectedIcon: Icon(Icons.inventory_2),
                       label: 'Owner',
                     ),
                   ],
@@ -252,41 +249,67 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     );
   }
 
-  List<Widget> _explore() {
+  List<Widget> _explore(bool twoColumns) {
     final tools = [...catalog, ..._listings.map(_listedTool)];
     final results = tools.where((tool) {
       return tool.name.toLowerCase().contains(_query.toLowerCase().trim()) &&
           (_rentFilter == null || (_rentFilter! ? tool.rents : tool.canBorrow));
-    });
+    }).toList();
+    final columns = twoColumns ? 2 : 1;
     return [
-      Container(
-        margin: const EdgeInsets.only(bottom: 16),
-        padding: const EdgeInsets.all(22),
+      DecoratedBox(
         decoration: BoxDecoration(
           color: forest,
           borderRadius: BorderRadius.circular(residentCardRadius),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Barangay 10 · Malaybalay City',
-              style: TextStyle(color: residentSage),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Tools near you',
-              style: Theme.of(context).textTheme.headlineMedium
-                  ?.copyWith(color: Colors.white, fontWeight: FontWeight.w800),
-            ),
-          ],
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Row(
+                children: [
+                  Icon(
+                    Icons.location_on_outlined,
+                    color: residentAccent,
+                    size: 18,
+                  ),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Barangay 10 · Malaybalay City',
+                      style: TextStyle(color: residentAccent),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Text(
+                'Tools near you',
+                style: Theme.of(context).textTheme.displaySmall
+                    ?.copyWith(color: Colors.white),
+              ),
+            ],
+          ),
         ),
       ),
+      const SizedBox(height: 12),
       TextField(
         controller: _search,
-        decoration: const InputDecoration(
+        textInputAction: TextInputAction.search,
+        decoration: InputDecoration(
           hintText: 'Search equipment',
-          prefixIcon: Icon(Icons.search),
+          prefixIcon: const Icon(Icons.search),
+          suffixIcon: _query.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Clear search',
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() {
+                    _search.clear();
+                    _query = '';
+                  }),
+                ),
         ),
         onChanged: (value) => setState(() => _query = value),
       ),
@@ -310,47 +333,101 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       ),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
-        child: Text('Equipment', style: Theme.of(context).textTheme.titleLarge),
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('Equipment', style: Theme.of(context).textTheme.titleLarge),
+            Text(
+              '${results.length} ${results.length == 1 ? 'listing' : 'listings'}',
+              style: const TextStyle(color: residentMuted),
+            ),
+          ],
+        ),
       ),
       if (results.isEmpty)
-        const _Panel(child: Text('No tools match your search.')),
-      for (final tool in results)
         _Panel(
-          padding: EdgeInsets.zero,
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _ToolPhoto(tool, aspectRatio: 2.3),
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Tag(tool.offer),
-                    const SizedBox(height: 8),
-                    Text(
-                      tool.name,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 4),
-                    Text('Listed by ${tool.owner}'),
-                    const SizedBox(height: 12),
-                    FilledButton.tonal(
-                      onPressed: () {
-                        _tool = tool;
-                        _dates = null;
-                        _open(_Page.details);
-                      },
-                      child: const Text('View equipment'),
-                    ),
-                  ],
+              const Text('No tools match your search.'),
+              TextButton(
+                onPressed: () => setState(() {
+                  _search.clear();
+                  _query = '';
+                  _rentFilter = null;
+                }),
+                child: const Text('Reset search and filters'),
+              ),
+            ],
+          ),
+        ),
+      for (var index = 0; index < results.length; index += columns)
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final tool in results.skip(index).take(columns))
+              Expanded(
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    right: twoColumns && tool == results[index] ? 12 : 0,
+                  ),
+                  child: _catalogCard(tool),
+                ),
+              ),
+            if (twoColumns && index + 1 == results.length) const Spacer(),
+          ],
+        ),
+    ];
+  }
+
+  Widget _catalogCard(SampleTool tool) => _Panel(
+    padding: EdgeInsets.zero,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _ToolPhoto(tool, aspectRatio: 1.8),
+        Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(tool.name, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(
+                'Listed by ${tool.owner}',
+                style: const TextStyle(color: residentMuted),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                tool.offer,
+                style: const TextStyle(
+                  color: forest,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  onPressed: () {
+                    _tool = tool;
+                    _dates = null;
+                    _open(_Page.details);
+                  },
+                  label: const Text('View equipment'),
+                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                  iconAlignment: IconAlignment.end,
                 ),
               ),
             ],
           ),
         ),
-    ];
-  }
+      ],
+    ),
+  );
 
   List<Widget> _details() => [
     _Panel(padding: EdgeInsets.zero, child: _ToolPhoto(_tool)),
@@ -369,7 +446,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const _Heading('Availability', 'Check the pickup and return dates.'),
+          Text('Availability', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 8),
           for (final range in _blockedFor(_tool))
             Text('Owner blocked ${_range(range)}.'),
           if (_dates != null) Text(_range(_dates!)),
@@ -397,6 +475,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           children: [
             Text(
               dates == null ? 'Choose pickup and return dates' : _range(dates),
+              style: Theme.of(context).textTheme.titleMedium,
             ),
             if (error != null)
               Text(error, style: const TextStyle(color: _amber)),
@@ -418,6 +497,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
                   '₱${_tool.rate * _days(dates)} total · ${_days(dates)} day(s)',
+                  style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             const SizedBox(height: 12),
@@ -515,15 +595,28 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         : _incoming[selection.$1]![selection.$2];
     if (booking == null) {
       return [
-        _Heading(
-          owner ? 'Incoming requests' : 'My requests',
-          owner ? 'Owner view · Preview' : 'Ana Santos · Preview',
-        ),
         _Panel(
-          child: Text(
-            owner
-                ? 'No incoming requests.'
-                : 'You haven’t requested any equipment yet.',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                owner ? Icons.inbox_outlined : Icons.event_note_outlined,
+                color: forest,
+                size: 32,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                owner ? 'No incoming requests' : 'No requests yet',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (!owner)
+                TextButton.icon(
+                  onPressed: () => _open(_Page.explore),
+                  icon: const Icon(Icons.arrow_forward_rounded),
+                  iconAlignment: IconAlignment.end,
+                  label: const Text('Browse equipment'),
+                ),
+            ],
           ),
         ),
       ];
@@ -571,7 +664,10 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const _Heading('Booking activity', 'Pickup and return records'),
+            Text(
+              'Booking activity',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
             const ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.send_outlined),
@@ -588,9 +684,19 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                 title: Text('Dates approved'),
               ),
             if (booking.releasedAt case final DateTime released)
-              Text('Released · ${_timestamp(released)}'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.outbox_outlined),
+                title: const Text('Released'),
+                subtitle: Text(_timestamp(released)),
+              ),
             if (booking.returnedAt case final DateTime returned)
-              Text('Returned · ${_timestamp(returned)}'),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.assignment_return_outlined),
+                title: const Text('Return recorded'),
+                subtitle: Text(_timestamp(returned)),
+              ),
           ],
         ),
       ),

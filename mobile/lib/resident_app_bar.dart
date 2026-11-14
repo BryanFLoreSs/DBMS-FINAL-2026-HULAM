@@ -22,8 +22,24 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
     backgroundColor: residentCanvas,
     scrolledUnderElevation: 0,
     leading: leading,
-    title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+    title: Text(title, style: Theme.of(context).textTheme.titleLarge),
     actions: actions,
+  );
+}
+
+class ResidentBrandMark extends StatelessWidget {
+  const ResidentBrandMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: residentAccent,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    alignment: Alignment.center,
+    child: const Icon(Icons.handyman_outlined, color: forest, size: 20),
   );
 }
 

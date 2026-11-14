@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-const forest = Color(0xff134635);
-const residentCanvas = Color(0xfff6f5ef);
-const residentInk = Color(0xff192c25);
-const residentMuted = Color(0xff52655b);
-const residentLine = Color(0xffdce3da);
-const residentSage = Color(0xffe5efe6);
-const residentCardRadius = 24.0;
+const forest = Color(0xff193e31);
+const residentCanvas = Color(0xfff4f6f5);
+const residentInk = Color(0xff22291f);
+const residentMuted = Color(0xff555d51);
+const residentLine = Color(0xffe0dfd4);
+const residentSage = Color(0xffe7eddf);
+const residentAccent = Color(0xffd8eadd);
+const residentCardRadius = 20.0;
 
 ThemeData residentTheme() {
   final colors = ColorScheme.fromSeed(seedColor: forest).copyWith(
@@ -24,9 +25,28 @@ ThemeData residentTheme() {
   return base.copyWith(
     scaffoldBackgroundColor: residentCanvas,
     textTheme: base.textTheme.copyWith(
-      headlineSmall: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800),
-      titleLarge: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
-      titleMedium: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+      displaySmall: const TextStyle(
+        color: residentInk,
+        fontSize: 32,
+        height: 1.04,
+        letterSpacing: -1.5,
+        fontWeight: FontWeight.w800,
+      ),
+      headlineSmall: const TextStyle(
+        color: residentInk,
+        fontSize: 25,
+        fontWeight: FontWeight.w800,
+      ),
+      titleLarge: const TextStyle(
+        color: residentInk,
+        fontSize: 20,
+        fontWeight: FontWeight.w800,
+      ),
+      titleMedium: const TextStyle(
+        color: residentInk,
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+      ),
     ),
     cardTheme: CardThemeData(
       color: colors.surface,
@@ -37,12 +57,24 @@ ThemeData residentTheme() {
       ),
     ),
     navigationBarTheme: const NavigationBarThemeData(
-      indicatorColor: residentSage,
-      height: 68,
+      indicatorColor: residentAccent,
+      height: 72,
+      labelTextStyle: WidgetStatePropertyAll(
+        TextStyle(color: residentInk, fontWeight: FontWeight.w600),
+      ),
+      iconTheme: WidgetStatePropertyAll(IconThemeData(color: forest)),
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: Colors.white,
-      selectedColor: residentSage,
+      selectedColor: residentAccent,
+      labelStyle: const TextStyle(
+        color: residentInk,
+        fontWeight: FontWeight.w600,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        color: forest,
+        fontWeight: FontWeight.w700,
+      ),
       side: const BorderSide(color: residentLine),
       shape: const StadiumBorder(),
       showCheckmark: false,
