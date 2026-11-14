@@ -32,6 +32,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   Future<PostgrestList>? _blockedDates;
   String _name = '';
   String _description = '';
+  num? _originalRate;
+  String? _rateUnit;
+  String? _rate;
   String? _saveError;
   bool _saving = false;
   bool _removingBlock = false;
@@ -56,7 +59,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
     return await widget.client
         .from('equipment_listings')
-        .select('listing_id, item_name, description')
+        .select('listing_id, item_name, description, rental_rate, rate_unit')
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
         .order('listing_id');
@@ -68,6 +71,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _blockedDates = _loadBlockedDates(_editingId!);
       _name = listing['item_name'] as String;
       _description = listing['description'] as String;
+      _originalRate = listing['rental_rate'] as num?;
+      _rateUnit = listing['rate_unit'] as String?;
+      _rate = _originalRate?.toString();
       _saveError = null;
       _blockError = null;
     });
@@ -149,9 +155,14 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     });
 
     try {
+      final rate = num.tryParse(_rate ?? '');
       final saved = await widget.client
           .from('equipment_listings')
-          .update({'item_name': _name, 'description': _description})
+          .update({
+            'item_name': _name,
+            'description': _description,
+            if (rate != null && rate != _originalRate) 'rental_rate': rate,
+          })
           .eq('listing_id', id)
           .select('listing_id')
           .maybeSingle();
@@ -324,6 +335,29 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 : null,
             onSaved: (value) => _description = value!.trim(),
           ),
+          if (_rateUnit case final unit?) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: _rate,
+              enabled: !_saving,
+              decoration: InputDecoration(
+                labelText: 'Rental rate',
+                helperText: 'Rate unit: $unit',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator: (value) {
+                final input = value?.trim() ?? '';
+                if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(input) ||
+                    (num.tryParse(input) ?? 0) <= 0) {
+                  return 'Enter a positive rate with up to two decimal places.';
+                }
+                return null;
+              },
+              onSaved: (value) => _rate = value!.trim(),
+            ),
+          ],
           if (_saveError case final error?) ...[
             const SizedBox(height: 12),
             _errorText(context, error),
