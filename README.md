@@ -4,22 +4,9 @@ HULAM is a web and mobile tool and equipment rental and borrowing system for Bar
 
 ## Getting started
 
-1. Install Git, Flutter with its bundled Dart SDK, and the Android SDK. Use an Android emulator or connect a test phone with USB debugging enabled. Run `flutter doctor` to check the Android toolchain.
-2. Clone the `development` branch and run the Flutter starter:
-
-   ```sh
-   git clone --branch development https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM.git
-   cd DBMS-FINAL-2026-HULAM/mobile
-   flutter pub get
-   flutter analyze
-   flutter devices
-   flutter run
-   ```
-
-   If Flutter lists multiple devices, run `flutter run -d <device-id>` with the Android device ID. The starter opens a HULAM screen and runs without Supabase credentials.
-
-3. For backend work, read the [Supabase development notes](supabase/README.md) and use the group's development project with sample data. For dashboard work, check the [admin dashboard notes](admin-web/README.md) for the framework and hosting decisions still to confirm.
-4. Pick a [development issue](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues) and read the [repository instructions](AGENTS.md) before making changes.
+- [Run HULAM on your Android phone or emulator](#run-the-android-app).
+- For backend work, see the [Supabase development notes](supabase/README.md). For dashboard work, see the [admin dashboard notes](admin-web/README.md).
+- Before making changes, check the [development issues](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues) and the [repository instructions](AGENTS.md).
 
 ## Objectives
 
@@ -43,22 +30,39 @@ git clone --branch development https://github.com/BryanFLoreSs/DBMS-FINAL-2026-H
 cd DBMS-FINAL-2026-HULAM/mobile
 ```
 
-If you already have the repository, switch to `development`, pull the latest
-changes, and open a terminal in `mobile/`. Start an Android emulator in Android
-Studio's Device Manager or connect an Android phone with USB debugging enabled.
+If you already have the repository, use the `development` branch and run
+the following commands from `mobile/`.
 
-```sh
-flutter --version
-dart --version
-flutter doctor
-flutter pub get
-flutter devices
-flutter run lib/main.dart
-```
+### Run on an Android phone over USB
 
-`lib/main.dart` is the Dart entry point. Run it with `flutter run` so Flutter
-can build the app and launch it on your device. If several devices appear, use
-`flutter run -d <device-id> lib/main.dart` with the ID shown by `flutter devices`.
+1. On your phone, open **Settings → About phone** and tap **Build number**
+   seven times to enable Developer options. Menu names can vary by phone.
+2. Open **Developer options** and turn on **USB debugging**.
+3. Connect the phone with a USB data cable. Unlock it and tap **Allow** when
+   it asks to allow USB debugging from your computer.
+4. In your terminal, get the dependencies and find the phone's device ID.
+
+   ```sh
+   flutter pub get
+   flutter devices
+   ```
+
+5. Copy the Android device ID shown by Flutter and replace `YOUR_DEVICE_ID`
+   in this command.
+
+   ```sh
+   flutter run -d YOUR_DEVICE_ID lib/main.dart
+   ```
+
+If the phone does not appear, reconnect it with a data-capable cable and run
+`adb devices`. If it shows `unauthorized`, unlock the phone and accept
+the USB debugging prompt, then run `flutter devices` again.
+
+### Run on an Android emulator
+
+Start an emulator in Android Studio's **Device Manager**. Run `flutter pub get`
+and `flutter devices`, then use the same `flutter run -d` command with the
+emulator's device ID.
 
 Tap **Enter resident preview** on the sign-in screen to try the sample catalog
 and listing editor. The preview uses local sample data and runs without
