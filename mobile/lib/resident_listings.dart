@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'resident_app_bar.dart';
+import 'sample_catalog.dart';
 
 enum ListingOffer {
   borrow('Borrow'),
@@ -20,6 +21,7 @@ class ResidentListing {
     required this.offer,
     required this.dailyRate,
     this.blockedDates = const [],
+    this.photoAsset,
   });
 
   final String name;
@@ -28,6 +30,7 @@ class ResidentListing {
   final ListingOffer offer;
   final int? dailyRate;
   final List<DateTimeRange> blockedDates;
+  final String? photoAsset;
 }
 
 class ResidentListings extends StatefulWidget {
@@ -75,7 +78,18 @@ class _ResidentListingsState extends State<ResidentListings> {
         for (final (index, listing) in widget.listings.indexed)
           Card(
             child: ListTile(
-              leading: const Icon(Icons.handyman_outlined),
+              leading: switch (listing.photoAsset) {
+                final String photo => ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    photo,
+                    width: 48,
+                    height: 48,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                null => const Icon(Icons.handyman_outlined),
+              },
               title: Text(listing.name),
               subtitle: Text(
                 [
@@ -121,6 +135,7 @@ class _ListingEditorState extends State<_ListingEditor> {
     'Other equipment',
   ];
 
+  late String? _photoAsset = widget.listing?.photoAsset;
   late final _blockedDates = [...?widget.listing?.blockedDates];
 
   Future<void> _blockDates() async {
@@ -156,6 +171,29 @@ class _ListingEditorState extends State<_ListingEditor> {
     super.dispose();
   }
 
+  Future<void> _choosePhoto() async {
+    final photo = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const ListTile(title: Text('Choose a sample photo')),
+            for (final tool in catalog)
+              if (tool.image case final String image)
+                ListTile(
+                  leading: Image.asset(image, width: 56, fit: BoxFit.cover),
+                  title: Text(tool.name),
+                  onTap: () => Navigator.of(context).pop(image),
+                ),
+          ],
+        ),
+      ),
+    );
+    if (mounted && photo != null) setState(() => _photoAsset = photo);
+  }
+
   void _save() {
     if (!_form.currentState!.validate()) return;
     Navigator.of(context).pop(
@@ -165,6 +203,7 @@ class _ListingEditorState extends State<_ListingEditor> {
         description: _description.text.trim(),
         offer: _offer,
         blockedDates: List.unmodifiable(_blockedDates),
+        photoAsset: _photoAsset,
         dailyRate: _offer == ListingOffer.borrow ? null : int.parse(_rate.text),
       ),
     );
@@ -265,6 +304,38 @@ class _ListingEditorState extends State<_ListingEditor> {
                 onPressed: _blockDates,
                 icon: const Icon(Icons.event_busy_outlined),
                 label: const Text('Block dates'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Listing photo',
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            if (_photoAsset case final String photo)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: Image.asset(photo, height: 144, fit: BoxFit.cover),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    onPressed: _choosePhoto,
+                    icon: const Icon(Icons.photo_outlined),
+                    label: Text(
+                      _photoAsset == null
+                          ? 'Choose sample photo'
+                          : 'Change sample photo',
+                    ),
+                  ),
+                  if (_photoAsset != null)
+                    TextButton(
+                      onPressed: () => setState(() => _photoAsset = null),
+                      child: const Text('Remove photo'),
+                    ),
+                ],
               ),
             ),
             FilledButton(onPressed: _save, child: const Text('Save listing')),

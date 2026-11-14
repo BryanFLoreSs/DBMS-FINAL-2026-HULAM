@@ -46,6 +46,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   (int, int)? _reviewingRequest;
   String _query = '';
   bool? _rentFilter;
+  String? _categoryFilter;
   final _listings = <ResidentListing>[];
   final _search = TextEditingController();
   final _scroll = ScrollController();
@@ -251,8 +252,13 @@ class _ResidentPreviewState extends State<ResidentPreview> {
 
   List<Widget> _explore(bool twoColumns) {
     final tools = [...catalog, ..._listings.map(_listedTool)];
+    final categories = tools.map((tool) => tool.category).toSet().toList()
+      ..sort();
+    final query = _query.trim().toLowerCase();
     final results = tools.where((tool) {
-      return tool.name.toLowerCase().contains(_query.toLowerCase().trim()) &&
+      return (tool.name.toLowerCase().contains(query) ||
+              tool.description.toLowerCase().contains(query)) &&
+          (_categoryFilter == null || tool.category == _categoryFilter) &&
           (_rentFilter == null || (_rentFilter! ? tool.rents : tool.canBorrow));
     }).toList();
     final columns = twoColumns ? 2 : 1;
@@ -331,6 +337,20 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           ],
         ),
       ),
+      DropdownButtonFormField<String>(
+        initialValue: _categoryFilter ?? '',
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: 'Category'),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('All categories')),
+          for (final category in categories)
+            DropdownMenuItem(value: category, child: Text(category)),
+        ],
+        onChanged: (value) => setState(() {
+          _categoryFilter = value == '' ? null : value;
+        }),
+      ),
+      const SizedBox(height: 16),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(
@@ -357,6 +377,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   _search.clear();
                   _query = '';
                   _rentFilter = null;
+                  _categoryFilter = null;
                 }),
                 child: const Text('Reset search and filters'),
               ),
@@ -513,6 +534,8 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   SampleTool _listedTool(ResidentListing listing) => SampleTool(
     name: listing.name,
     description: listing.description,
+    category: listing.category,
+    image: listing.photoAsset,
     owner: 'Ana Santos',
     rate: listing.dailyRate ?? 0,
     owned: true,
