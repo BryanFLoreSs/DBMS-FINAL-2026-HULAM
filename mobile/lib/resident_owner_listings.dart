@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'resident_borrowing.dart';
 import 'resident_request_history.dart';
 
 class ResidentOwnerListings extends StatefulWidget {
@@ -45,13 +46,23 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   }
 
   Future<PostgrestList> _load() async {
-    final profile = await widget.client
+    Future<Map<String, dynamic>?> findProfile() => widget.client
         .from('user_accounts')
         .select('user_id')
         .eq('auth_user_id', widget.userId)
         .eq('account_role', 'resident')
         .eq('account_status', 'active')
         .maybeSingle();
+    var profile = await findProfile();
+    if (profile == null) {
+      try {
+        await widget.client.rpc('activate_confirmed_resident');
+      } on PostgrestException catch (error) {
+        if (error.code == '42501') throw const _ProfileUnavailable();
+        rethrow;
+      }
+      profile = await findProfile();
+    }
     if (profile == null) throw const _ProfileUnavailable();
 
     return await widget.client
@@ -60,6 +71,32 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
         .order('listing_id');
+  }
+
+  Future<void> _addListing() async {
+    final created = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => CreateBorrowListing(client: widget.client),
+      ),
+    );
+    if (!mounted || created != true) return;
+    setState(() {
+      _listings = _load();
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Listing created. Waiting for admin review.'),
+      ),
+    );
+  }
+
+  Future<void> _explore() async {
+    final requested = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BrowseBorrowListings(client: widget.client),
+      ),
+    );
+    if (mounted && requested == true) setState(() => _showRequests = true);
   }
 
   void _edit(Map<String, dynamic> listing) {
@@ -230,6 +267,26 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     );
   }
 
+  Widget _listingActions() => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Wrap(
+      spacing: 8,
+      alignment: WrapAlignment.center,
+      children: [
+        FilledButton.icon(
+          onPressed: widget.signingOut ? null : _addListing,
+          icon: const Icon(Icons.add),
+          label: const Text('Add listing'),
+        ),
+        OutlinedButton.icon(
+          onPressed: widget.signingOut ? null : _explore,
+          icon: const Icon(Icons.search),
+          label: const Text('Explore'),
+        ),
+      ],
+    ),
+  );
+
   Widget _listingList() {
     return FutureBuilder<PostgrestList>(
       future: _listings,
@@ -239,7 +296,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         }
         if (snapshot.hasError) {
           final message = snapshot.error is _ProfileUnavailable
-              ? 'An active HULAM profile is required to manage listings.'
+              ? 'Your HULAM profile is not active. Contact the project owner for access.'
               : 'Could not load your listings.';
           return Center(
             child: Padding(
@@ -249,7 +306,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 children: [
                   Text(message, textAlign: TextAlign.center),
                   TextButton(
-                    onPressed: () => setState(() => _listings = _load()),
+                    onPressed: () => setState(() {
+                      _listings = _load();
+                    }),
                     child: const Text('Try again'),
                   ),
                 ],
@@ -260,15 +319,23 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
         final listings = snapshot.requireData;
         if (listings.isEmpty) {
-          return const Center(
-            child: Text('You have no equipment listings yet.'),
+          return Column(
+            children: [
+              _listingActions(),
+              const Expanded(
+                child: Center(
+                  child: Text('You have no equipment listings yet.'),
+                ),
+              ),
+            ],
           );
         }
         return ListView.builder(
           padding: const EdgeInsets.all(16),
-          itemCount: listings.length,
+          itemCount: listings.length + 1,
           itemBuilder: (context, index) {
-            final listing = listings[index];
+            if (index == 0) return _listingActions();
+            final listing = listings[index - 1];
             return Card(
               child: ListTile(
                 title: Text(listing['item_name'] as String),
