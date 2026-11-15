@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Run as the database owner against a fresh disposable PostgreSQL instance.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+psql -X -v ON_ERROR_STOP=1 -f tests/bootstrap_postgres.sql
+for migration in migrations/*.sql; do
+  psql -X -v ON_ERROR_STOP=1 -f "$migration"
+done
+for test in tests/initial_schema.sql tests/account_access.sql; do
+  psql -X -v ON_ERROR_STOP=1 -f "$test"
+done
+bash tests/concurrent_approvals.sh
