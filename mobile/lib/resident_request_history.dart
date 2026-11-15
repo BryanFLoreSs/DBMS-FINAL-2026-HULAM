@@ -27,6 +27,18 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   final List<int?> _pageStarts = [null];
   bool _declining = false;
 
+  Future<void> _reload() async {
+    final requests = _load();
+    setState(() {
+      _requests = requests;
+    });
+    try {
+      await requests;
+    } catch (_) {
+      // The FutureBuilder displays the error and retry action.
+    }
+  }
+
   void _changePage({int? after}) {
     setState(() {
       if (after == null) {
@@ -92,13 +104,13 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         'decline_equipment_request',
         params: {'target_request_id': requestId},
       );
-      if (mounted) setState(() => _requests = _load());
+      if (mounted) await _reload();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not decline the request.')),
       );
-      setState(() => _requests = _load());
+      await _reload();
     } finally {
       if (mounted) setState(() => _declining = false);
     }
@@ -130,10 +142,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text('Could not load requests.'),
-                    TextButton(
-                      onPressed: () => setState(() => _requests = _load()),
-                      child: const Text('Retry'),
-                    ),
+                    TextButton(onPressed: _reload, child: const Text('Retry')),
                   ],
                 ),
               );
@@ -142,14 +151,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
             final hasNext = rows.length > _pageSize;
             final requests = hasNext ? rows.sublist(0, _pageSize) : rows;
             return RefreshIndicator(
-              onRefresh: () async {
-                setState(() => _requests = _load());
-                try {
-                  await _requests;
-                } catch (_) {
-                  // The FutureBuilder displays the error and retry action.
-                }
-              },
+              onRefresh: _reload,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 itemCount: requests.isEmpty ? 1 : requests.length + 1,
