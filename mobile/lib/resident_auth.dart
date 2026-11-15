@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -24,6 +25,13 @@ class AuthScreen extends StatefulWidget {
 }
 
 class _AuthScreenState extends State<AuthScreen> {
+  static const _androidCallback = 'com.hulam.hulam://auth-callback/';
+  static const _googleEnabled = bool.fromEnvironment('HULAM_GOOGLE_SIGN_IN');
+  static const _facebookEnabled = bool.fromEnvironment(
+    'HULAM_FACEBOOK_SIGN_IN',
+  );
+  static final _isAndroid =
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
@@ -32,6 +40,32 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _creatingAccount = false;
   String? _error;
   String? _notice;
+
+  Future<void> _signInWithProvider(OAuthProvider provider, String name) async {
+    final auth = widget.auth;
+    if (_busy || auth == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final opened = await auth.signInWithOAuth(
+        provider,
+        redirectTo: _androidCallback,
+        authScreenLaunchMode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        setState(() => _error = 'Could not open $name sign-in.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not start $name sign-in. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -210,6 +244,28 @@ class _AuthScreenState extends State<AuthScreen> {
                             : 'Create an account',
                       ),
                     ),
+                  if (session == null && configured && _isAndroid) ...[
+                    if (_googleEnabled)
+                      OutlinedButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _signInWithProvider(
+                                OAuthProvider.google,
+                                'Google',
+                              ),
+                        child: const Text('Continue with Google'),
+                      ),
+                    if (_facebookEnabled)
+                      OutlinedButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _signInWithProvider(
+                                OAuthProvider.facebook,
+                                'Facebook',
+                              ),
+                        child: const Text('Continue with Facebook'),
+                      ),
+                  ],
                 ],
               ),
             ),

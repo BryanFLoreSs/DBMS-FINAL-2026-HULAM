@@ -28,3 +28,19 @@ their listing details, remove existing date blocks, see incoming requests,
 and open their own request history. Owners can decline pending requests.
 These flows require the corresponding Supabase migrations. Builds without configuration
 open the standalone sample preview.
+
+## Enable Google or Facebook sign-in on Android
+
+Create OAuth credentials in the provider's developer console and add the
+Supabase Auth callback URL shown in the provider settings to the provider's
+allowed redirect list. Enter the provider credentials in Supabase Auth and
+enable that provider there. Keep the provider secret in Supabase.
+
+Add `com.hulam.hulam://auth-callback/` to the Supabase Auth redirect allowlist.
+The Android app opens the provider in the browser and receives the session
+through this return link.
+
+In the local JSON build configuration, set `HULAM_GOOGLE_SIGN_IN` or
+`HULAM_FACEBOOK_SIGN_IN` to `true` for each configured provider. Rebuild
+the app, sign in with a provider test account, and verify that the browser
+returns to HULAM and opens the resident workspace.
