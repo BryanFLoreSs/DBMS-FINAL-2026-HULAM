@@ -2,7 +2,12 @@
 CREATE ROLE anon;
 CREATE ROLE authenticated;
 CREATE SCHEMA auth;
-CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+CREATE TABLE auth.users (
+    id uuid PRIMARY KEY,
+    email text,
+    email_confirmed_at timestamptz,
+    raw_user_meta_data jsonb
+);
 
 CREATE FUNCTION auth.uid()
 RETURNS uuid

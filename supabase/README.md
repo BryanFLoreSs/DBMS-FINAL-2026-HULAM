@@ -11,7 +11,7 @@ Use a development project and sample accounts to verify row-level security and s
 1. In the [Supabase Dashboard](https://supabase.com/dashboard), use the group’s existing development project if one exists. Otherwise, create a project named `hulam-dev` in the group’s organization with the agreed region and plan. Store the database password in the team’s password manager.
 2. From the project’s **Connect** panel, get the HTTPS project URL and publishable key. Set those values in your local client configuration using `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`. The Flutter integration in issue #29 will consume this configuration.
 3. Under **Integrations → Data API**, verify the API is enabled. Leave automatic table exposure off. Add grants and row-level security policies with the reviewed migrations before exposing application tables.
-4. In **Authentication → Users**, use **Add user** to create three separate test identities. Use test inboxes controlled by the group and share access through the team’s password manager. For this invite-only development setup, disable public sign-ups and verify the invited users can sign in.
+4. After applying the resident sign-up migration, enable email sign-ups and keep email confirmation enabled. Use two test inboxes controlled by the group to create a listing owner and borrower through the app. Keep the administrator account separately provisioned through trusted administration.
 
 | Test identity | Example placeholder email | Intended application access |
 | --- | --- | --- |

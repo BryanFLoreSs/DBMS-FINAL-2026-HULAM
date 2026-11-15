@@ -1,0 +1,75 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:hulam/resident_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  testWidgets(
+    'creating an account asks for email confirmation without a session',
+    (tester) async {
+      final requests = <http.Request>[];
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          authOptions: const AuthClientOptions(
+            authFlowType: AuthFlowType.implicit,
+          ),
+          httpClient: MockClient((request) async {
+            requests.add(request);
+            return http.Response(
+              jsonEncode({
+                'id': '453831b0-1580-4efe-bd04-c8c43171c930',
+                'aud': 'authenticated',
+                'email': 'resident@example.invalid',
+                'created_at': '2026-11-15T00:00:00Z',
+              }),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: AuthScreen(
+            auth: client.auth,
+            session: null,
+            sessionError: false,
+          ),
+        ),
+      );
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'resident@example.invalid',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'),
+        'test-password',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.pumpAndSettle();
+
+      expect(requests.single.url.path, '/auth/v1/signup');
+      expect(requests.single.method, 'POST');
+      expect(
+        jsonDecode(requests.single.body),
+        containsPair('email', 'resident@example.invalid'),
+      );
+      expect(
+        find.text('Check your email for a confirmation link, then sign in.'),
+        findsOneWidget,
+      );
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    },
+  );
+}

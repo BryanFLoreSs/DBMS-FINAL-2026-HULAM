@@ -29,7 +29,9 @@ class _AuthScreenState extends State<AuthScreen> {
   final _password = TextEditingController();
   bool _busy = false;
   bool _hidePassword = true;
+  bool _creatingAccount = false;
   String? _error;
+  String? _notice;
 
   @override
   void dispose() {
@@ -42,15 +44,30 @@ class _AuthScreenState extends State<AuthScreen> {
     final auth = widget.auth;
     if (_busy || auth == null) return;
     final signingIn = widget.session == null || widget.session!.isExpired;
+    final signingUp = signingIn && _creatingAccount;
     if (signingIn && !_form.currentState!.validate()) return;
 
     setState(() {
       _busy = true;
       _error = null;
+      _notice = null;
     });
 
     try {
-      if (signingIn) {
+      if (signingUp) {
+        final response = await auth.signUp(
+          email: _email.text.trim(),
+          password: _password.text,
+        );
+        if (!mounted) return;
+        _password.clear();
+        setState(() {
+          _creatingAccount = false;
+          if (response.session == null) {
+            _notice = 'Check your email for a confirmation link, then sign in.';
+          }
+        });
+      } else if (signingIn) {
         await auth.signInWithPassword(
           email: _email.text.trim(),
           password: _password.text,
@@ -67,6 +84,9 @@ class _AuthScreenState extends State<AuthScreen> {
         _error = switch (error.code) {
           'invalid_credentials' => 'The email or password is incorrect.',
           'email_not_confirmed' => 'Confirm your email before signing in.',
+          'signup_disabled' => 'Account creation is unavailable right now.',
+          'weak_password' => 'Choose a stronger password and try again.',
+          _ when signingUp => 'Could not create your account. Try again.',
           _ =>
             signingIn
                 ? 'Sign-in failed. Try again.'
@@ -127,7 +147,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 28),
                   if (session == null) ...[
                     Text(
-                      'Sign in',
+                      _creatingAccount ? 'Create an account' : 'Sign in',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 16),
@@ -155,15 +175,41 @@ class _AuthScreenState extends State<AuthScreen> {
                         style: theme.textTheme.bodySmall,
                       ),
                     ),
+                  if (_notice case final notice?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Semantics(liveRegion: true, child: Text(notice)),
+                    ),
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: _busy || !configured ? null : _submit,
                     child: Text(
                       session == null
-                          ? (_busy ? 'Signing in…' : 'Sign in')
+                          ? (_creatingAccount
+                                ? (_busy
+                                      ? 'Creating account…'
+                                      : 'Create account')
+                                : (_busy ? 'Signing in…' : 'Sign in'))
                           : (_busy ? 'Signing out…' : 'Sign out'),
                     ),
                   ),
+                  if (session == null && configured)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _creatingAccount = !_creatingAccount;
+                              _password.clear();
+                              _form.currentState?.reset();
+                              _error = null;
+                              _notice = null;
+                            }),
+                      child: Text(
+                        _creatingAccount
+                            ? 'Back to sign in'
+                            : 'Create an account',
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -208,7 +254,11 @@ class _AuthScreenState extends State<AuthScreen> {
               obscureText: _hidePassword,
               autocorrect: false,
               enableSuggestions: false,
-              autofillHints: const [AutofillHints.password],
+              autofillHints: [
+                _creatingAccount
+                    ? AutofillHints.newPassword
+                    : AutofillHints.password,
+              ],
               validator: (value) => value == null || value.isEmpty
                   ? 'Enter your password.'
                   : null,
