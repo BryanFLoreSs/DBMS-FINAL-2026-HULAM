@@ -64,7 +64,9 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() {
           _creatingAccount = false;
           if (response.session == null) {
-            _notice = 'Check your email for a confirmation link, then sign in.';
+            _notice =
+                "If you receive a confirmation email, open the link before signing in. "
+                "Already confirmed your email? Sign in with your existing password.";
           }
         });
       } else if (signingIn) {

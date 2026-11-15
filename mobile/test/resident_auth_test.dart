@@ -9,7 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   testWidgets(
-    'creating an account asks for email confirmation without a session',
+    'signup without a session explains confirmation and existing sign-in',
     (tester) async {
       final requests = <http.Request>[];
       final client = (await tester.runAsync(
@@ -66,7 +66,10 @@ void main() {
         containsPair('email', 'resident@example.invalid'),
       );
       expect(
-        find.text('Check your email for a confirmation link, then sign in.'),
+        find.text(
+          "If you receive a confirmation email, open the link before signing in. "
+          "Already confirmed your email? Sign in with your existing password.",
+        ),
         findsOneWidget,
       );
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
