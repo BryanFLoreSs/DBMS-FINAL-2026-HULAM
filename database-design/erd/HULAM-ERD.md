@@ -7,7 +7,7 @@
 
 ## 1. Overview
 
-This document describes the Entity Relationship Diagram (ERD) for HULAM, a system in which residents use an Android application to list, rent, or borrow tools and equipment, while authorized administrators use a web dashboard to manage accounts, review listings, and monitor transactions.
+This document describes the Entity Relationship Diagram (ERD) for HULAM, a system in which residents use a mobile app to list, rent, or borrow tools and equipment, while authorized administrators use a web dashboard to manage accounts, review listings, and monitor transactions.
 
 The database design models user accounts, equipment listings and categories, listing photos, owner-blocked dates, rental/borrowing requests, approved transactions, administrator listing reviews, and a shared equipment calendar.
 
@@ -54,7 +54,7 @@ Project HULAM {
     HULAM: Web and Mobile Tool and Equipment Rental and Borrowing System
     Barangay 10, Malaybalay City, Bukidnon.
 
-    Residents use the Android application.
+    Residents use the mobile app.
     Authorized administrators use the web dashboard.
 
     

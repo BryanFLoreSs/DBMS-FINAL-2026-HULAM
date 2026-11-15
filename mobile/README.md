@@ -1,4 +1,4 @@
-# HULAM Android App
+# HULAM Mobile App
 
 Start with the [Android setup and run commands](../README.md#run-the-android-app).
 The app starts at [`lib/main.dart`](lib/main.dart). Tap **Enter resident preview**

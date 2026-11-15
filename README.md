@@ -1,6 +1,6 @@
 # HULAM
 
-HULAM is a web and mobile tool and equipment rental and borrowing system for Barangay 10, Malaybalay City, Bukidnon. Residents use the Android app to list equipment, request available dates, and track returns. An authorized administrator uses the web dashboard to manage accounts, review listings, and monitor transactions.
+HULAM is a web and mobile tool and equipment rental and borrowing system for Barangay 10, Malaybalay City, Bukidnon. Residents use the mobile app to list equipment, request available dates, and track returns. An authorized administrator uses the web dashboard to manage accounts, review listings, and monitor transactions.
 
 ## Getting started
 
@@ -83,10 +83,7 @@ While `flutter run` is open, press `r` for hot reload, `R` for hot restart,
 or `q` to quit. See the [Flutter command reference](https://docs.flutter.dev/reference/flutter-cli)
 for more commands.
 
-If the device is missing, check that the emulator has finished starting or
-unlock the phone and accept the USB debugging prompt. If Android licenses are
-missing, run `flutter doctor --android-licenses`. If Flutter cannot find
-`pubspec.yaml`, check that your terminal is in `mobile/`.
+The resident mobile app will use Flutter and Dart.
 
 ## Database and tools
 
@@ -111,7 +108,7 @@ database transaction.
 
 | Folder | Purpose |
 | --- | --- |
-| [`mobile/`](mobile/README.md) | Flutter resident app and local preview. |
+| [`mobile/`](mobile/README.md) | Flutter starter for the resident mobile app. |
 | [`admin-web/`](admin-web/README.md) | Admin dashboard scope and setup decisions. |
 | [`supabase/`](supabase/README.md) | Supabase development plan and migration guidance. |
 

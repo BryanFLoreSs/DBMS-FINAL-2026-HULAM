@@ -1,6 +1,6 @@
 # HULAM Supabase Development
 
-Supabase will provide managed PostgreSQL, Auth, and the Data API for the Android app and admin dashboard.
+Supabase will provide managed PostgreSQL, Auth, and the Data API for the mobile app and admin dashboard.
 
 After the group reviews the ERD, add reviewed migrations under `supabase/migrations/` and development test data as needed. Use the [existing PostgreSQL draft](../database/001_initial_schema.sql) as a design reference. Review its tables, permissions, and booking rules before applying migrations to a Supabase project.
 
