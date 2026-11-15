@@ -129,4 +129,14 @@ Nov 18–19 · Due Nov 19 · Returned
 [ View activity timeline ]
 ```
 
-Use the six existing resident references for screen layout and the [completion checklist](project-completion-checklist.md) for open decisions on publication, date boundaries, and overdue returns. Group review and linking these wireframes on GitHub remain pending.
+## Decisions for team review · Issue #46
+
+The [Day 2 plan](../day-02/DBMS_Day02_Requirements_and_Planning.md#information-requiring-group-confirmation) leaves the following rules open. The cordless drill scenario uses sample data to illustrate the screens.
+
+| Open decision | Screens affected | Questions for the team |
+| --- | --- | --- |
+| Listing visibility | Explore, My listings, Listing reviews | Which listings can residents find in Explore? Does a new listing or a material edit need administrator review before it appears in search? |
+| Booking dates | Listing details, Request dates, Block dates, Review request | Do both the start and end dates count as reserved? Are same-day requests allowed? What happens if an owner tries to block dates that already have a reservation? |
+| Overdue returns | My requests, Transaction details, Transaction monitoring | What time and time zone define the return deadline? When should an overdue status appear, and what happens if the next pickup is due while the equipment is still out? |
+
+During review, follow the [resident navigation](#resident-navigation) and [administrator navigation](#administrator-navigation), then walk through the sample booking from search to return. Record the team's decisions against the Day 2 plan and confirm whether they require changes to the sketches. See the [completion checklist](project-completion-checklist.md) for related decisions. Team review and the final link on GitHub are pending.
