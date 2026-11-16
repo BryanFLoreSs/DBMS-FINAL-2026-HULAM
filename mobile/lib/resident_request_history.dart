@@ -25,7 +25,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   late Future<PostgrestList> _requests = _load();
   static const _pageSize = 50;
   final List<int?> _pageStarts = [null];
-  bool _declining = false;
+  bool _deciding = false;
 
   Future<void> _reload() async {
     final requests = _load();
@@ -79,14 +79,20 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     return page.order('request_id', ascending: false).limit(_pageSize + 1);
   }
 
-  Future<void> _decline(int requestId) async {
-    if (_declining) return;
-    setState(() => _declining = true);
+  Future<void> _decide(int requestId, {required bool approve}) async {
+    final action = approve ? 'Approve' : 'Decline';
+    if (_deciding) return;
+    setState(() => _deciding = true);
     try {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Decline this request?'),
+          title: Text('$action this request?'),
+          content: approve
+              ? const Text(
+                  'Approving reserves the equipment for the requested dates.',
+                )
+              : null,
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -94,25 +100,28 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Decline'),
+              child: Text(action),
             ),
           ],
         ),
       );
       if (!mounted || confirmed != true) return;
       await widget.client.rpc(
-        'decline_equipment_request',
+        approve ? 'approve_equipment_request' : 'decline_equipment_request',
         params: {'target_request_id': requestId},
       );
       if (mounted) await _reload();
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not decline the request.')),
-      );
+      final message =
+          approve && error is PostgrestException && error.code == '23P01'
+          ? 'These dates overlap a reservation or blocked dates.'
+          : 'Could not ${action.toLowerCase()} the request.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
       await _reload();
     } finally {
-      if (mounted) setState(() => _declining = false);
+      if (mounted) setState(() => _deciding = false);
     }
   }
 
@@ -126,7 +135,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         leading: IconButton(
           icon: const BackButtonIcon(),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: _declining ? null : widget.onBack,
+          onPressed: _deciding ? null : widget.onBack,
         ),
       ),
       body: SafeArea(
@@ -173,12 +182,12 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                         ),
                       if (_pageStarts.length > 1)
                         TextButton(
-                          onPressed: _declining ? null : () => _changePage(),
+                          onPressed: _deciding ? null : () => _changePage(),
                           child: const Text('Newer requests'),
                         ),
                       if (hasNext)
                         TextButton(
-                          onPressed: _declining
+                          onPressed: _deciding
                               ? null
                               : () => _changePage(
                                   after: requests.last['request_id'] as int,
@@ -242,11 +251,15 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         ],
       ),
       trailing: widget.ownerListingId != null && status == 'Pending'
-          ? TextButton(
-              onPressed: _declining
-                  ? null
-                  : () => _decline(request['request_id'] as int),
-              child: const Text('Decline'),
+          ? PopupMenuButton<bool>(
+              enabled: !_deciding,
+              tooltip: 'Decide request',
+              onSelected: (approve) =>
+                  _decide(request['request_id'] as int, approve: approve),
+              itemBuilder: (context) => const [
+                PopupMenuItem(value: true, child: Text('Approve')),
+                PopupMenuItem(value: false, child: Text('Decline')),
+              ],
             )
           : Text(status),
     );
