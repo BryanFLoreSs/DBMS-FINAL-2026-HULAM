@@ -131,12 +131,12 @@ Nov 18–19 · Due Nov 19 · Returned
 
 ## Decisions for team review · Issue #46
 
-The [Day 2 plan](../day-02/DBMS_Day02_Requirements_and_Planning.md#information-requiring-group-confirmation) leaves the following rules open. The cordless drill scenario uses sample data to illustrate the screens.
+The [Day 2 plan](../day-02/DBMS_Day02_Requirements_and_Planning.md#information-requiring-group-confirmation) identified these review topics. The cordless drill scenario uses sample data to illustrate the screens.
 
-| Open decision | Screens affected | Questions for the team |
-| --- | --- | --- |
-| Listing visibility | Explore, My listings, Listing reviews | Which listings can residents find in Explore? Does a new listing or a material edit need administrator review before it appears in search? |
-| Booking dates | Listing details, Request dates, Block dates, Review request | Do both the start and end dates count as reserved? Are same-day requests allowed? What happens if an owner tries to block dates that already have a reservation? |
-| Overdue returns | My requests, Transaction details, Transaction monitoring | What time and time zone define the return deadline? When should an overdue status appear, and what happens if the next pickup is due while the equipment is still out? |
+| Topic | Screens affected | Project owner decision | Still open for team review |
+| --- | --- | --- | --- |
+| Listing visibility | Explore, My listings, Listing reviews | An administrator must approve a listing before it appears in Explore. | Which edits to an approved listing require another review? |
+| Booking dates | Listing details, Request dates, Block dates, Review request | Same-day requests are allowed. A reservation includes both the start and end dates. | How should an owner handle an existing reservation when they need to make those dates unavailable? |
+| Overdue returns | My requests, Transaction details, Transaction monitoring | Pending | What time and time zone define the return deadline? When should an overdue status appear, and what happens if the next pickup is due while the equipment is still out? |
 
-During review, follow the [resident navigation](#resident-navigation) and [administrator navigation](#administrator-navigation), then walk through the sample booking from search to return. Record the team's decisions against the Day 2 plan and confirm whether they require changes to the sketches. See the [completion checklist](project-completion-checklist.md) for related decisions. Team review and the final link on GitHub are pending.
+During review, follow the [resident navigation](#resident-navigation) and [administrator navigation](#administrator-navigation), then walk through the sample booking from search to return. Record the team's remaining decisions against the Day 2 plan and check which sketches need changes. The wireframes and navigation maps are linked in [issue #46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46). Team review is pending.
