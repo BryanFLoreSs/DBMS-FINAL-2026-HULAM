@@ -35,7 +35,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   String _description = '';
   String? _saveError;
   bool _saving = false;
-  bool _removingBlock = false;
+  bool _changingBlocks = false;
   bool _showRequests = false;
   String? _blockError;
 
@@ -143,10 +143,62 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     await _removeBlock(blockId, listingId);
   }
 
-  Future<void> _removeBlock(int blockId, int listingId) async {
-    if (_removingBlock || _saving || widget.signingOut) return;
+  Future<void> _addBlock(int listingId) async {
+    if (_changingBlocks || _saving || widget.signingOut) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final range = await showDateRangePicker(
+      context: context,
+      firstDate: today,
+      lastDate: DateTime(today.year + 1, today.month, today.day),
+    );
+    if (!mounted ||
+        range == null ||
+        _editingId != listingId ||
+        _changingBlocks ||
+        _saving ||
+        widget.signingOut) {
+      return;
+    }
+
     setState(() {
-      _removingBlock = true;
+      _changingBlocks = true;
+      _blockError = null;
+    });
+    try {
+      await widget.client.rpc(
+        'add_listing_date_block',
+        params: {
+          'target_listing': listingId,
+          'start_on': range.start.toIso8601String().substring(0, 10),
+          'end_on': range.end.toIso8601String().substring(0, 10),
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _blockedDates = _loadBlockedDates(listingId);
+        });
+      }
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(() {
+          _blockError = error.code == '23P01'
+              ? 'These dates overlap an approved reservation.'
+              : 'Could not block these dates. Try again.';
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _blockError = 'Could not block these dates. Try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _changingBlocks = false);
+    }
+  }
+
+  Future<void> _removeBlock(int blockId, int listingId) async {
+    if (_changingBlocks || _saving || widget.signingOut) return;
+    setState(() {
+      _changingBlocks = true;
       _blockError = null;
     });
     try {
@@ -167,7 +219,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         setState(() => _blockError = 'Could not remove the block. Try again.');
       }
     } finally {
-      if (mounted) setState(() => _removingBlock = false);
+      if (mounted) setState(() => _changingBlocks = false);
     }
   }
 
@@ -175,7 +227,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final id = _editingId;
     if (id == null ||
         _saving ||
-        _removingBlock ||
+        _changingBlocks ||
         !_form.currentState!.validate()) {
       return;
     }
@@ -230,7 +282,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             ? IconButton(
                 icon: const BackButtonIcon(),
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: _saving || _removingBlock
+                onPressed: _saving || _changingBlocks
                     ? null
                     : () => setState(() => _editingId = null),
               )
@@ -245,7 +297,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   : () => setState(() => _showRequests = true),
             ),
           TextButton(
-            onPressed: widget.signingOut || _saving || _removingBlock
+            onPressed: widget.signingOut || _saving || _changingBlocks
                 ? null
                 : widget.onSignOut,
             child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
@@ -397,7 +449,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           ],
           const SizedBox(height: 20),
           FilledButton(
-            onPressed: _saving || _removingBlock || widget.signingOut
+            onPressed: _saving || _changingBlocks || widget.signingOut
                 ? null
                 : _save,
             child: Text(_saving ? 'Saving…' : 'Save changes'),
@@ -405,6 +457,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           const SizedBox(height: 24),
           Text('Blocked dates', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              onPressed: _changingBlocks || _saving || widget.signingOut
+                  ? null
+                  : () => _addBlock(_editingId!),
+              icon: const Icon(Icons.date_range),
+              label: const Text('Block dates'),
+            ),
+          ),
           if (_blockError case final error?) _errorText(context, error),
           FutureBuilder<PostgrestList>(
             future: _blockedDates,
@@ -418,9 +480,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   children: [
                     _errorText(context, 'Could not load blocked dates.'),
                     TextButton(
-                      onPressed: () => setState(
-                        () => _blockedDates = _loadBlockedDates(_editingId!),
-                      ),
+                      onPressed: () => setState(() {
+                        _blockedDates = _loadBlockedDates(_editingId!);
+                      }),
                       child: const Text('Retry blocked dates'),
                     ),
                   ],
@@ -438,7 +500,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                       title: Text(_formatDateRange(localizations, range)),
                       trailing: TextButton(
                         onPressed:
-                            _removingBlock || _saving || widget.signingOut
+                            _changingBlocks || _saving || widget.signingOut
                             ? null
                             : () => _confirmBlockRemoval(
                                 range['availability_id'] as int,
