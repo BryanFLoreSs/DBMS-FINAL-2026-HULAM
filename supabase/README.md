@@ -62,6 +62,26 @@ policies, and hosted migration history still require review.
 
 The PostgreSQL migration smoke test is separate from this hosted drill.
 
+### Local rehearsal for issue #35
+
+On November 16, 2026, a disposable PostgreSQL 17 database at development
+commit `2ce6a5d` was exported as a dated, encrypted archive containing
+schema and synthetic data. The archive was decrypted directly into
+`pg_restore` and restored in a separate, empty database on the same
+PostgreSQL instance. Both databases, the archive, and its temporary key
+were removed after verification.
+
+| Check | Result |
+| --- | --- |
+| Auth data | Three sample confirmed identities survived the restore. This used a minimal Auth schema. Hosted sign-in was not tested. |
+| Access | The sample borrower could read their booking and transaction. An unrelated resident could read neither. |
+| Booking data | One approved booking, its calendar reservation, and its transaction deadline survived the restore. |
+| Photos | Pending selection of a storage provider and a matching photo export. |
+
+The restored database reused the source instance's database roles. In the
+hosted drill, establish required roles and grants on the isolated destination
+and verify the restored Auth identities by signing in with sample accounts.
+
 The database CI job runs `bash supabase/tests/verify_postgres.sh` against
 a fresh PostgreSQL 17 service, using the usual `PGHOST`, `PGPORT`, `PGUSER`,
 `PGPASSWORD`, and `PGDATABASE` settings. It creates a minimal Auth schema,
