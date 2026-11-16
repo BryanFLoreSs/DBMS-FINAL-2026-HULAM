@@ -161,15 +161,24 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     });
   }
 
-  Future<void> _request(Map<String, dynamic> listing) async {
+  Future<void> _reviewAndRequest(Map<String, dynamic> listing) async {
     if (_submitting) return;
     setState(() => _submitting = true);
     try {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: Text('Request ${listing['item_name']}?'),
-          content: Text(_dateLabel(context)),
+          title: Text(listing['item_name'] as String),
+          scrollable: true,
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(listing['description'] as String),
+              const SizedBox(height: 16),
+              Text('Borrowing dates: ${_dateLabel(context)}'),
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -272,10 +281,16 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                     final item = items[index];
                     return ListTile(
                       title: Text(item['item_name'] as String),
-                      subtitle: Text(item['description'] as String),
+                      subtitle: Text(
+                        item['description'] as String,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
                       trailing: TextButton(
-                        onPressed: _submitting ? null : () => _request(item),
-                        child: const Text('Request'),
+                        onPressed: _submitting
+                            ? null
+                            : () => _reviewAndRequest(item),
+                        child: const Text('View details'),
                       ),
                     );
                   },
