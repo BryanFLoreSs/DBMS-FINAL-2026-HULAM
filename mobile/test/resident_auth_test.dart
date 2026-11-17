@@ -8,6 +8,62 @@ import 'package:hulam/resident_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  testWidgets('invalid credentials show an error and allow retrying', (
+    tester,
+  ) async {
+    final attempts = <Uri>[];
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        httpClient: MockClient((request) async {
+          attempts.add(request.url);
+          return http.Response(
+            jsonEncode({
+              'code': 'invalid_credentials',
+              'msg': 'Invalid login credentials',
+            }),
+            400,
+            headers: {
+              'content-type': 'application/json',
+              'x-supabase-api-version': '2024-01-01',
+            },
+            request: request,
+          );
+        }),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(auth: client.auth, session: null, sessionError: false),
+      ),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'resident@example.invalid',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'incorrect-password',
+    );
+
+    final signIn = find.widgetWithText(FilledButton, 'Sign in');
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+
+    expect(attempts.single.path, '/auth/v1/token');
+    expect(attempts.single.queryParameters['grant_type'], 'password');
+    expect(find.text('The email or password is incorrect.'), findsOneWidget);
+    expect(client.auth.currentSession, isNull);
+    expect(tester.widget<FilledButton>(signIn).onPressed, isNotNull);
+
+    await tester.tap(signIn);
+    await tester.pumpAndSettle();
+    expect(attempts, hasLength(2));
+  });
+
   testWidgets(
     'signup without a session explains confirmation and existing sign-in',
     (tester) async {
