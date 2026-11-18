@@ -89,3 +89,17 @@ The transaction and handover item also remains open. The [README](../README.md#l
 - Added a My requests screen to the signed-in Flutter app. It reads the active resident's latest 50 requests and displays their dates and decision or transaction state, with loading, empty, and retry states. Flutter analysis and five widget tests passed. The hosted API response and on-device flow still require verification.
 - Booking history now shows stored due, release, and return timestamps using the device's date and time format. Flutter analysis and all five tests passed. The app still needs hosted verification and the group-approved rule for computing deadlines.
 - Added older and newer navigation to borrower and incoming request history. Pages use the request ID as a cursor, so new requests do not shift the results while paging. Flutter analysis and all five widget tests passed. Pagination against hosted data remains unverified.
+
+## November 18 implementation and verification
+
+The approved booking, publication, rental, and hosting choices are recorded in [workflow wireframes](workflow-wireframes.md#confirmed-implementation-decisions--november-18-2026).
+
+| Issues | Evidence and remaining acceptance |
+| --- | --- |
+| #27, #28 | PostgreSQL 17 clean setup and access checks passed. The hosted migration history matched the prior repository migrations. Apply the new migrations after review and backup. |
+| #29 | Flutter sign-in regression tests and the Android debug build passed. Verify hosted sign-in and sign-out with a sample resident. |
+| #30, #31 | Connected listing creation, rate editing, availability, photo management, and borrowing and rental requests are implemented. Verify them on Android against Supabase Storage and the hosted migrations. |
+| #32, #33 | The database tests cover owner-only approval, blocked dates, overlapping bookings, daily fee calculation, deposit and pickup order, repeated calls, and freeing dates after a return. Walk through the Android flow with separate users against hosted Supabase. |
+| #34 | The dashboard implements resident account status, listing reviews, and transaction monitoring. Deploy it to Vercel and verify an administrator and a resident against hosted Supabase. |
+| #35 | A disposable PostgreSQL backup was restored and the booking and photo metadata tests passed on the restored database. The hosted exercise still requires encrypted schema and data backups, a matching Storage export, and an isolated Supabase restore that verifies Auth and actual file access. |
+| #41, #46 | The wireframes and resident and administrator navigation maps are in the repository, with the approved decisions recorded. Group review remains the acceptance step. |

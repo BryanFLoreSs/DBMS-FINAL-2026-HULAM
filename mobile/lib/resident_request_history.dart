@@ -70,7 +70,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         .select(
           'request_id, request_type, request_status, requested_start_date, '
           'requested_end_date, equipment_transactions(transaction_status, '
-          'released_at, return_due_at, returned_at)',
+          'released_at, return_due_at, returned_at, deposit_confirmed_at)',
         );
     final filtered = ownerListingId == null
         ? query.eq('requester_id', requesterId!)
@@ -111,6 +111,31 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         const SnackBar(content: Text('Could not decline the request.')),
       );
       await _reload();
+    } finally {
+      if (mounted) setState(() => _declining = false);
+    }
+  }
+
+  Future<void> _advance(int requestId, String action) async {
+    if (_declining) return;
+    setState(() => _declining = true);
+    try {
+      await widget.client.rpc(
+        'advance_equipment_request',
+        params: {'target_request_id': requestId, 'action': action},
+      );
+      if (mounted) await _reload();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Action could not be completed. Check dates, availability and deposit status, then retry.',
+            ),
+          ),
+        );
+        await _reload();
+      }
     } finally {
       if (mounted) setState(() => _declining = false);
     }
@@ -233,6 +258,48 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
             "${formatDate('requested_start_date')} – "
             "${formatDate('requested_end_date')}",
           ),
+          Text(status),
+          if (transaction?['transaction_status'] == 'released' &&
+              DateTime.parse(transaction!['return_due_at'] as String)
+                  .isBefore(DateTime.now()))
+            const Text('Overdue'),
+          if (widget.ownerListingId != null)
+            Wrap(
+              children: [
+                if (status == 'Pending' || status == 'Approved')
+                  TextButton(
+                    onPressed: _declining
+                        ? null
+                        : () =>
+                              _advance(request['request_id'] as int, 'approve'),
+                    child: const Text('Approve'),
+                  ),
+                if (status == 'Awaiting pickup')
+                  TextButton(
+                    onPressed: _declining
+                        ? null
+                        : () => _advance(
+                            request['request_id'] as int,
+                            transaction?['deposit_confirmed_at'] == null
+                                ? 'confirm_deposit'
+                                : 'release',
+                          ),
+                    child: Text(
+                      transaction?['deposit_confirmed_at'] == null
+                          ? 'Confirm deposit received'
+                          : 'Record pickup',
+                    ),
+                  ),
+                if (status == 'Released')
+                  TextButton(
+                    onPressed: _declining
+                        ? null
+                        : () =>
+                              _advance(request['request_id'] as int, 'return'),
+                    child: const Text('Record return'),
+                  ),
+              ],
+            ),
           if (transaction?['return_due_at'] case final String due)
             Text('Return due ${formatTimestamp(due)}'),
           if (transaction?['released_at'] case final String released)
@@ -248,7 +315,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   : () => _decline(request['request_id'] as int),
               child: const Text('Decline'),
             )
-          : Text(status),
+          : null,
     );
   }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'listing_photos.dart';
 import 'resident_borrowing.dart';
 import 'resident_request_history.dart';
 
@@ -33,6 +34,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   Future<PostgrestList>? _blockedDates;
   String _name = '';
   String _description = '';
+  num? _originalRate;
+  String? _rateUnit;
+  String? _rate;
   String? _saveError;
   bool _saving = false;
   bool _removingBlock = false;
@@ -67,7 +71,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
     return await widget.client
         .from('equipment_listings')
-        .select('listing_id, item_name, description')
+        .select('listing_id, item_name, description, rental_rate, rate_unit')
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
         .order('listing_id');
@@ -105,6 +109,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _blockedDates = _loadBlockedDates(_editingId!);
       _name = listing['item_name'] as String;
       _description = listing['description'] as String;
+      _originalRate = listing['rental_rate'] as num?;
+      _rateUnit = listing['rate_unit'] as String?;
+      _rate = _originalRate?.toString();
       _saveError = null;
       _blockError = null;
     });
@@ -117,6 +124,41 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         .eq('listing_id', listingId)
         .order('blocked_start_date')
         .order('blocked_end_date');
+  }
+
+  Future<void> _addBlock() async {
+    final listingId = _editingId;
+    if (listingId == null || _removingBlock || _saving) return;
+    final today = DateUtils.dateOnly(DateTime.now());
+    final dates = await showDateRangePicker(
+      context: context,
+      firstDate: today,
+      lastDate: DateTime(today.year + 5),
+    );
+    if (!mounted || dates == null || _editingId != listingId) return;
+    setState(() {
+      _removingBlock = true;
+      _blockError = null;
+    });
+    try {
+      await widget.client.rpc(
+        'add_equipment_block',
+        params: {
+          'target_listing': listingId,
+          'start_on': dates.start.toIso8601String().substring(0, 10),
+          'end_on': dates.end.toIso8601String().substring(0, 10),
+        },
+      );
+      if (mounted) setState(() => _blockedDates = _loadBlockedDates(listingId));
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _blockError = 'Could not block these dates. Check for an existing booking and try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _removingBlock = false);
+    }
   }
 
   Future<void> _confirmBlockRemoval(int blockId, int listingId) async {
@@ -186,9 +228,14 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     });
 
     try {
+      final rate = num.tryParse(_rate ?? '');
       final saved = await widget.client
           .from('equipment_listings')
-          .update({'item_name': _name, 'description': _description})
+          .update({
+            'item_name': _name,
+            'description': _description,
+            if (rate != null && rate != _originalRate) 'rental_rate': rate,
+          })
           .eq('listing_id', id)
           .select('listing_id')
           .maybeSingle();
@@ -391,6 +438,29 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 : null,
             onSaved: (value) => _description = value!.trim(),
           ),
+          if (_rateUnit case final unit?) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+              initialValue: _rate,
+              enabled: !_saving,
+              decoration: InputDecoration(
+                labelText: 'Rental rate',
+                helperText: 'Rate unit: $unit',
+              ),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              validator: (value) {
+                final input = value?.trim() ?? '';
+                if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(input) ||
+                    (num.tryParse(input) ?? 0) <= 0) {
+                  return 'Enter a positive rate with up to two decimal places.';
+                }
+                return null;
+              },
+              onSaved: (value) => _rate = value!.trim(),
+            ),
+          ],
           if (_saveError case final error?) ...[
             const SizedBox(height: 12),
             _errorText(context, error),
@@ -403,7 +473,17 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             child: Text(_saving ? 'Saving…' : 'Save changes'),
           ),
           const SizedBox(height: 24),
+          ListingPhotos(
+            key: ValueKey(_editingId),
+            client: widget.client,
+            listingId: _editingId!,
+            editable: true,
+          ),
           Text('Blocked dates', style: Theme.of(context).textTheme.titleMedium),
+          TextButton(
+            onPressed: _saving || _removingBlock ? null : _addBlock,
+            child: const Text('Block dates'),
+          ),
           const SizedBox(height: 8),
           if (_blockError case final error?) _errorText(context, error),
           FutureBuilder<PostgrestList>(

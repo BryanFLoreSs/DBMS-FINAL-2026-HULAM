@@ -26,7 +26,9 @@ void main() {
           final params = jsonDecode(request.body) as Map<String, dynamic>;
           final Object response;
           switch (request.url.path) {
-            case '/rest/v1/rpc/search_borrow_listings':
+            case '/storage/v1/object/list/equipment-photos':
+              response = [];
+            case '/rest/v1/rpc/search_equipment_listings':
               search = params;
               response = [
                 {
@@ -35,7 +37,7 @@ void main() {
                   'description': description,
                 },
               ];
-            case '/rest/v1/rpc/request_borrow_listing':
+            case '/rest/v1/rpc/request_equipment_listing':
               submissions.add(params);
               response = 7;
             default:
@@ -81,10 +83,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(
-        of: dialog,
-        matching: find.textContaining('Borrowing dates:'),
-      ),
+      find.descendant(of: dialog, matching: find.textContaining('Dates:')),
       findsOneWidget,
     );
     expect(submissions, isEmpty);
@@ -98,6 +97,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(submissions.single, {
       'target_listing': 6,
+      'mode': 'borrow',
       'start_on': search['start_on'],
       'end_on': search['end_on'],
     });

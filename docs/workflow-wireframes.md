@@ -140,3 +140,11 @@ The [Day 2 plan](../day-02/DBMS_Day02_Requirements_and_Planning.md#information-r
 | Overdue returns | My requests, Transaction details, Transaction monitoring | What time and time zone define the return deadline? When should an overdue status appear, and what happens if the next pickup is due while the equipment is still out? |
 
 During review, follow the [resident navigation](#resident-navigation) and [administrator navigation](#administrator-navigation), then walk through the sample booking from search to return. Record the team's decisions against the Day 2 plan and confirm whether they require changes to the sketches. See the [completion checklist](project-completion-checklist.md) for related decisions. Team review and the final link on GitHub are pending.
+
+## Confirmed implementation decisions — November 18, 2026
+
+Bryan approved admin review before publication, inclusive booking dates, same-day requests, and prevention of self-bookings. Approval creates the transaction. The owner confirms deposit receipt before pickup. The return deadline is 11:59 PM Asia/Manila on the final booked day. Released equipment is overdue after that deadline. Early return frees dates after the return day.
+
+The administrator dashboard uses React with Vite and Vercel hosting. Equipment photos use private Supabase Storage with owner write access and reviewed-listing read access.
+
+Rental pricing is a daily peso rate multiplied by the inclusive number of booked days, as approved by Bryan. Approval stores the agreed fee so subsequent listing rate changes do not alter the transaction.
