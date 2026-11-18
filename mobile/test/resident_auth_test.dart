@@ -8,6 +8,41 @@ import 'package:hulam/resident_auth.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
+  testWidgets('password recovery submits the email without a password', (
+    tester,
+  ) async {
+    final emails = <String>[];
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(
+          auth: client.auth,
+          session: null,
+          sessionError: false,
+          onResetPassword: (email) async => emails.add(email),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextFormField, 'Password'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'resident@example.invalid',
+    );
+    await tester.tap(find.text('Send reset link'));
+    await tester.pumpAndSettle();
+    expect(emails, ['resident@example.invalid']);
+    expect(find.textContaining('open the reset link'), findsOneWidget);
+  });
+
   testWidgets('invalid credentials show an error and allow retrying', (
     tester,
   ) async {

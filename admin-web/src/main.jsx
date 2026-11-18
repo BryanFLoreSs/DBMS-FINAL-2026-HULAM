@@ -55,11 +55,19 @@ function App() {
     setRows([]);
     const table = { accounts: 'user_accounts', listings: 'equipment_listings', transactions: 'equipment_transactions' }[section];
     const id = { accounts: 'user_id', listings: 'listing_id', transactions: 'transaction_id' }[section];
-    const columns = section === 'accounts'
-      ? 'user_id, full_name, account_status'
-      : '*';
+    const columns = {
+      accounts: 'user_id, full_name, account_status',
+      listings: 'listing_id, item_name, description, offer_type, listing_status, listing_reviews(review_outcome)',
+      transactions: '*',
+    }[section];
     let query = client.from(table).select(columns).order(id, { ascending: false }).range(page * 25, page * 25 + 24);
     if (section === 'accounts') query = query.eq('account_role', 'resident');
+    if (section === 'listings') {
+      query = query
+        .order('reviewed_at', { referencedTable: 'listing_reviews', ascending: false })
+        .order('review_id', { referencedTable: 'listing_reviews', ascending: false })
+        .limit(1, { referencedTable: 'listing_reviews' });
+    }
     query.then(({ data, error }) => {
       if (!active) return;
       setRows(data || []);
@@ -151,14 +159,18 @@ function App() {
   if (!administrator) return <main><h1>Administrator access required</h1><p>This account does not have active administrator access.</p><button onClick={() => client.auth.signOut()}>Sign out</button>{error && <p role="alert">{error}</p>}</main>;
 
   return <main><header><div><h1>HULAM</h1><p>Administration · {administrator.full_name}</p></div><button onClick={() => perform(() => client.auth.signOut())} disabled={busy}>Sign out</button></header>
-    <nav aria-label="Administration">{['accounts', 'listings', 'transactions'].map(name => <button key={name} aria-current={section === name ? 'page' : undefined} onClick={() => { setSection(name); setPage(0); }} disabled={busy}>{name}</button>)}</nav>
+    <nav aria-label="Administration">{['accounts', 'listings', 'transactions'].map(name => <button key={name} aria-current={section === name ? 'page' : undefined} onClick={() => { if (name !== section) setRows([]); setSection(name); setPage(0); }} disabled={busy}>{name}</button>)}</nav>
     {error && <p role="alert">{error}</p>}
     <button onClick={() => setRefresh(value => value + 1)} disabled={busy}>Refresh</button>
     {busy && <p role="status">Loading…</p>}
     {!busy && !error && !rows.length && <p>No records found.</p>}
     <div className="records">{rows.map(row => <article key={row.user_id || row.listing_id || row.transaction_id}>
       {section === 'accounts' && <><h2>{row.full_name}</h2><p>{row.account_status}</p><button disabled={busy} onClick={() => perform(() => client.rpc('set_resident_account_status', { target_user_id: row.user_id, new_status: row.account_status === 'active' ? 'inactive' : 'active' }))}>{row.account_status === 'active' ? 'Deactivate' : 'Activate'}</button></>}
-      {section === 'listings' && <><h2>{row.item_name}</h2><p>{row.description}</p><p>{row.offer_type} · {row.listing_status}</p><form onSubmit={event => {
+      {section === 'listings' && <><h2>{row.item_name}</h2><p>{row.description}</p><p>{row.offer_type} · {row.listing_status}</p>
+        <p>Review status: {row.listing_reviews?.[0]?.review_outcome === 'approved'
+          ? 'Approved'
+          : row.listing_reviews?.[0]?.review_outcome === 'rejected' ? 'Rejected' : 'Pending review'}</p>
+        <form onSubmit={event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         perform(() => client.from('listing_reviews').insert({ listing_id: row.listing_id, administrator_id: administrator.user_id, review_outcome: form.get('outcome'), notes: form.get('notes') }));

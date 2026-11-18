@@ -23,14 +23,45 @@ Future<void> main() async {
     await Supabase.initialize(url: url, publishableKey: key);
     client = Supabase.instance.client;
   }
-  runApp(HulamApp(client: client, preview: false));
+  runApp(
+    HulamApp(
+      client: client,
+      preview: false,
+      onResetPassword: client == null
+          ? null
+          : (email) async {
+              // Recovery completes in a browser, apart from the Android app's PKCE session.
+              final recoveryClient = SupabaseClient(
+                url,
+                key,
+                authOptions: const AuthClientOptions(
+                  authFlowType: AuthFlowType.implicit,
+                ),
+              );
+              try {
+                await recoveryClient.auth.resetPasswordForEmail(
+                  email,
+                  redirectTo: 'https://hulam-admin.vercel.app/',
+                );
+              } finally {
+                await recoveryClient.dispose();
+              }
+            },
+    ),
+  );
 }
 
 class HulamApp extends StatelessWidget {
-  const HulamApp({super.key, this.client, this.preview = true});
+  const HulamApp({
+    super.key,
+    this.client,
+    this.preview = true,
+    this.onResetPassword,
+  });
 
   final SupabaseClient? client;
   final bool preview;
+  final Future<void> Function(String email)? onResetPassword;
 
   @override
   Widget build(BuildContext context) {
@@ -49,6 +80,7 @@ class HulamApp extends StatelessWidget {
                 auth: auth,
                 listingsClient: client,
                 session: auth.currentSession,
+                onResetPassword: onResetPassword,
                 sessionError: snapshot.hasError,
               ),
             ),

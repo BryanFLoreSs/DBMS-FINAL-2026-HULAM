@@ -12,12 +12,14 @@ class AuthScreen extends StatefulWidget {
     required this.session,
     required this.sessionError,
     this.listingsClient,
+    this.onResetPassword,
   });
 
   final GoTrueClient? auth;
   final Session? session;
   final bool sessionError;
   final SupabaseClient? listingsClient;
+  final Future<void> Function(String email)? onResetPassword;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -30,6 +32,7 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _busy = false;
   bool _hidePassword = true;
   bool _creatingAccount = false;
+  bool _resettingPassword = false;
   String? _error;
   String? _notice;
 
@@ -54,7 +57,13 @@ class _AuthScreenState extends State<AuthScreen> {
     });
 
     try {
-      if (signingUp) {
+      if (signingIn && _resettingPassword) {
+        await widget.onResetPassword!(_email.text.trim());
+        if (!mounted) return;
+        setState(() {
+          _notice = 'If this email matches an account, open the reset link in your inbox to choose a new password in your browser.';
+        });
+      } else if (signingUp) {
         final response = await auth.signUp(
           email: _email.text.trim(),
           password: _password.text,
@@ -88,6 +97,8 @@ class _AuthScreenState extends State<AuthScreen> {
           'email_not_confirmed' => 'Confirm your email before signing in.',
           'signup_disabled' => 'Account creation is unavailable right now.',
           'weak_password' => 'Choose a stronger password and try again.',
+          _ when _resettingPassword =>
+            'Could not request a reset link. Try again.',
           _ when signingUp => 'Could not create your account. Try again.',
           _ =>
             signingIn
@@ -149,7 +160,11 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 28),
                   if (session == null) ...[
                     Text(
-                      _creatingAccount ? 'Create an account' : 'Sign in',
+                      _resettingPassword
+                          ? 'Reset your password'
+                          : (_creatingAccount
+                                ? 'Create an account'
+                                : 'Sign in'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 16),
@@ -187,7 +202,9 @@ class _AuthScreenState extends State<AuthScreen> {
                     onPressed: _busy || !configured ? null : _submit,
                     child: Text(
                       session == null
-                          ? (_creatingAccount
+                          ? (_resettingPassword
+                                ? (_busy ? 'Sending…' : 'Send reset link')
+                                : _creatingAccount
                                 ? (_busy
                                       ? 'Creating account…'
                                       : 'Create account')
@@ -200,17 +217,37 @@ class _AuthScreenState extends State<AuthScreen> {
                       onPressed: _busy
                           ? null
                           : () => setState(() {
-                              _creatingAccount = !_creatingAccount;
+                              if (_resettingPassword) {
+                                _resettingPassword = false;
+                              } else {
+                                _creatingAccount = !_creatingAccount;
+                              }
                               _password.clear();
                               _form.currentState?.reset();
                               _error = null;
                               _notice = null;
                             }),
                       child: Text(
-                        _creatingAccount
+                        _creatingAccount || _resettingPassword
                             ? 'Back to sign in'
                             : 'Create an account',
                       ),
+                    ),
+                  if (session == null &&
+                      configured &&
+                      widget.onResetPassword != null &&
+                      !_creatingAccount &&
+                      !_resettingPassword)
+                    TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _resettingPassword = true;
+                              _password.clear();
+                              _error = null;
+                              _notice = null;
+                            }),
+                      child: const Text('Forgot password?'),
                     ),
                 ],
               ),
@@ -232,40 +269,45 @@ class _AuthScreenState extends State<AuthScreen> {
               enabled: !_busy,
               decoration: const InputDecoration(labelText: 'Email'),
               keyboardType: TextInputType.emailAddress,
-              textInputAction: TextInputAction.next,
+              textInputAction: _resettingPassword
+                  ? TextInputAction.done
+                  : TextInputAction.next,
+              onFieldSubmitted: _resettingPassword ? (_) => _submit() : null,
               autofillHints: const [AutofillHints.username],
               validator: (value) => value == null || !value.trim().contains('@')
                   ? 'Enter your email address.'
                   : null,
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _password,
-              enabled: !_busy,
-              decoration: InputDecoration(
-                labelText: 'Password',
-                suffixIcon: IconButton(
-                  tooltip: _hidePassword ? 'Show password' : 'Hide password',
-                  onPressed: () =>
-                      setState(() => _hidePassword = !_hidePassword),
-                  icon: Icon(
-                    _hidePassword ? Icons.visibility : Icons.visibility_off,
+            if (!_resettingPassword) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _password,
+                enabled: !_busy,
+                decoration: InputDecoration(
+                  labelText: 'Password',
+                  suffixIcon: IconButton(
+                    tooltip: _hidePassword ? 'Show password' : 'Hide password',
+                    onPressed: () =>
+                        setState(() => _hidePassword = !_hidePassword),
+                    icon: Icon(
+                      _hidePassword ? Icons.visibility : Icons.visibility_off,
+                    ),
                   ),
                 ),
+                obscureText: _hidePassword,
+                autocorrect: false,
+                enableSuggestions: false,
+                autofillHints: [
+                  _creatingAccount
+                      ? AutofillHints.newPassword
+                      : AutofillHints.password,
+                ],
+                validator: (value) => value == null || value.isEmpty
+                    ? 'Enter your password.'
+                    : null,
+                onFieldSubmitted: (_) => _submit(),
               ),
-              obscureText: _hidePassword,
-              autocorrect: false,
-              enableSuggestions: false,
-              autofillHints: [
-                _creatingAccount
-                    ? AutofillHints.newPassword
-                    : AutofillHints.password,
-              ],
-              validator: (value) => value == null || value.isEmpty
-                  ? 'Enter your password.'
-                  : null,
-              onFieldSubmitted: (_) => _submit(),
-            ),
+            ],
           ],
         ),
       ),
