@@ -227,8 +227,11 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       DateTime.parse(request[field] as String),
     );
 
-    final transaction =
-        request['equipment_transactions'] as Map<String, dynamic>?;
+    final transaction = switch (request['equipment_transactions']) {
+      [final Map<String, dynamic> row] => row,
+      final Map<String, dynamic> row => row,
+      _ => null,
+    };
     String formatTimestamp(String value) {
       final localTime = DateTime.parse(value).toLocal();
       final time = localizations.formatTimeOfDay(

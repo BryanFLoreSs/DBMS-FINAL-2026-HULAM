@@ -36,9 +36,9 @@ void main() {
                   'request_status': 'approved',
                   'requested_start_date': '2026-11-18',
                   'requested_end_date': '2026-11-19',
-                  'equipment_transactions': {
-                    'transaction_status': 'awaiting_release',
-                  },
+                  'equipment_transactions': [
+                    {'transaction_status': 'awaiting_release'},
+                  ],
                 },
                 {
                   'request_id': 71,
@@ -46,7 +46,7 @@ void main() {
                   'request_status': 'declined',
                   'requested_start_date': '2026-11-16',
                   'requested_end_date': '2026-11-17',
-                  'equipment_transactions': null,
+                  'equipment_transactions': [],
                 },
               ]);
             default:
