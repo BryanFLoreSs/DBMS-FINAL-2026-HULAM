@@ -8,6 +8,9 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const client = url && key ? createClient(url, key) : null;
 
 function App() {
+  const [requestReset, setRequestReset] = useState(false);
+  const [recovering, setRecovering] = useState(false);
+  const [notice, setNotice] = useState('');
   const [session, setSession] = useState(null);
   const [administrator, setAdministrator] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -20,7 +23,8 @@ function App() {
 
   useEffect(() => {
     if (!client) { setChecking(false); return; }
-    const { data } = client.auth.onAuthStateChange((_event, next) => {
+    const { data } = client.auth.onAuthStateChange((event, next) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true);
       setSession(next);
       setAdministrator(null);
       setRows([]);
@@ -30,7 +34,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session) return;
+    if (!session || recovering) return;
     let active = true;
     client.from('user_accounts').select('user_id, full_name')
       .eq('auth_user_id', session.user.id).eq('account_role', 'administrator')
@@ -41,7 +45,7 @@ function App() {
         setError(error ? 'Could not verify administrator access. Sign in again.' : '');
       });
     return () => { active = false; };
-  }, [session]);
+  }, [session, recovering]);
 
   useEffect(() => {
     if (!administrator) return;
@@ -83,13 +87,64 @@ function App() {
     await perform(() => client.auth.signInWithPassword({ email: form.get('email'), password: form.get('password') }));
   }
 
+  async function sendReset(event) {
+    event.preventDefault();
+    const email = new FormData(event.currentTarget).get('email').trim();
+    setNotice('');
+    await perform(async () => {
+      const result = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: new URL(window.location.pathname, window.location.origin).href,
+      });
+      if (!result.error) setNotice('If the email matches an account, check your inbox for a reset link.');
+      return result;
+    });
+  }
+
+  async function savePassword(event) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    if (form.get('password') !== form.get('confirm')) {
+      setError('The passwords do not match.');
+      return;
+    }
+    await perform(async () => {
+      const result = await client.auth.updateUser({ password: form.get('password') });
+      if (!result.error) {
+        await client.auth.signOut({ scope: 'local' });
+        setRecovering(false);
+        setRequestReset(false);
+        setNotice('Password updated. Sign in with your new password.');
+      }
+      return result;
+    });
+  }
+
   if (!client) return <main><h1>HULAM administration</h1><p>Configure the Supabase URL and publishable key to start the dashboard.</p></main>;
+  if (recovering && session) return <main className="login"><h1>Choose a new password</h1>
+    <form onSubmit={savePassword}>
+      <label>New password<input type="password" name="password" autoComplete="new-password" minLength={8} required /></label>
+      <label>Confirm password<input type="password" name="confirm" autoComplete="new-password" minLength={8} required /></label>
+      <button disabled={busy}>Update password</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  </main>;
   if (checking) return <main role="status">Checking your session…</main>;
+  if (!session && requestReset) return <main className="login"><h1>Reset your HULAM password</h1>
+    <form onSubmit={sendReset}>
+      <label>Email<input name="email" type="email" autoComplete="username" required /></label>
+      <button disabled={busy}>Send reset link</button>
+      {notice && <p role="status">{notice}</p>}
+      {error && <p role="alert">{error}</p>}
+    </form>
+    <button type="button" onClick={() => { setRequestReset(false); setError(''); setNotice(''); }}>Back to sign in</button>
+  </main>;
   if (!session) return <main className="login"><h1>HULAM administration</h1><form onSubmit={signIn}>
     <label>Email<input name="email" type="email" autoComplete="username" required /></label>
     <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-    <button disabled={busy}>Sign in</button>{error && <p role="alert">{error}</p>}
-  </form></main>;
+    <button disabled={busy}>Sign in</button>{notice && <p role="status">{notice}</p>}{error && <p role="alert">{error}</p>}
+  </form>
+    <button type="button" onClick={() => { setRequestReset(true); setError(''); setNotice(''); }}>Forgot password?</button>
+  </main>;
   if (!administrator) return <main><h1>Administrator access required</h1><p>This account does not have active administrator access.</p><button onClick={() => client.auth.signOut()}>Sign out</button>{error && <p role="alert">{error}</p>}</main>;
 
   return <main><header><div><h1>HULAM</h1><p>Administration · {administrator.full_name}</p></div><button onClick={() => perform(() => client.auth.signOut())} disabled={busy}>Sign out</button></header>
