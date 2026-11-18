@@ -114,19 +114,39 @@ database transaction.
 
 ## Project status
 
-| Work | Status | What we did | Contributors recorded in Git |
-| --- | --- | --- | --- |
-| [Day 1 project plan](day-01/DBMS_Day01_HULAM.md) | Complete | Defined the project scope, target users, and core workflows. Selected PostgreSQL. | Bryan Flores |
-| [Day 2 requirements and database planning](day-02/DBMS_Day02_Requirements_and_Planning.md) | Ready for group review | Documented the requirements and the conceptual, logical, and physical database designs. Listed decisions the group still needs to confirm. | Bryan Flores, Greco Nonan |
-| [Physical architecture diagram](day-02/architecture/database-architecture.png) | Proposed | Mapped how the Flutter app and web dashboard reach Supabase. Documented database backups and restore testing. | Bryan Flores |
-| [Day 2 group progress report](day-02/DBMS_Day02_Requirements_and_Planning.md#part-6--group-progress-report) | Ready for group review | Recorded completed work, problems, solutions, contributions, and next steps. | Bryan Flores |
-| [Initial PostgreSQL schema](database/001_initial_schema.sql) | Draft in repository | Added an initial SQL script for the core records and booking overlap checks. The final database design and testing are planned for a later phase. | Bryan Flores |
+As of November 19, 2026, **26 of 28 GitHub issues are closed (93%)**.
+
+```mermaid
+pie showData
+    title GitHub issue progress
+    "Closed" : 26
+    "Open" : 2
+```
+
+| Work | Status |
+| --- | --- |
+| Android app and hosted booking | Tested on a Redmi Turbo 4 Pro from sign-in and listing approval through request, deposit confirmation, pickup, and return. The borrower could still see the returned booking after restarting the app. |
+| Admin dashboard | Deployed on Vercel. Verified listing review status, account controls, and the completed transaction. |
+| Supabase | All 18 migrations are applied. Permissions tests passed, and an encrypted backup was restored in an isolated environment. |
+| Wireframes | The screens, navigation maps, and booking decisions are documented. [#41](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/41) and [#46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46) remain open for team review. |
+
+The Android app has a **Forgot password?** option. Delivery to a resident inbox still needs verification.
 
 ## Group members and contributions
 
-| Member | Proposed role | Recorded contribution |
-| --- | --- | --- |
-| Bryan Flores | Project coordination and repository maintenance | Added the Day 1 plan, expanded the Day 2 requirements, and documented hosting, architecture, and group progress. Added the initial SQL draft. |
-| Greco Nonan | Database planning and design | Added and revised the conceptual, logical, and physical database planning section. |
-| Kurt Vhasti Rapsing | Requirements and documentation | Pending group confirmation. |
-| Dave Karl Sioco | Application integration and testing | Pending group confirmation. |
+This chart counts the 70 non-merge commits in `development` at commit `86f155c`. Work completed outside Git is recorded separately when confirmed.
+
+```mermaid
+pie showData
+    title Recorded non-merge commits
+    "Bryan Flores" : 56
+    "Greco Nonan" : 13
+    "Dave Karl Sioco" : 1
+```
+
+| Member | Recorded contribution |
+| --- | --- |
+| Bryan Flores | Wrote the initial project plan and expanded the requirements. Built and tested the Flutter app, booking workflows, and admin dashboard. Documented deployment and database recovery. |
+| Greco Nonan | Wrote and revised the database planning and ERD documentation. Contributed Supabase Auth mapping and resident access policies. |
+| Kurt Vhasti Rapsing | Contribution pending group confirmation. |
+| Dave Karl Sioco | Corrected title punctuation in the requirements document. Additional work is pending group confirmation. |
