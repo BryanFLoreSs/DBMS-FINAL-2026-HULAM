@@ -55,7 +55,10 @@ function App() {
     setRows([]);
     const table = { accounts: 'user_accounts', listings: 'equipment_listings', transactions: 'equipment_transactions' }[section];
     const id = { accounts: 'user_id', listings: 'listing_id', transactions: 'transaction_id' }[section];
-    let query = client.from(table).select('*').order(id, { ascending: false }).range(page * 25, page * 25 + 24);
+    const columns = section === 'accounts'
+      ? 'user_id, full_name, account_status'
+      : '*';
+    let query = client.from(table).select(columns).order(id, { ascending: false }).range(page * 25, page * 25 + 24);
     if (section === 'accounts') query = query.eq('account_role', 'resident');
     query.then(({ data, error }) => {
       if (!active) return;
@@ -152,15 +155,15 @@ function App() {
     {error && <p role="alert">{error}</p>}
     <button onClick={() => setRefresh(value => value + 1)} disabled={busy}>Refresh</button>
     {busy && <p role="status">Loading…</p>}
-    {!busy && !rows.length && <p>No records found.</p>}
+    {!busy && !error && !rows.length && <p>No records found.</p>}
     <div className="records">{rows.map(row => <article key={row.user_id || row.listing_id || row.transaction_id}>
-      {section === 'accounts' && <><h2>{row.full_name}</h2><p>{row.email}</p><p>{row.account_status}</p><button disabled={busy} onClick={() => perform(() => client.rpc('set_resident_account_status', { target_user_id: row.user_id, new_status: row.account_status === 'active' ? 'inactive' : 'active' }))}>{row.account_status === 'active' ? 'Deactivate' : 'Activate'}</button></>}
+      {section === 'accounts' && <><h2>{row.full_name}</h2><p>{row.account_status}</p><button disabled={busy} onClick={() => perform(() => client.rpc('set_resident_account_status', { target_user_id: row.user_id, new_status: row.account_status === 'active' ? 'inactive' : 'active' }))}>{row.account_status === 'active' ? 'Deactivate' : 'Activate'}</button></>}
       {section === 'listings' && <><h2>{row.item_name}</h2><p>{row.description}</p><p>{row.offer_type} · {row.listing_status}</p><form onSubmit={event => {
         event.preventDefault();
         const form = new FormData(event.currentTarget);
         perform(() => client.from('listing_reviews').insert({ listing_id: row.listing_id, administrator_id: administrator.user_id, review_outcome: form.get('outcome'), notes: form.get('notes') }));
       }}><label>Review notes<textarea name="notes" /></label><label>Decision<select name="outcome"><option value="approved">Approve</option><option value="rejected">Reject</option></select></label><button disabled={busy}>Submit review</button></form></>}
-      {section === 'transactions' && <><h2>Transaction #{row.transaction_id}</h2><p>Request #{row.request_id} · {row.transaction_status}</p><p>Deposit {row.deposit_confirmed_at ? 'confirmed' : 'pending'}</p><p>Due {new Date(row.return_due_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })} Manila</p>{row.transaction_status === 'released' && new Date(row.return_due_at) < new Date() && <p className="overdue">Overdue</p>}{row.released_at && <p>Picked up {new Date(row.released_at).toLocaleString()}</p>}{row.returned_at && <p>Returned {new Date(row.returned_at).toLocaleString()}</p>}</>}
+      {section === 'transactions' && <><h2>Transaction #{row.transaction_id}</h2><p>Request #{row.request_id} · {row.transaction_status}</p>{Object.hasOwn(row, 'deposit_confirmed_at') && <p>Deposit {row.deposit_confirmed_at ? 'confirmed' : 'pending'}</p>}<p>Due {new Date(row.return_due_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila' })} Manila</p>{row.transaction_status === 'released' && new Date(row.return_due_at) < new Date() && <p className="overdue">Overdue</p>}{row.released_at && <p>Picked up {new Date(row.released_at).toLocaleString()}</p>}{row.returned_at && <p>Returned {new Date(row.returned_at).toLocaleString()}</p>}</>}
     </article>)}</div>
     <footer><button disabled={busy || page === 0} onClick={() => setPage(value => value - 1)}>Previous</button><span>Page {page + 1}</span><button disabled={busy || rows.length < 25} onClick={() => setPage(value => value + 1)}>Next</button></footer>
   </main>;
