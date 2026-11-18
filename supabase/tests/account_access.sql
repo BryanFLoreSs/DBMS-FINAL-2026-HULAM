@@ -60,6 +60,10 @@ SELECT listing_id, user_id, 'approved'
 FROM public.equipment_listings CROSS JOIN public.user_accounts
 WHERE item_name = 'Active drill' AND email = 'admin@example.invalid';
 
+UPDATE public.equipment_listings
+SET offer_type = 'both', rental_rate = 100, rate_unit = 'day'
+WHERE item_name = 'Active drill';
+
 INSERT INTO public.equipment_availability (listing_id, blocked_start_date, blocked_end_date)
 SELECT listing_id, DATE '2030-01-09', DATE '2030-01-09'
 FROM public.equipment_listings;
@@ -108,11 +112,12 @@ BEGIN
         RAISE EXCEPTION 'Expected the owner to remove their own block';
     END IF;
 
-    UPDATE public.equipment_listings SET description = 'Updated';
+    UPDATE public.equipment_listings SET description = 'Updated', rental_rate = 125.50;
     IF (SELECT count(*) FROM public.equipment_listings) <> 1
         OR NOT EXISTS (
             SELECT 1 FROM public.equipment_listings
             WHERE item_name = 'Active drill' AND description = 'Updated'
+                AND rental_rate = 125.50 AND rate_unit = 'day'
         ) THEN
         RAISE EXCEPTION 'Expected access to the signed-in owner listing only';
     END IF;
@@ -211,8 +216,8 @@ BEGIN
         RAISE EXCEPTION 'Administrator could not change resident status';
     END IF;
 
-    UPDATE public.equipment_listings SET description = 'Unauthorized edit'
-    WHERE item_name = 'Inactive drill';
+    UPDATE public.equipment_listings SET rental_rate = 150
+    WHERE item_name = 'Active drill';
     IF FOUND THEN
         RAISE EXCEPTION 'Administrator could impersonate a listing owner';
     END IF;

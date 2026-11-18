@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'listing_photos.dart';
 
 class CreateBorrowListing extends StatefulWidget {
   const CreateBorrowListing({super.key, required this.client});
@@ -17,6 +18,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   bool _saving = false;
+  String _offer = 'borrow';
+  String _rate = '';
   String? _error;
 
   @override
@@ -34,10 +37,12 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     });
     try {
       await widget.client.rpc(
-        'create_borrow_listing',
+        'create_equipment_listing',
         params: {
           'equipment_name': _name.text.trim(),
           'equipment_description': _description.text.trim(),
+          'offer': _offer,
+          'daily_rate': _offer == 'borrow' ? null : num.parse(_rate),
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -84,13 +89,46 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                 maxLines: 6,
                 validator: _required,
               ),
+              DropdownButtonFormField<String>(
+                initialValue: _offer,
+                decoration: const InputDecoration(labelText: 'Offer type'),
+                items: const [
+                  DropdownMenuItem(value: 'borrow', child: Text('Borrowing')),
+                  DropdownMenuItem(value: 'rent', child: Text('Rental')),
+                  DropdownMenuItem(
+                    value: 'both',
+                    child: Text('Borrowing and rental'),
+                  ),
+                ],
+                onChanged: _saving
+                    ? null
+                    : (value) => setState(() => _offer = value!),
+              ),
+              if (_offer != 'borrow')
+                TextFormField(
+                  decoration: const InputDecoration(
+                    labelText: 'Daily rental rate (₱)',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  enabled: !_saving,
+                  onChanged: (value) => _rate = value.trim(),
+                  validator: (value) {
+                    final rate = num.tryParse(value ?? '');
+                    return rate == null ||
+                            !rate.isFinite ||
+                            rate <= 0 ||
+                            rate > 9999999999.99
+                        ? 'Enter a positive daily rate.'
+                        : null;
+                  },
+                ),
               if (_error case final error?) Text(error),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _saving ? null : _save,
-                child: Text(
-                  _saving ? 'Saving…' : 'Create listing for borrowing',
-                ),
+                child: Text(_saving ? 'Saving…' : 'Create listing'),
               ),
             ],
           ),
@@ -114,6 +152,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   late DateTimeRange _dates;
   late Future<PostgrestList> _results;
   bool _submitting = false;
+  String _mode = 'borrow';
 
   @override
   void initState() {
@@ -130,13 +169,14 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   }
 
   Map<String, String> get _dateParams => {
+    'mode': _mode,
     'start_on': _dates.start.toIso8601String().substring(0, 10),
     'end_on': _dates.end.toIso8601String().substring(0, 10),
   };
 
   Future<PostgrestList> _search() async =>
       await widget.client.rpc<PostgrestList>(
-        'search_borrow_listings',
+        'search_equipment_listings',
         params: {..._dateParams, 'search_text': _query.text},
       );
 
@@ -175,8 +215,16 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(listing['description'] as String),
+              ListingPhotos(
+                client: widget.client,
+                listingId: listing['listing_id'] as int,
+              ),
               const SizedBox(height: 16),
-              Text('Borrowing dates: ${_dateLabel(context)}'),
+              Text('Dates: ${_dateLabel(context)}'),
+              if (_mode == 'rent')
+                Text(
+                  '₱${listing['rental_rate']} per day · ${DateUtils.dateOnly(_dates.end).difference(DateUtils.dateOnly(_dates.start)).inDays + 1} days',
+                ),
             ],
           ),
           actions: [
@@ -193,7 +241,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
       );
       if (!mounted || confirm != true) return;
       final id = await widget.client.rpc<int>(
-        'request_borrow_listing',
+        'request_equipment_listing',
         params: {..._dateParams, 'target_listing': listing['listing_id']},
       );
       if (!mounted) return;
@@ -248,6 +296,19 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                 ),
               ),
             ),
+          ),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'borrow', label: Text('Borrow')),
+              ButtonSegment(value: 'rent', label: Text('Rent')),
+            ],
+            selected: {_mode},
+            onSelectionChanged: _submitting
+                ? null
+                : (selection) => setState(() {
+                    _mode = selection.single;
+                    _results = _search();
+                  }),
           ),
           TextButton.icon(
             onPressed: _submitting ? null : _chooseDates,
