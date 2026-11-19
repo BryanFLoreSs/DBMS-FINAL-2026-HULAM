@@ -28,3 +28,35 @@ their listing details, remove existing date blocks, see incoming requests,
 and open their own request history. Owners can decline pending requests.
 These flows require the corresponding Supabase migrations. Builds without configuration
 open the standalone sample preview.
+
+## Build the Android demo APK
+
+1. Keep the Supabase JSON from the previous section outside Git
+   (for example `~/.config/hulam/hulam-prod.json`).
+2. For a properly signed build, create an upload keystore once and keep its
+   password safe:
+
+   ```sh
+   keytool -genkey -v -keystore ~/hulam-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload
+   ```
+
+   Then create `android/key.properties` (ignored by Git):
+
+   ```properties
+   storePassword=YOUR_PASSWORD
+   keyPassword=YOUR_PASSWORD
+   keyAlias=upload
+   storeFile=/absolute/path/to/hulam-upload.jks
+   ```
+
+   Without `key.properties`, release builds are signed with the debug key.
+   That is fine for installing the demo on your own phones.
+3. Build:
+
+   ```sh
+   flutter build apk --release --dart-define-from-file=/path/to/hulam-prod.json
+   ```
+
+   The APK is at `build/app/outputs/flutter-apk/app-release.apk`. A build
+   without `--dart-define-from-file` opens only the sample preview, so do not
+   share one.
