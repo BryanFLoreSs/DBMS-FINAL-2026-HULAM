@@ -70,7 +70,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         .select(
           'request_id, request_type, request_status, requested_start_date, '
           'requested_end_date, equipment_transactions(transaction_status, '
-          'released_at, return_due_at, returned_at, deposit_confirmed_at)',
+          'released_at, return_due_at, returned_at, deposit_confirmed_at), '
+          'equipment_listings(item_name)',
         );
     final filtered = ownerListingId == null
         ? query.eq('requester_id', requesterId!)
@@ -252,11 +253,17 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       },
     };
     final offer = request['request_type'] == 'rent' ? 'Rental' : 'Borrowing';
+    final reference = '$offer request #${request['request_id']}';
+    final itemName = switch (request['equipment_listings']) {
+      {'item_name': final String name} => name,
+      _ => null,
+    };
     return ListTile(
-      title: Text('$offer request #${request['request_id']}'),
+      title: Text(itemName ?? reference),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (itemName != null) Text(reference),
           Text(
             "${formatDate('requested_start_date')} – "
             "${formatDate('requested_end_date')}",
