@@ -26,6 +26,7 @@ class _Booking {
   final SampleTool tool;
   final DateTimeRange dates;
   _Stage stage = _Stage.pending;
+  DateTime? depositAt;
   DateTime? releasedAt;
   DateTime? returnedAt;
 }
@@ -73,7 +74,26 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       MaterialLocalizations.of(context).formatMediumDate(date);
 
   String _range(DateTimeRange range) =>
-      '${_date(range.start)} – ${_date(range.end)}';
+      DateUtils.isSameDay(range.start, range.end)
+      ? _date(range.start)
+      : '${_date(range.start)} – ${_date(range.end)}';
+
+  String _dayCount(int days) => days == 1 ? '1 day' : '$days days';
+
+  /// Whether a day can start or end a request for [_tool] in the picker.
+  /// Blocked and reserved days are disabled, and once a start day is picked,
+  /// end days past the next unavailable day are disabled too.
+  bool _selectableForRequest(DateTime day, DateTime? start, DateTime? end) {
+    final unavailable = [..._blockedFor(_tool), ..._reservedFor(_tool)];
+    bool covers(DateTimeRange range, DateTime d) =>
+        !d.isBefore(range.start) && !d.isAfter(range.end);
+    if (unavailable.any((range) => covers(range, day))) return false;
+    if (start != null && end == null && day.isAfter(start)) {
+      final span = DateTimeRange(start: start, end: day);
+      return !unavailable.any((range) => _overlaps(range, span));
+    }
+    return true;
+  }
 
   int _days(DateTimeRange range) {
     final start = range.start;
@@ -117,7 +137,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
   String? _conflict(SampleTool tool, DateTimeRange dates) {
     for (final range in _blockedFor(tool)) {
       if (_overlaps(range, dates)) {
-        return 'Owner blocked ${_range(range)}. Choose other dates.';
+        return 'Not available on ${_range(range)}. Choose other dates.';
       }
     }
     return null;
@@ -128,6 +148,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       context: context,
       firstDate: _today,
       lastDate: _day(90),
+      selectableDayPredicate: forExplore ? null : _selectableForRequest,
       builder: (context, child) {
         final theme = Theme.of(context);
         return Theme(
@@ -309,7 +330,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           borderRadius: BorderRadius.circular(residentCardRadius),
         ),
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -318,7 +339,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   Icon(
                     Icons.location_on_outlined,
                     color: residentAccent,
-                    size: 18,
+                    size: 16,
                   ),
                   SizedBox(width: 6),
                   Flexible(
@@ -329,11 +350,13 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 4),
               Text(
                 'Tools near you',
-                style: Theme.of(context).textTheme.displaySmall
-                    ?.copyWith(color: Colors.white),
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ],
           ),
@@ -359,56 +382,53 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         ),
         onChanged: (value) => setState(() => _query = value),
       ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Wrap(
-          spacing: 8,
-          children: [
-            for (final (label, value) in [
-              ('All', null),
-              ('Borrow', false),
-              ('Rent', true),
-            ])
-              ChoiceChip(
-                label: Text(label),
-                selected: _rentFilter == value,
-                onSelected: (_) => setState(() => _rentFilter = value),
-              ),
-          ],
-        ),
-      ),
-      DropdownButtonFormField<String>(
-        initialValue: _categoryFilter ?? '',
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Category'),
-        items: [
-          const DropdownMenuItem(value: '', child: Text('All categories')),
-          for (final category in categories)
-            DropdownMenuItem(value: category, child: Text(category)),
-        ],
-        onChanged: (value) => setState(() {
-          _categoryFilter = value == '' ? null : value;
-        }),
-      ),
-      const SizedBox(height: 16),
+      const SizedBox(height: 12),
       Wrap(
         spacing: 8,
-        crossAxisAlignment: WrapCrossAlignment.center,
+        runSpacing: 8,
         children: [
-          OutlinedButton.icon(
-            onPressed: () => _chooseDates(forExplore: true),
-            icon: const Icon(Icons.calendar_month_outlined),
-            label: Text(dates == null ? 'Filter by dates' : _range(dates)),
-          ),
-          if (dates != null)
-            IconButton(
-              tooltip: 'Clear date filter',
-              onPressed: () => setState(() => _availabilityFilter = null),
-              icon: const Icon(Icons.close),
+          for (final (label, value) in [
+            ('All', null),
+            ('Borrow', false),
+            ('Rent', true),
+          ]) ...[
+            ChoiceChip(
+              label: Text(label),
+              selected: _rentFilter == value,
+              onSelected: (_) => setState(() => _rentFilter = value),
             ),
+          ],
+          PopupMenuButton<String>(
+            tooltip: 'Filter by category',
+            initialValue: _categoryFilter ?? '',
+            onSelected: (value) => setState(() {
+              _categoryFilter = value == '' ? null : value;
+            }),
+            itemBuilder: (context) => [
+              const PopupMenuItem(value: '', child: Text('All categories')),
+              for (final category in categories)
+                PopupMenuItem(value: category, child: Text(category)),
+            ],
+            child: Chip(
+              avatar: const Icon(Icons.category_outlined, size: 18),
+              label: Text(_categoryFilter ?? 'All categories'),
+              backgroundColor: _categoryFilter == null ? null : residentAccent,
+            ),
+          ),
+          InputChip(
+            avatar: const Icon(Icons.calendar_month_outlined, size: 18),
+            label: Text(dates == null ? 'Filter by dates' : _range(dates)),
+            selected: dates != null,
+            showCheckmark: false,
+            onPressed: () => _chooseDates(forExplore: true),
+            onDeleted: dates == null
+                ? null
+                : () => setState(() => _availabilityFilter = null),
+            deleteButtonTooltipMessage: 'Clear date filter',
+          ),
         ],
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
       Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: Wrap(
@@ -453,7 +473,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   padding: EdgeInsets.only(
                     right: twoColumns && tool == results[index] ? 12 : 0,
                   ),
-                  child: _catalogCard(tool),
+                  child: _catalogCard(tool, compact: !twoColumns),
                 ),
               ),
             if (twoColumns && index + 1 == results.length) const Spacer(),
@@ -462,52 +482,73 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     ];
   }
 
-  Widget _catalogCard(SampleTool tool) => _Panel(
-    padding: EdgeInsets.zero,
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+  /// A whole-card tap target. [compact] lays the photo beside the text so
+  /// several listings fit on a phone screen.
+  Widget _catalogCard(SampleTool tool, {required bool compact}) {
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        _ToolPhoto(tool, aspectRatio: 1.8),
-        Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(tool.name, style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 4),
-              Text(
-                'Listed by ${tool.owner}',
-                style: const TextStyle(color: residentMuted),
-              ),
-              const SizedBox(height: 14),
-              Text(
-                tool.offer,
-                style: const TextStyle(
-                  color: forest,
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 14),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  onPressed: () {
-                    _tool = tool;
-                    _dates = _availabilityFilter;
-                    _open(_Page.details);
-                  },
-                  label: const Text('View equipment'),
-                  icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                  iconAlignment: IconAlignment.end,
-                ),
-              ),
-            ],
-          ),
+        Text(
+          tool.name,
+          style: Theme.of(context).textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.w700),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 2),
+        Text(
+          'Listed by ${tool.owner}',
+          style: const TextStyle(color: residentMuted),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          tool.offer,
+          style: const TextStyle(color: forest, fontWeight: FontWeight.w700),
         ),
       ],
-    ),
-  );
+    );
+    return _Panel(
+      padding: EdgeInsets.zero,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: () {
+            _tool = tool;
+            _dates = _availabilityFilter;
+            _open(_Page.details);
+          },
+          child: compact
+              ? Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Row(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: SizedBox.square(
+                          dimension: 96,
+                          child: _ToolPhoto(tool, aspectRatio: 1),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(child: details),
+                      const Icon(Icons.chevron_right, color: residentMuted),
+                    ],
+                  ),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ToolPhoto(tool, aspectRatio: 1.8),
+                    Padding(padding: const EdgeInsets.all(14), child: details),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
 
   List<Widget> _details() => [
     _Panel(padding: EdgeInsets.zero, child: _ToolPhoto(_tool)),
@@ -528,18 +569,16 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         children: [
           Text('Availability', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
+          if (_blockedFor(_tool).isEmpty && _reservedFor(_tool).isEmpty)
+            const Text('No unavailable dates in the next 90 days.'),
           for (final range in _blockedFor(_tool))
-            Text('Owner blocked ${_range(range)}.'),
+            Text('Not available: ${_range(range)}'),
           for (final range in _reservedFor(_tool))
-            Text('Reserved ${_range(range)}.'),
-          if (_dates != null) Text(_range(_dates!)),
-          if ((_dates == null ? null : _conflict(_tool, _dates!))
-              case final String message)
-            Text(message, style: const TextStyle(color: _amber)),
-          TextButton.icon(
-            onPressed: _chooseDates,
-            icon: const Icon(Icons.calendar_month_outlined),
-            label: const Text('Check dates'),
+            Text('Reserved: ${_range(range)}'),
+          const SizedBox(height: 4),
+          const Text(
+            'Unavailable days are greyed out when you pick dates.',
+            style: TextStyle(color: residentMuted),
           ),
         ],
       ),
@@ -578,13 +617,15 @@ class _ResidentPreviewState extends State<ResidentPreview> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
-                  '₱${_tool.rate * _days(dates)} total · ${_days(dates)} day(s)',
+                  '₱${_tool.rate * _days(dates)} total · ${_dayCount(_days(dates))}',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
               ),
             const SizedBox(height: 12),
             const Text(
-              'The owner must approve your request to reserve the dates. Arrange pickup, return, and any payment directly with the owner.',
+              'The owner must approve your request to reserve the dates. '
+              'After approval, give the owner the deposit before pickup. '
+              'Arrange pickup, return, and payment directly with the owner.',
             ),
           ],
         ),
@@ -625,7 +666,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                       title: Text(requester),
                       subtitle: Text(
                         _incoming[index]?[requestIndex].stage.label ??
-                            'Pending · Sample request',
+                            'Pending',
                       ),
                       selected: _reviewingRequest == (index, requestIndex),
                       onTap: () => setState(() {
@@ -652,7 +693,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             if (_reviewingRequest != null && _booking != null)
               TextButton(
                 onPressed: () => setState(() => _reviewingRequest = null),
-                child: const Text('Review the catalog demo request'),
+                child: const Text('Back to the cordless drill request'),
               ),
           ],
         ),
@@ -721,9 +762,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       _Heading(
         owner ? 'Incoming request' : 'Request status',
         owner
-            ? listingIndex == null
-                  ? 'Requested by Ana Santos · Catalog demo'
-                  : 'Requested by ${booking.requester} · Sample request'
+            ? 'Requested by ${booking.requester}'
             : 'Owner · ${booking.tool.owner}',
       ),
       _Panel(
@@ -760,7 +799,11 @@ class _ResidentPreviewState extends State<ResidentPreview> {
               title: Text('Request submitted'),
             ),
             if (stage == _Stage.pending)
-              const Text('Waiting for the owner to decide.'),
+              Text(
+                owner
+                    ? 'Approve or decline this request.'
+                    : 'Waiting for the owner to decide.',
+              ),
             if (stage == _Stage.declined)
               const Text('The owner declined this request.'),
             if (stage.index >= _Stage.approved.index)
@@ -768,6 +811,19 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(Icons.check_circle_outline),
                 title: Text('Dates approved'),
+              ),
+            if (stage == _Stage.approved && booking.depositAt == null)
+              Text(
+                owner
+                    ? 'Confirm the deposit before handing over the equipment.'
+                    : 'Give the owner the deposit before pickup.',
+              ),
+            if (booking.depositAt case final DateTime deposit)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.payments_outlined),
+                title: const Text('Deposit confirmed'),
+                subtitle: Text(_timestamp(deposit)),
               ),
             if (booking.releasedAt case final DateTime released)
               ListTile(
@@ -810,7 +866,9 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         _Panel(
           child: FilledButton(
             onPressed: () => setState(() {
-              if (stage == _Stage.approved) {
+              if (stage == _Stage.approved && booking.depositAt == null) {
+                booking.depositAt = DateTime.now();
+              } else if (stage == _Stage.approved) {
                 booking.releasedAt = DateTime.now();
                 booking.stage = _Stage.released;
               } else {
@@ -820,7 +878,9 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             }),
             child: Text(
               stage == _Stage.approved
-                  ? 'Mark as released'
+                  ? booking.depositAt == null
+                        ? 'Confirm deposit received'
+                        : 'Mark as released'
                   : 'Mark as returned',
             ),
           ),

@@ -35,7 +35,7 @@ void main() {
         }
 
         await tap('Enter resident preview');
-        await tap('View equipment', scroll: true);
+        await tap('DeWalt 18V Cordless Drill', scroll: true);
         await tap('Request dates');
         await tap('Select dates');
         final today = DateTime.now();
@@ -62,6 +62,9 @@ void main() {
 
         await tap('Approve request', scroll: true);
         expect(find.text('Awaiting pickup'), findsOneWidget);
+        expect(find.text('Mark as released'), findsNothing);
+        await tap('Confirm deposit received', scroll: true);
+        expect(find.text('Deposit confirmed'), findsOneWidget);
         await tap('Mark as released', scroll: true);
         await tap('Mark as returned', scroll: true);
         await tap('My requests');
