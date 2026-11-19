@@ -112,6 +112,21 @@ database transaction.
 | [`admin-web/`](admin-web/README.md) | Admin dashboard scope and setup decisions. |
 | [`supabase/`](supabase/README.md) | Supabase development plan and migration guidance. |
 
+## Daily logs
+
+| Day | Date | Focus |
+| --- | --- | --- |
+| [Day 1](day-01/DBMS_Day01_HULAM.md) | Nov 11 | Project plan, problems, objectives, and initial database planning |
+| [Day 2](day-02/DBMS_Day02_Requirements_and_Planning.md) | Nov 12 | Requirements analysis and database planning |
+| [Day 3](day-03/DBMS_Day03_ERD_and_Resident_Preview.md) | Nov 13 | ERD, system flowchart, Supabase project, first resident preview |
+| [Day 4](day-04/DBMS_Day04_Resident_Demo_and_Access_Rules.md) | Nov 14 | Full resident demo with booking conflicts, and RLS groundwork |
+| [Day 5](day-05/DBMS_Day05_Supabase_Migrations_and_Wireframes.md) | Nov 15 | Supabase migrations and checks, Android connected, wireframes |
+| [Day 6](day-06/DBMS_Day06_Listing_Details.md) | Nov 16 | Listing details before requesting |
+| [Day 7](day-07/DBMS_Day07_Sign_In_Tests.md) | Nov 17 | Sign-in regression tests merged |
+| [Day 8](day-08/DBMS_Day08_Booking_and_Admin_Workflows.md) | Nov 18 | Booking workflow and administrator dashboard |
+| [Day 9](day-09/DBMS_Day09_Device_Testing_and_Progress.md) | Nov 19 | Phone test end to end, issues closed, progress charts |
+| [Day 10](day-10/DBMS_Day10_Demo_Build_UX_and_Hardening.md) | Nov 20 | Demo build, UX pass, more database tests, demo data cleanup |
+
 ## Project status
 
 As of November 19, 2026, **26 of 28 GitHub issues are closed (93%)**.
