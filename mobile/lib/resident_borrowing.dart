@@ -240,13 +240,19 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         ),
       );
       if (!mounted || confirm != true) return;
-      final id = await widget.client.rpc<int>(
+      await widget.client.rpc<int>(
         'request_equipment_listing',
         params: {..._dateParams, 'target_listing': listing['listing_id']},
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Request #$id is pending.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Request sent for ${listing['item_name']}. '
+            'Waiting for the owner to approve.',
+          ),
+        ),
+      );
       Navigator.pop(context, true);
     } on PostgrestException catch (error) {
       if (!mounted) return;

@@ -27,20 +27,51 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
   );
 }
 
+/// The HULAM "H" mark, matching the launcher icon.
 class ResidentBrandMark extends StatelessWidget {
-  const ResidentBrandMark({super.key});
+  const ResidentBrandMark({super.key, this.size = 36});
+
+  final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: 36,
-    height: 36,
-    decoration: BoxDecoration(
-      color: residentAccent,
-      borderRadius: BorderRadius.circular(12),
+  Widget build(BuildContext context) => Semantics(
+    label: 'HULAM',
+    image: true,
+    child: SizedBox.square(
+      dimension: size,
+      child: const CustomPaint(painter: _BrandMarkPainter()),
     ),
-    alignment: Alignment.center,
-    child: const Icon(Icons.handyman_outlined, color: forest, size: 20),
   );
+}
+
+class _BrandMarkPainter extends CustomPainter {
+  const _BrandMarkPainter();
+
+  static const _sage = Color(0xffe7eddf);
+  static const _leaf = Color(0xff8fbf8a);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final s = size.width;
+    RRect pill(double l, double t, double r, double b) =>
+        RRect.fromLTRBR(l * s, t * s, r * s, b * s, Radius.circular(s));
+    canvas.drawRRect(
+      RRect.fromLTRBR(0, 0, s, s, Radius.circular(s * 0.28)),
+      Paint()..color = forest,
+    );
+    final post = Paint()..color = _sage;
+    canvas.drawRRect(pill(0.27, 0.24, 0.42, 0.76), post);
+    canvas.drawRRect(pill(0.58, 0.24, 0.73, 0.76), post);
+    canvas.drawRRect(pill(0.345, 0.445, 0.655, 0.555), Paint()..color = _leaf);
+    canvas.drawCircle(
+      Offset(0.5 * s, 0.355 * s),
+      0.0375 * s,
+      Paint()..color = residentAccent,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BrandMarkPainter oldDelegate) => false;
 }
 
 class ResidentBarSurface extends StatelessWidget {
