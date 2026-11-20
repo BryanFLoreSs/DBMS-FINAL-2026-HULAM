@@ -114,7 +114,7 @@ database transaction.
 
 ## Project status
 
-As of November 19, 2026, **26 of 28 GitHub issues are closed (93%)**.
+As of November 21, 2026, **26 of 28 GitHub issues are closed (93%)**.
 
 ```mermaid
 pie showData
@@ -127,7 +127,7 @@ pie showData
 | --- | --- |
 | Android app and hosted booking | Tested on a Redmi Turbo 4 Pro from sign-in and listing approval through request, deposit confirmation, pickup, and return. The borrower could still see the returned booking after restarting the app. |
 | Admin dashboard | Deployed on Vercel. Verified listing review status, account controls, and the completed transaction. |
-| Supabase | All 18 migrations are applied. Permissions tests passed, and an encrypted backup was restored in an isolated environment. |
+| Supabase | All 20 migrations are applied, including the November 20 security hardening. Permissions tests passed, and an encrypted backup was restored in an isolated environment. |
 | Wireframes | The screens, navigation maps, and booking decisions are documented. [#41](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/41) and [#46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46) remain open for team review. |
 
 The Android app has a **Forgot password?** option. Delivery to a resident inbox still needs verification.
