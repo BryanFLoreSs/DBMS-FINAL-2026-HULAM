@@ -39,6 +39,7 @@ void main() {
                   'equipment_transactions': [
                     {'transaction_status': 'awaiting_release'},
                   ],
+                  'equipment_listings': {'item_name': 'Garden rake'},
                 },
                 {
                   'request_id': 71,
@@ -82,6 +83,11 @@ void main() {
       containsPair('requester_id', 'eq.42'),
     );
     expect(find.text('Could not load requests.'), findsNothing);
+    expect(
+      requests.last.queryParameters['select'],
+      contains('equipment_listings(item_name)'),
+    );
+    expect(find.text('Garden rake'), findsOneWidget);
     expect(find.text('Rental request #72'), findsOneWidget);
     expect(find.text('Awaiting pickup'), findsOneWidget);
     expect(find.text('Borrowing request #71'), findsOneWidget);

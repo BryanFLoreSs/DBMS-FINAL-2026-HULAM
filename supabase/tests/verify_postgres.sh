@@ -7,7 +7,7 @@ psql -X -v ON_ERROR_STOP=1 -f tests/bootstrap_postgres.sql
 for migration in migrations/*.sql; do
   psql -X -v ON_ERROR_STOP=1 -f "$migration"
 done
-for test in tests/initial_schema.sql tests/account_access.sql tests/resident_borrowing.sql tests/owner_workflow.sql tests/invalid_transitions.sql; do
+for test in tests/initial_schema.sql tests/account_access.sql tests/resident_borrowing.sql tests/owner_workflow.sql tests/invalid_transitions.sql tests/requester_listing_names.sql; do
   psql -X -v ON_ERROR_STOP=1 -f "$test"
 done
 bash tests/concurrent_approvals.sh
