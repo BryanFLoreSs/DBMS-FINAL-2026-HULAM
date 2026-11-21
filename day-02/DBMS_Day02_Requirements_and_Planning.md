@@ -21,6 +21,16 @@ HULAM is a web and mobile tool and equipment rental and borrowing system for Bar
 | FR-05 | Allow owners to approve or decline requests for their own listings and record the decision. Reject approvals that overlap an approved reservation or owner-blocked dates. | Tasks 2–5 |
 | FR-06 | Allow owners to record release and return. Show the release, return due date, actual return, and status in the resident app and administrator dashboard according to each user's access. | Tasks 2–5 |
 | FR-07 | Allow the administrator to manage account status, review listings, and monitor transaction records through the web dashboard. | Tasks 1 and 4 |
+| FR-08 | Let residents sign up with an email address, confirm it, sign in, and request a password reset email. | Tasks 3–5 |
+| FR-09 | Keep a new listing hidden from other residents until the administrator approves it. Require a written reason when the administrator rejects a listing. | Tasks 1 and 4 |
+| FR-10 | Let residents filter the catalog by category, offer type (borrow or rent), and requested dates. | Tasks 2–4 |
+| FR-11 | Prevent a resident from requesting their own listing. | Tasks 2–5 |
+| FR-12 | Create the transaction record when an owner approves a request, and calculate the agreed rental fee from the daily rate and the number of booked days. | Tasks 2–5 |
+| FR-13 | Require the owner to confirm that the deposit was received before recording the release. | Tasks 2–5 |
+| FR-14 | Show residents their request history with the item name, requested dates, status, and an overdue notice when a released item passes its return due date. | Tasks 2–5 |
+| FR-15 | Let the administrator deactivate and reactivate resident accounts. A deactivated resident cannot list, request, or manage equipment. | Tasks 1 and 4 |
+
+FR-08 to FR-15 were added on November 21, 2026 to meet the 15 functional requirements in [issue #9](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/9). Each describes behavior already built in the mobile app, admin dashboard, or database.
 
 ### Non-functional requirements
 
@@ -30,6 +40,12 @@ HULAM is a web and mobile tool and equipment rental and borrowing system for Bar
 | Data integrity | Verify that related records remain linked and that two overlapping requests for the same item cannot both be approved. Include a test for simultaneous approval attempts. |
 | Credential protection | Store password hashes as specified in Day 1. Keep credentials and connection secrets out of repository files. |
 | Workflow testing | Test account access, listing search, request approval, and transaction tracking with selected residents and an administrator, as specified in Day 1. |
+| Date and time consistency | Treat requested dates as inclusive and set the return deadline at 11:59 PM Asia/Manila on the last booked day, so the app, dashboard, and database agree on overdue status. |
+| Backup and recovery | Keep an encrypted database backup and verify it by restoring it in an isolated environment before relying on it. |
+| Usability and accessibility | Fit every resident screen on a phone without horizontal scrolling, label icons for screen readers, and show loading, empty, and error states with a retry option. |
+| Maintainability | Apply database changes only through version-controlled migrations, and run the Flutter and database tests automatically on every pull request. |
+
+The last four rows were added on November 21, 2026 to meet the 8 non-functional requirements in issue #9. The Credential protection row describes the original Day 1 plan; the implementation uses Supabase Auth, which stores and verifies password hashes.
 
 ### Target users
 
