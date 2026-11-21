@@ -72,6 +72,105 @@ function BrandMark({ size = 40 }) {
   );
 }
 
+const LOGIN_STEPS = ['Checking your details', 'Signing in securely', 'Checking administrator access'];
+
+function validateField(name, value) {
+  if (name === 'email') {
+    if (!value.trim()) return 'Enter your email address.';
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())) return 'Enter a full email address, like name@example.com.';
+  }
+  if (name === 'password' && !value) return 'Enter your password.';
+  return '';
+}
+
+function StepProgress({ step, failed }) {
+  const done = step >= LOGIN_STEPS.length;
+  const current = LOGIN_STEPS[Math.min(step, LOGIN_STEPS.length - 1)];
+  const label = failed ? `Stopped at: ${current}` : done ? 'Done' : `${current} (step ${step + 1} of ${LOGIN_STEPS.length})`;
+  const value = done ? 1 : (step + 0.5) / LOGIN_STEPS.length;
+  return <div className={`steps${failed ? ' failed' : ''}`}>
+    <div className="track" role="progressbar" aria-label="Sign-in progress" aria-valuemin={0} aria-valuemax={100}
+      aria-valuenow={Math.round(value * 100)} aria-valuetext={label}>
+      <div className="fill" style={{ transform: `scaleX(${value})` }} />
+    </div>
+    <p className="step-label" role="status" key={label}>{label}</p>
+  </div>;
+}
+
+function LoginForm({ client, onForgot }) {
+  const [values, setValues] = useState({ email: '', password: '' });
+  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
+  const [step, setStep] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState('');
+  const [shake, setShake] = useState(0);
+  const busy = step !== null && !failed;
+  const emailValid = !validateField('email', values.email);
+
+  function change(event) {
+    const { name, value } = event.target;
+    setValues(current => ({ ...current, [name]: value }));
+    // After a field has been left once, update its message as the user fixes it.
+    if (touched[name]) setErrors(current => ({ ...current, [name]: validateField(name, value) }));
+  }
+
+  function blur(event) {
+    const { name, value } = event.target;
+    setTouched(current => ({ ...current, [name]: true }));
+    setErrors(current => ({ ...current, [name]: validateField(name, value) }));
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    const found = { email: validateField('email', values.email), password: validateField('password', values.password) };
+    setErrors(found);
+    setTouched({ email: true, password: true });
+    const firstInvalid = Object.keys(found).find(name => found[name]);
+    if (firstInvalid) {
+      setShake(value => value + 1);
+      event.currentTarget.elements[firstInvalid].focus();
+      return;
+    }
+    setError('');
+    setFailed(false);
+    setStep(1);
+    try {
+      const result = await client.auth.signInWithPassword({ email: values.email.trim(), password: values.password });
+      if (result.error) throw result.error;
+      setStep(2);
+    } catch (problem) {
+      setFailed(true);
+      setShake(value => value + 1);
+      setError(problem?.code === 'invalid_credentials' ? 'The email or password is incorrect.'
+        : problem?.code === 'email_not_confirmed' ? 'Confirm your email before signing in.'
+          : 'Could not sign in. Check your connection and try again.');
+    }
+  }
+
+  return <form className={`card${shake ? ` shake-${shake % 2}` : ''}`} onSubmit={submit} noValidate>
+    <label>Email
+      <span className="field">
+        <input name="email" type="email" autoComplete="username" value={values.email} onChange={change} onBlur={blur}
+          aria-invalid={Boolean(errors.email) || undefined} aria-describedby={errors.email ? 'email-error' : undefined} disabled={busy} />
+        {emailValid && <svg className="valid" width="20" height="20" viewBox="0 0 24 24" role="img" aria-label="Email looks valid">
+          <circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--surface)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>}
+      </span>
+      {errors.email && <span className="field-error" id="email-error">{errors.email}</span>}
+    </label>
+    <label>Password
+      <input name="password" type="password" autoComplete="current-password" value={values.password} onChange={change} onBlur={blur}
+        aria-invalid={Boolean(errors.password) || undefined} aria-describedby={errors.password ? 'password-error' : undefined} disabled={busy} />
+      {errors.password && <span className="field-error" id="password-error">{errors.password}</span>}
+    </label>
+    <button className="primary" disabled={busy}>{busy && <span className="spinner" aria-hidden="true" />}{busy ? 'Signing in…' : 'Sign in'}</button>
+    {step !== null && <StepProgress step={step} failed={failed} />}
+    {error && <p className="error" role="alert">{error}</p>}
+    <button type="button" className="link" onClick={onForgot} disabled={busy}>Forgot password?</button>
+  </form>;
+}
+
 function ReviewForm({ listing, onSubmit, busy }) {
   const [outcome, setOutcome] = useState('');
   return (
@@ -196,12 +295,6 @@ function App() {
     setPage(0);
   }
 
-  async function signIn(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    await perform(() => client.auth.signInWithPassword({ email: form.get('email'), password: form.get('password') }));
-  }
-
   async function sendReset(event) {
     event.preventDefault();
     const email = new FormData(event.currentTarget).get('email').trim();
@@ -276,13 +369,8 @@ function App() {
 
   if (!session) return <main className="login">
     <BrandMark /><h1>HULAM administration</h1>
-    <form className="card" onSubmit={signIn}>
-      <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-      <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-      <button className="primary" disabled={busy}>Sign in</button>
-      {messages}
-      <button type="button" className="link" onClick={() => { setRequestReset(true); setError(''); setNotice(''); }}>Forgot password?</button>
-    </form>
+    {messages}
+    <LoginForm client={client} onForgot={() => { setRequestReset(true); setError(''); setNotice(''); }} />
   </main>;
 
   if (!administrator) return <main className="login">
@@ -302,7 +390,7 @@ function App() {
     transactions: 'No transactions yet.',
   }[section];
 
-  return <main>
+  return <><a className="skip-link" href="#records">Skip to records</a><main>
     <header className="topbar">
       <div className="brand"><BrandMark size={44} /><div><h1>HULAM Admin</h1><p>Signed in as {administrator.full_name}</p></div></div>
       <button onClick={() => perform(() => client.auth.signOut())} disabled={busy}>Sign out</button>
@@ -323,10 +411,18 @@ function App() {
     </div>}
 
     {messages}
-    {busy && <p role="status" className="muted">Loading…</p>}
-    {!busy && !error && !shown.length && <p className="empty">{emptyText}</p>}
+    {busy && <p role="status" className="sr-only">Loading…</p>}
+    {busy && !shown.length && <div className="records" aria-hidden="true">
+      {[0, 1, 2].map(key => <article key={key} className="skeleton"><span /><span /><span /><span /></article>)}
+    </div>}
+    {!busy && !error && !shown.length && <div className="empty">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 7h16M4 12h16M4 17h10" />
+      </svg>
+      <p>{emptyText}</p>
+    </div>}
 
-    <div className="records">{shown.map(row => {
+    <div className="records" id="records" tabIndex={-1}>{shown.map(row => {
       if (section === 'accounts') return <article key={row.user_id}>
         <div className="row"><h2>{row.full_name}</h2><Badge value={row.account_status} /></div>
         <p className="muted">Resident</p>
@@ -373,7 +469,7 @@ function App() {
       <span>Page {page + 1}</span>
       <button disabled={busy || !hasNext} onClick={() => setPage(value => value + 1)}>Next</button>
     </footer>}
-  </main>;
+  </main></>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

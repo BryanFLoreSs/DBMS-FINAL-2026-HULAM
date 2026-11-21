@@ -19,8 +19,6 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) => AppBar(
-    backgroundColor: residentCanvas,
-    scrolledUnderElevation: 0,
     leading: leading,
     title: Text(title, style: Theme.of(context).textTheme.titleLarge),
     actions: actions,
@@ -47,8 +45,10 @@ class ResidentBrandMark extends StatelessWidget {
 class _BrandMarkPainter extends CustomPainter {
   const _BrandMarkPainter();
 
+  // Logo colors stay fixed in light and dark mode, like the launcher icon.
   static const _sage = Color(0xffe7eddf);
   static const _leaf = Color(0xff8fbf8a);
+  static const _dot = Color(0xffd8eadd);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -66,7 +66,7 @@ class _BrandMarkPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(0.5 * s, 0.355 * s),
       0.0375 * s,
-      Paint()..color = residentAccent,
+      Paint()..color = _dot,
     );
   }
 
@@ -80,9 +80,11 @@ class ResidentBarSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(top: BorderSide(color: residentLine)),
+    decoration: BoxDecoration(
+      color: Theme.of(context).colorScheme.surface,
+      border: Border(
+        top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      ),
     ),
     child: child,
   );

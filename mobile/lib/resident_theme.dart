@@ -1,98 +1,337 @@
 import 'package:flutter/material.dart';
 
+/// HULAM brand green. The logo always uses it, in light and dark mode.
 const forest = Color(0xff193e31);
-const residentCanvas = Color(0xfff4f6f5);
-const residentInk = Color(0xff22291f);
-const residentMuted = Color(0xff555d51);
-const residentLine = Color(0xffe0dfd4);
-const residentSage = Color(0xffe7eddf);
-const residentAccent = Color(0xffd8eadd);
-const residentCardRadius = 20.0;
 
-ThemeData residentTheme() {
-  final colors = ColorScheme.fromSeed(seedColor: forest).copyWith(
-    primary: forest,
-    onPrimary: Colors.white,
-    primaryContainer: residentSage,
-    onPrimaryContainer: forest,
-    surface: Colors.white,
-    onSurface: residentInk,
-    onSurfaceVariant: residentMuted,
-    outlineVariant: residentLine,
+/// Spacing scale on a 4-point grid. Use these instead of raw numbers.
+abstract final class HulamSpace {
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+}
+
+/// Corner radius scale.
+abstract final class HulamRadius {
+  static const sm = 10.0;
+  static const md = 14.0;
+  static const lg = 20.0;
+}
+
+const residentCardRadius = HulamRadius.lg;
+
+/// Motion tokens. Enter with deceleration, exit faster with acceleration.
+/// Every animation goes through [HulamMotion.of] so the phone's
+/// "remove animations" setting turns motion off.
+abstract final class HulamMotion {
+  static const quick = Duration(milliseconds: 150);
+  static const medium = Duration(milliseconds: 250);
+  static const slow = Duration(milliseconds: 400);
+  static const enter = Curves.easeOutCubic;
+  static const exit = Curves.easeInCubic;
+  static const emphasized = Curves.easeOutBack;
+
+  /// [duration], or zero when the user asked for reduced motion.
+  static Duration of(BuildContext context, Duration duration) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false
+      ? Duration.zero
+      : duration;
+}
+
+/// The meaning a status chip or message carries. Color is never the only
+/// signal: every tone is shown with a label and usually an icon.
+enum HulamTone { neutral, success, attention, danger, info }
+
+/// Status colors that Material's [ColorScheme] has no slot for.
+@immutable
+class HulamStatusColors extends ThemeExtension<HulamStatusColors> {
+  const HulamStatusColors({required this.foreground, required this.background});
+
+  final Map<HulamTone, Color> foreground;
+  final Map<HulamTone, Color> background;
+
+  static const light = HulamStatusColors(
+    foreground: {
+      HulamTone.neutral: Color(0xff4e5a52),
+      HulamTone.success: Color(0xff1e6b3f),
+      HulamTone.attention: Color(0xff7a4206),
+      HulamTone.danger: Color(0xff9b2c1e),
+      HulamTone.info: Color(0xff1f4e7a),
+    },
+    background: {
+      HulamTone.neutral: Color(0xffecefec),
+      HulamTone.success: Color(0xffddf1e3),
+      HulamTone.attention: Color(0xfffdebcf),
+      HulamTone.danger: Color(0xfffbe4df),
+      HulamTone.info: Color(0xffe1ecf7),
+    },
   );
-  final base = ThemeData(colorScheme: colors);
-  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(16));
+
+  static const dark = HulamStatusColors(
+    foreground: {
+      HulamTone.neutral: Color(0xffc3cec7),
+      HulamTone.success: Color(0xff9fddb4),
+      HulamTone.attention: Color(0xfff6c784),
+      HulamTone.danger: Color(0xfff4b3a7),
+      HulamTone.info: Color(0xffa9cbf0),
+    },
+    background: {
+      HulamTone.neutral: Color(0xff26302b),
+      HulamTone.success: Color(0xff173a26),
+      HulamTone.attention: Color(0xff3d2a0c),
+      HulamTone.danger: Color(0xff4a1c15),
+      HulamTone.info: Color(0xff152c44),
+    },
+  );
+
+  static HulamStatusColors of(BuildContext context) =>
+      Theme.of(context).extension<HulamStatusColors>() ?? light;
+
+  @override
+  HulamStatusColors copyWith({
+    Map<HulamTone, Color>? foreground,
+    Map<HulamTone, Color>? background,
+  }) => HulamStatusColors(
+    foreground: foreground ?? this.foreground,
+    background: background ?? this.background,
+  );
+
+  @override
+  HulamStatusColors lerp(HulamStatusColors? other, double t) {
+    if (other == null) return this;
+    Map<HulamTone, Color> mix(
+      Map<HulamTone, Color> a,
+      Map<HulamTone, Color> b,
+    ) => {
+      for (final tone in HulamTone.values)
+        tone: Color.lerp(a[tone], b[tone], t)!,
+    };
+    return HulamStatusColors(
+      foreground: mix(foreground, other.foreground),
+      background: mix(background, other.background),
+    );
+  }
+}
+
+const _lightScheme = ColorScheme(
+  brightness: Brightness.light,
+  primary: forest,
+  onPrimary: Colors.white,
+  primaryContainer: Color(0xffd6e8dc),
+  onPrimaryContainer: Color(0xff0e2a1f),
+  secondary: Color(0xff4e6356),
+  onSecondary: Colors.white,
+  secondaryContainer: Color(0xffe4ece6),
+  onSecondaryContainer: Color(0xff18231d),
+  tertiary: Color(0xff7a4206),
+  onTertiary: Colors.white,
+  tertiaryContainer: Color(0xfffdebcf),
+  onTertiaryContainer: Color(0xff3d2203),
+  error: Color(0xff9b2c1e),
+  onError: Colors.white,
+  errorContainer: Color(0xfffbe4df),
+  onErrorContainer: Color(0xff4a1209),
+  surface: Colors.white,
+  onSurface: Color(0xff18231d),
+  onSurfaceVariant: Color(0xff4e5a52),
+  surfaceContainerLowest: Colors.white,
+  surfaceContainerLow: Color(0xfff5f7f4),
+  surfaceContainer: Color(0xffeff2ee),
+  surfaceContainerHigh: Color(0xffe9ede9),
+  surfaceContainerHighest: Color(0xffe3e8e4),
+  outline: Color(0xff7d8d83),
+  outlineVariant: Color(0xffd9e0db),
+  inverseSurface: Color(0xff2b3530),
+  onInverseSurface: Color(0xffeef3ef),
+  inversePrimary: Color(0xff8ccba6),
+  shadow: Colors.black,
+  scrim: Colors.black,
+);
+
+const _darkScheme = ColorScheme(
+  brightness: Brightness.dark,
+  primary: Color(0xff8ccba6),
+  onPrimary: Color(0xff06291a),
+  primaryContainer: Color(0xff1f3b2e),
+  onPrimaryContainer: Color(0xffcfebd9),
+  secondary: Color(0xffb3c8ba),
+  onSecondary: Color(0xff1d3026),
+  secondaryContainer: Color(0xff2a3730),
+  onSecondaryContainer: Color(0xffdbe7df),
+  tertiary: Color(0xfff6c784),
+  onTertiary: Color(0xff3d2a0c),
+  tertiaryContainer: Color(0xff3d2a0c),
+  onTertiaryContainer: Color(0xfffde3bd),
+  error: Color(0xfff4b3a7),
+  onError: Color(0xff4a1c15),
+  errorContainer: Color(0xff4a1c15),
+  onErrorContainer: Color(0xfffbdcd5),
+  surface: Color(0xff18211d),
+  onSurface: Color(0xffe3eae5),
+  onSurfaceVariant: Color(0xffa7b5ac),
+  surfaceContainerLowest: Color(0xff0b110e),
+  surfaceContainerLow: Color(0xff0f1613),
+  surfaceContainer: Color(0xff1c2621),
+  surfaceContainerHigh: Color(0xff222d28),
+  surfaceContainerHighest: Color(0xff2a3530),
+  outline: Color(0xff6e8077),
+  outlineVariant: Color(0xff2f3b35),
+  inverseSurface: Color(0xffe3eae5),
+  onInverseSurface: Color(0xff1c2621),
+  inversePrimary: forest,
+  shadow: Colors.black,
+  scrim: Colors.black,
+);
+
+ThemeData residentTheme() => _buildTheme(_lightScheme, HulamStatusColors.light);
+
+ThemeData residentDarkTheme() =>
+    _buildTheme(_darkScheme, HulamStatusColors.dark);
+
+ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
+  final base = ThemeData(colorScheme: colors, useMaterial3: true);
+  final ink = colors.onSurface;
+  final canvas = colors.surfaceContainerLow;
+  final controlShape = RoundedRectangleBorder(
+    borderRadius: BorderRadius.circular(HulamRadius.md),
+  );
+  OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        borderSide: BorderSide(color: color, width: width),
+      );
+  const buttonSize = Size(64, 48);
+
   return base.copyWith(
-    scaffoldBackgroundColor: residentCanvas,
-    textTheme: base.textTheme.copyWith(
-      displaySmall: const TextStyle(
-        color: residentInk,
-        fontSize: 32,
-        height: 1.04,
-        letterSpacing: -1.5,
-        fontWeight: FontWeight.w800,
-      ),
-      headlineSmall: const TextStyle(
-        color: residentInk,
-        fontSize: 25,
-        fontWeight: FontWeight.w800,
-      ),
-      titleLarge: const TextStyle(
-        color: residentInk,
-        fontSize: 20,
-        fontWeight: FontWeight.w800,
-      ),
-      titleMedium: const TextStyle(
-        color: residentInk,
-        fontSize: 16,
-        fontWeight: FontWeight.w700,
-      ),
+    scaffoldBackgroundColor: canvas,
+    extensions: [status],
+    textTheme: base.textTheme
+        .copyWith(
+          displaySmall: const TextStyle(
+            fontSize: 32,
+            height: 1.1,
+            letterSpacing: -1,
+            fontWeight: FontWeight.w800,
+          ),
+          headlineSmall: const TextStyle(
+            fontSize: 24,
+            height: 1.2,
+            fontWeight: FontWeight.w800,
+          ),
+          titleLarge: const TextStyle(
+            fontSize: 20,
+            height: 1.25,
+            fontWeight: FontWeight.w700,
+          ),
+          titleMedium: const TextStyle(
+            fontSize: 16,
+            height: 1.3,
+            fontWeight: FontWeight.w700,
+          ),
+          bodyLarge: const TextStyle(fontSize: 16, height: 1.5),
+          bodyMedium: const TextStyle(fontSize: 14, height: 1.45),
+          labelLarge: const TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.w600,
+          ),
+        )
+        .apply(bodyColor: ink, displayColor: ink),
+    appBarTheme: AppBarTheme(
+      backgroundColor: canvas,
+      foregroundColor: ink,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
     ),
     cardTheme: CardThemeData(
       color: colors.surface,
       elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: HulamSpace.xs + 2),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(residentCardRadius),
-        side: const BorderSide(color: residentLine),
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        side: BorderSide(color: colors.outlineVariant),
       ),
     ),
-    navigationBarTheme: const NavigationBarThemeData(
-      indicatorColor: residentAccent,
+    listTileTheme: const ListTileThemeData(
+      contentPadding: EdgeInsets.symmetric(
+        horizontal: HulamSpace.lg,
+        vertical: HulamSpace.xs,
+      ),
+      minVerticalPadding: HulamSpace.md,
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: colors.surface,
+      indicatorColor: colors.primaryContainer,
       height: 72,
       labelTextStyle: WidgetStatePropertyAll(
-        TextStyle(color: residentInk, fontWeight: FontWeight.w600),
+        TextStyle(color: ink, fontWeight: FontWeight.w600),
       ),
-      iconTheme: WidgetStatePropertyAll(IconThemeData(color: forest)),
+      iconTheme: WidgetStatePropertyAll(
+        IconThemeData(color: colors.onPrimaryContainer),
+      ),
     ),
     chipTheme: base.chipTheme.copyWith(
-      backgroundColor: Colors.white,
-      selectedColor: residentAccent,
-      labelStyle: const TextStyle(
-        color: residentInk,
-        fontWeight: FontWeight.w600,
-      ),
-      secondaryLabelStyle: const TextStyle(
-        color: forest,
+      backgroundColor: colors.surface,
+      selectedColor: colors.primaryContainer,
+      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
+      secondaryLabelStyle: TextStyle(
+        color: colors.onPrimaryContainer,
         fontWeight: FontWeight.w700,
       ),
-      side: const BorderSide(color: residentLine),
+      side: BorderSide(color: colors.outlineVariant),
       shape: const StadiumBorder(),
       showCheckmark: false,
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        minimumSize: const Size(0, 48),
-        shape: shape,
+        minimumSize: buttonSize,
+        shape: controlShape,
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
       ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        minimumSize: buttonSize,
+        shape: controlShape,
+        foregroundColor: colors.primary,
+        side: BorderSide(color: colors.outline),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: colors.primary,
+        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(
+      style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
     ),
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
-      fillColor: Colors.white,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: residentLine),
+      fillColor: colors.surface,
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: HulamSpace.lg,
+        vertical: HulamSpace.md + 2,
+      ),
+      border: inputBorder(colors.outline),
+      enabledBorder: inputBorder(colors.outline),
+      focusedBorder: inputBorder(colors.primary, 2),
+      errorBorder: inputBorder(colors.error),
+      focusedErrorBorder: inputBorder(colors.error, 2),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: colors.inverseSurface,
+      contentTextStyle: TextStyle(color: colors.onInverseSurface),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HulamRadius.md),
       ),
     ),
+    dividerTheme: DividerThemeData(color: colors.outlineVariant, space: 1),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: colors.primary),
   );
 }

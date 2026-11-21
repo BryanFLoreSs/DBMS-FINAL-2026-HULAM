@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'resident_theme.dart';
+import 'resident_ui.dart';
 import 'listing_photos.dart';
 
 class CreateBorrowListing extends StatefulWidget {
@@ -151,7 +153,6 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   final _query = TextEditingController();
   late DateTimeRange _dates;
   late Future<PostgrestList> _results;
-  bool _submitting = false;
   String _mode = 'borrow';
 
   @override
@@ -201,77 +202,50 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     });
   }
 
-  Future<void> _reviewAndRequest(Map<String, dynamic> listing) async {
-    if (_submitting) return;
-    setState(() => _submitting = true);
-    try {
-      final confirm = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(listing['item_name'] as String),
-          scrollable: true,
-          content: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(listing['description'] as String),
-              ListingPhotos(
-                client: widget.client,
-                listingId: listing['listing_id'] as int,
-              ),
-              const SizedBox(height: 16),
-              Text('Dates: ${_dateLabel(context)}'),
-              if (_mode == 'rent')
-                Text(
-                  '₱${listing['rental_rate']} per day · ${DateUtils.dateOnly(_dates.end).difference(DateUtils.dateOnly(_dates.start)).inDays + 1} days',
-                ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Send request'),
-            ),
-          ],
+  int get _days =>
+      DateUtils.dateOnly(_dates.end)
+          .difference(DateUtils.dateOnly(_dates.start))
+          .inDays +
+      1;
+
+  Future<void> _openProduct(Map<String, dynamic> listing) async {
+    final requested = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => _ProductPage(
+          client: widget.client,
+          listing: listing,
+          mode: _mode,
+          dateLabel: _dateLabel(context),
+          days: _days,
+          submit: () => _send(listing),
         ),
-      );
-      if (!mounted || confirm != true) return;
+      ),
+    );
+    if (!mounted) return;
+    if (requested == true) {
+      Navigator.pop(context, true);
+    } else {
+      // The item may have been booked meanwhile; show fresh availability.
+      _refresh();
+    }
+  }
+
+  /// Sends the request. Returns an error message, or null on success.
+  Future<String?> _send(Map<String, dynamic> listing) async {
+    try {
       await widget.client.rpc<int>(
         'request_equipment_listing',
         params: {..._dateParams, 'target_listing': listing['listing_id']},
       );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Request sent for ${listing['item_name']}. '
-            'Waiting for the owner to approve.',
-          ),
-        ),
-      );
-      Navigator.pop(context, true);
+      return null;
     } on PostgrestException catch (error) {
-      if (!mounted) return;
-      _showError(
-        error.code == 'P0001'
-            ? error.message
-            : 'Could not send the request. Try again.',
-      );
-      _refresh();
+      return error.code == 'P0001'
+          ? error.message
+          : 'Could not send the request. Try again.';
     } catch (_) {
-      if (mounted) _showError('Could not send the request. Try again.');
-    } finally {
-      if (mounted) setState(() => _submitting = false);
+      return 'Could not send the request. Check your connection and try again.';
     }
   }
-
-  void _showError(String message) =>
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
 
   String _dateLabel(BuildContext context) {
     final format = MaterialLocalizations.of(context).formatMediumDate;
@@ -287,80 +261,89 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(
+              HulamSpace.lg,
+              HulamSpace.sm,
+              HulamSpace.lg,
+              HulamSpace.sm,
+            ),
             child: TextField(
               controller: _query,
-              enabled: !_submitting,
               textInputAction: TextInputAction.search,
               onSubmitted: (_) => _refresh(),
               decoration: InputDecoration(
                 labelText: 'Search equipment',
+                prefixIcon: const Icon(Icons.search),
                 suffixIcon: IconButton(
                   tooltip: 'Search',
-                  onPressed: _submitting ? null : _refresh,
-                  icon: const Icon(Icons.search),
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.arrow_forward),
                 ),
               ),
             ),
           ),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'borrow', label: Text('Borrow')),
-              ButtonSegment(value: 'rent', label: Text('Rent')),
-            ],
-            selected: {_mode},
-            onSelectionChanged: _submitting
-                ? null
-                : (selection) => setState(() {
-                    _mode = selection.single;
-                    _results = _search();
-                  }),
-          ),
-          TextButton.icon(
-            onPressed: _submitting ? null : _chooseDates,
-            icon: const Icon(Icons.date_range),
-            label: Text(_dateLabel(context)),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+              children: [
+                for (final (mode, label, icon) in const [
+                  ('borrow', 'Borrow', Icons.volunteer_activism_outlined),
+                  ('rent', 'Rent', Icons.sell_outlined),
+                ]) ...[
+                  ChoiceChip(
+                    avatar: Icon(icon, size: 18),
+                    label: Text(label),
+                    selected: _mode == mode,
+                    onSelected: (_) {
+                      if (_mode == mode) return;
+                      setState(() {
+                        _mode = mode;
+                        _results = _search();
+                      });
+                    },
+                  ),
+                  const SizedBox(width: HulamSpace.sm),
+                ],
+                ActionChip(
+                  avatar: const Icon(Icons.date_range, size: 18),
+                  label: Text(_dateLabel(context)),
+                  tooltip: 'Change dates',
+                  onPressed: _chooseDates,
+                ),
+              ],
+            ),
           ),
           Expanded(
             child: FutureBuilder<PostgrestList>(
               future: _results,
               builder: (context, snapshot) {
+                final Widget body;
                 if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return Center(
-                    child: TextButton(
-                      onPressed: _refresh,
-                      child: const Text('Could not load equipment. Retry'),
-                    ),
+                  body = const _GridSkeleton(key: ValueKey('loading'));
+                } else if (snapshot.hasError) {
+                  body = HulamStateMessage(
+                    key: const ValueKey('error'),
+                    icon: Icons.cloud_off,
+                    tone: HulamTone.danger,
+                    message: 'Could not load equipment.',
+                    actionLabel: 'Retry',
+                    onAction: _refresh,
                   );
-                }
-                final items = snapshot.requireData;
-                if (items.isEmpty) {
-                  return const Center(
-                    child: Text('No equipment available for these dates.'),
+                } else if (snapshot.requireData.isEmpty) {
+                  body = const HulamStateMessage(
+                    key: ValueKey('empty'),
+                    icon: Icons.search_off,
+                    title: 'Nothing available',
+                    message: 'No equipment available for these dates. Try other dates or switch between Borrow and Rent.',
                   );
+                } else {
+                  body = _grid(context, snapshot.requireData);
                 }
-                return ListView.builder(
-                  itemCount: items.length,
-                  itemBuilder: (context, index) {
-                    final item = items[index];
-                    return ListTile(
-                      title: Text(item['item_name'] as String),
-                      subtitle: Text(
-                        item['description'] as String,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: TextButton(
-                        onPressed: _submitting
-                            ? null
-                            : () => _reviewAndRequest(item),
-                        child: const Text('View details'),
-                      ),
-                    );
-                  },
+                return AnimatedSwitcher(
+                  duration: HulamMotion.of(context, HulamMotion.medium),
+                  child: body,
                 );
               },
             ),
@@ -369,4 +352,636 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
       ),
     ),
   );
+
+  Widget _grid(BuildContext context, PostgrestList items) => CustomScrollView(
+    key: ValueKey('results-$_mode-${_dates.start}-${_dates.end}'),
+    slivers: [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          HulamSpace.lg,
+          HulamSpace.sm,
+          HulamSpace.lg,
+          HulamSpace.xs,
+        ),
+        sliver: SliverToBoxAdapter(
+          child: Text(
+            '${items.length} ${items.length == 1 ? 'item' : 'items'} available · ${_dateLabel(context)}',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+      ),
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(
+          HulamSpace.lg,
+          HulamSpace.sm,
+          HulamSpace.lg,
+          HulamSpace.xl,
+        ),
+        sliver: SliverGrid.builder(
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 240,
+            mainAxisSpacing: HulamSpace.md,
+            crossAxisSpacing: HulamSpace.md,
+            mainAxisExtent: 268,
+          ),
+          itemCount: items.length,
+          itemBuilder: (context, index) => HulamFadeSlideIn(
+            index: index,
+            child: HulamPressScale(
+              child: _ProductCard(
+                item: items[index],
+                onOpen: () => _openProduct(items[index]),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
+
+String _price(Map<String, dynamic> item) {
+  final rate = item['rental_rate'];
+  if (rate == null) return 'Free';
+  final value = rate as num;
+  return '₱${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)}';
+}
+
+/// A tile that stands in for a product photo: a tinted background with an
+/// icon guessed from the item name. Real photos show on the product page.
+class _ProductThumb extends StatelessWidget {
+  const _ProductThumb({required this.name, required this.id, this.size = 48});
+
+  final String name;
+  final int id;
+  final double size;
+
+  static IconData iconFor(String name) {
+    final text = name.toLowerCase();
+    for (final (words, icon) in const [
+      (['ladder', 'hagdan'], Icons.stairs_outlined),
+      (['table', 'mesa', 'chair', 'silya'], Icons.table_restaurant_outlined),
+      (['cutter', 'grass', 'mower', 'trimmer'], Icons.grass),
+      (['drill', 'saw', 'grinder', 'hammer'], Icons.hardware_outlined),
+      (['tent', 'canopy', 'trapal'], Icons.festival_outlined),
+      (['speaker', 'sound', 'mic'], Icons.speaker_outlined),
+      (['shovel', 'pala', 'rake'], Icons.yard_outlined),
+    ]) {
+      if (words.any(text.contains)) return icon;
+    }
+    return Icons.handyman_outlined;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final tones = [
+      (colors.primaryContainer, colors.onPrimaryContainer),
+      (colors.secondaryContainer, colors.onSecondaryContainer),
+      (colors.tertiaryContainer, colors.onTertiaryContainer),
+    ];
+    final (background, foreground) = tones[id % tones.length];
+    return Hero(
+      tag: 'listing-$id',
+      child: ColoredBox(
+        color: background,
+        child: Center(
+          child: Icon(iconFor(name), size: size, color: foreground),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({required this.item, required this.onOpen});
+
+  final Map<String, dynamic> item;
+  final VoidCallback? onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = item['item_name'] as String;
+    final free = item['rental_rate'] == null;
+    return Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ProductThumb(name: name, id: item['listing_id'] as int),
+                  Positioned(
+                    left: HulamSpace.sm,
+                    top: HulamSpace.sm,
+                    child: HulamStatusChip(
+                      label: free ? 'Free' : 'For rent',
+                      tone: free ? HulamTone.success : HulamTone.info,
+                      icon: free
+                          ? Icons.volunteer_activism_outlined
+                          : Icons.sell_outlined,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HulamSpace.md,
+                HulamSpace.md,
+                HulamSpace.md,
+                HulamSpace.sm,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
+                  const SizedBox(height: HulamSpace.xs),
+                  Text.rich(
+                    TextSpan(
+                      text: free ? 'Free to borrow' : _price(item),
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: theme.colorScheme.primary,
+                        fontWeight: FontWeight.w800,
+                      ),
+                      children: [
+                        if (!free)
+                          TextSpan(
+                            text: ' / day',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: HulamSpace.xs),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'View details',
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: HulamSpace.xs),
+                      Icon(
+                        Icons.arrow_forward,
+                        size: 16,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Grey placeholder cards that pulse while results load.
+class _GridSkeleton extends StatelessWidget {
+  const _GridSkeleton({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Semantics(
+      label: 'Loading equipment',
+      child: GridView.builder(
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(HulamSpace.lg),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 240,
+          mainAxisSpacing: HulamSpace.md,
+          crossAxisSpacing: HulamSpace.md,
+          mainAxisExtent: 268,
+        ),
+        itemCount: 4,
+        itemBuilder: (context, index) => DecoratedBox(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(HulamRadius.lg),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The product page: photos, price, how borrowing works, and a sticky
+/// request bar. Requests go through a review sheet before they are sent.
+class _ProductPage extends StatefulWidget {
+  const _ProductPage({
+    required this.client,
+    required this.listing,
+    required this.mode,
+    required this.dateLabel,
+    required this.days,
+    required this.submit,
+  });
+
+  final SupabaseClient client;
+  final Map<String, dynamic> listing;
+  final String mode;
+  final String dateLabel;
+  final int days;
+  final Future<String?> Function() submit;
+
+  @override
+  State<_ProductPage> createState() => _ProductPageState();
+}
+
+class _ProductPageState extends State<_ProductPage> {
+  bool _sending = false;
+  bool _sent = false;
+  String? _error;
+  int _shake = 0;
+
+  bool get _rent => widget.mode == 'rent';
+  String get _name => widget.listing['item_name'] as String;
+
+  String? get _total {
+    final rate = widget.listing['rental_rate'];
+    if (!_rent || rate == null) return null;
+    final total = (rate as num) * widget.days;
+    return '₱${total.toStringAsFixed(total % 1 == 0 ? 0 : 2)}';
+  }
+
+  Future<void> _review() async {
+    final confirm = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => _ReviewSheet(
+        name: _name,
+        dateLabel: widget.dateLabel,
+        days: widget.days,
+        rent: _rent,
+        price: _rent ? '${_price(widget.listing)} per day' : null,
+        total: _total,
+      ),
+    );
+    if (!mounted || confirm != true) return;
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final error = await widget.submit();
+    if (!mounted) return;
+    setState(() {
+      _sending = false;
+      _sent = error == null;
+      _error = error;
+      if (error != null) _shake++;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final id = widget.listing['listing_id'] as int;
+    return PopScope(
+      canPop: !_sending,
+      child: Scaffold(
+        appBar: const ResidentAppBar(title: 'Details'),
+        body: AnimatedSwitcher(
+          duration: HulamMotion.of(context, HulamMotion.slow),
+          child: _sent
+              ? _success(context)
+              : ListView(
+                  key: const ValueKey('details'),
+                  padding: const EdgeInsets.only(bottom: HulamSpace.xl),
+                  children: [
+                    AspectRatio(
+                      aspectRatio: 16 / 9,
+                      child: _ProductThumb(name: _name, id: id, size: 72),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(HulamSpace.lg),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          HulamFadeSlideIn(
+                            child: Text(
+                              _name,
+                              style: theme.textTheme.headlineSmall,
+                            ),
+                          ),
+                          const SizedBox(height: HulamSpace.sm),
+                          HulamFadeSlideIn(
+                            index: 1,
+                            child: Wrap(
+                              spacing: HulamSpace.sm,
+                              runSpacing: HulamSpace.sm,
+                              children: [
+                                HulamStatusChip(
+                                  label: _rent
+                                      ? '${_price(widget.listing)} per day'
+                                      : 'Free to borrow',
+                                  tone: _rent
+                                      ? HulamTone.info
+                                      : HulamTone.success,
+                                  icon: Icons.sell_outlined,
+                                ),
+                                HulamStatusChip(
+                                  label: 'Available ${widget.dateLabel}',
+                                  tone: HulamTone.success,
+                                  icon: Icons.event_available,
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: HulamSpace.lg),
+                          HulamFadeSlideIn(
+                            index: 2,
+                            child: Text(
+                              widget.listing['description'] as String,
+                              style: theme.textTheme.bodyLarge,
+                            ),
+                          ),
+                          const SizedBox(height: HulamSpace.md),
+                          ListingPhotos(client: widget.client, listingId: id),
+                          const HulamSectionHeader('How borrowing works'),
+                          for (final (index, (icon, text)) in const [
+                            (
+                              Icons.send_outlined,
+                              'Send a request for your dates.',
+                            ),
+                            (
+                              Icons.verified_outlined,
+                              'The owner approves or declines it.',
+                            ),
+                            (
+                              Icons.payments_outlined,
+                              'Give the deposit and pick up the item.',
+                            ),
+                            (
+                              Icons.assignment_return_outlined,
+                              'Return it by 11:59 PM on your last day.',
+                            ),
+                          ].indexed)
+                            HulamFadeSlideIn(
+                              index: index + 3,
+                              child: ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                leading: CircleAvatar(
+                                  backgroundColor:
+                                      theme.colorScheme.primaryContainer,
+                                  foregroundColor:
+                                      theme.colorScheme.onPrimaryContainer,
+                                  child: Icon(icon, size: 20),
+                                ),
+                                title: Text(text),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        bottomNavigationBar: _sent
+            ? null
+            : ResidentBarSurface(
+                child: SafeArea(
+                  top: false,
+                  child: Padding(
+                    padding: const EdgeInsets.all(HulamSpace.lg),
+                    child: HulamShake(
+                      trigger: _shake,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          AnimatedSize(
+                            duration: HulamMotion.of(
+                              context,
+                              HulamMotion.medium,
+                            ),
+                            child: _error == null
+                                ? const SizedBox(width: double.infinity)
+                                : Padding(
+                                    padding: const EdgeInsets.only(
+                                      bottom: HulamSpace.md,
+                                    ),
+                                    child: Semantics(
+                                      liveRegion: true,
+                                      child: Text(
+                                        _error!,
+                                        style: TextStyle(
+                                          color: theme.colorScheme.error,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      _total ?? 'Free',
+                                      style: theme.textTheme.titleLarge
+                                          ?.copyWith(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                    ),
+                                    Text(
+                                      '${widget.days} ${widget.days == 1 ? 'day' : 'days'} · ${widget.dateLabel}',
+                                      style: theme.textTheme.bodySmall,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              FilledButton(
+                                onPressed: _sending ? null : _review,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_sending) ...[
+                                      const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                      const SizedBox(width: HulamSpace.sm),
+                                    ],
+                                    Text(
+                                      _sending
+                                          ? 'Sending…'
+                                          : _rent
+                                          ? 'Request to rent'
+                                          : 'Request to borrow',
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _success(BuildContext context) => Center(
+    key: const ValueKey('sent'),
+    child: Padding(
+      padding: const EdgeInsets.all(HulamSpace.xl),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const HulamSuccessCheck(size: 96),
+          const SizedBox(height: HulamSpace.xl),
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              'Request sent!',
+              style: Theme.of(context).textTheme.headlineSmall,
+            ),
+          ),
+          const SizedBox(height: HulamSpace.sm),
+          Text(
+            'We sent your request for $_name to the owner. You will see it '
+            'in My requests while it waits for approval.',
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: HulamSpace.xl),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('View my requests'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// The checkout-style summary shown before a request is sent.
+class _ReviewSheet extends StatelessWidget {
+  const _ReviewSheet({
+    required this.name,
+    required this.dateLabel,
+    required this.days,
+    required this.rent,
+    required this.price,
+    required this.total,
+  });
+
+  final String name;
+  final String dateLabel;
+  final int days;
+  final bool rent;
+  final String? price;
+  final String? total;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget row(String label, String value, {bool strong = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              label,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style: strong
+                  ? theme.textTheme.titleMedium?.copyWith(
+                      color: theme.colorScheme.primary,
+                      fontWeight: FontWeight.w800,
+                    )
+                  : theme.textTheme.bodyLarge,
+            ),
+          ),
+        ],
+      ),
+    );
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(
+          HulamSpace.xl,
+          0,
+          HulamSpace.xl,
+          HulamSpace.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text('Review your request', style: theme.textTheme.titleLarge),
+            const SizedBox(height: HulamSpace.md),
+            row('Item', name),
+            row('Type', rent ? 'Rent' : 'Borrow'),
+            row('Dates:', '$dateLabel ($days ${days == 1 ? 'day' : 'days'})'),
+            if (price case final price?) row('Rate', price),
+            const Divider(height: HulamSpace.xl),
+            row('Total', total ?? 'Free', strong: true),
+            const SizedBox(height: HulamSpace.sm),
+            Text(
+              'Nothing is charged in the app. You give any deposit or fee to '
+              'the owner at pickup.',
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: HulamSpace.lg),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: const Text('Cancel'),
+                  ),
+                ),
+                const SizedBox(width: HulamSpace.md),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => Navigator.pop(context, true),
+                    child: const Text('Send request'),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
