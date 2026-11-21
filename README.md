@@ -148,5 +148,5 @@ pie showData
 | --- | --- |
 | Bryan Flores | Wrote the initial project plan and expanded the requirements. Built and tested the Flutter app, booking workflows, and admin dashboard. Documented deployment and database recovery. |
 | Greco Nonan | Wrote and revised the database planning and ERD documentation. Contributed Supabase Auth mapping and resident access policies. |
-| Kurt Vhasti Rapsing | Contribution pending group confirmation. |
+| Kurt Vhasti Rapsing | Drew the [HULAM system flowchart](docs/system-flowchart.md) in diagrams.net. Additional work is pending group confirmation. |
 | Dave Karl Sioco | Corrected title punctuation in the requirements document. Additional work is pending group confirmation. |
