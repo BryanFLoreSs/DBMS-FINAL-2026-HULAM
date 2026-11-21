@@ -126,6 +126,7 @@ database transaction.
 | [Day 8](day-08/DBMS_Day08_Booking_and_Admin_Workflows.md) | Nov 18 | Booking workflow and administrator dashboard |
 | [Day 9](day-09/DBMS_Day09_Device_Testing_and_Progress.md) | Nov 19 | Phone test end to end, issues closed, progress charts |
 | [Day 10](day-10/DBMS_Day10_Demo_Build_UX_and_Hardening.md) | Nov 20 | Demo build, UX pass, more database tests, demo data cleanup |
+| [Day 11](day-11/DBMS_Day11_Device_Tests_and_Requirements.md) | Nov 21 | Device tests passed, demo listings, 15/8 requirements, flowchart link |
 
 ## Project status
 
