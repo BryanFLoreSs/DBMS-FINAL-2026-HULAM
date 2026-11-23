@@ -70,6 +70,7 @@ class HulamApp extends StatelessWidget {
       title: 'HULAM',
       debugShowCheckedModeBanner: false,
       theme: residentTheme(),
+      darkTheme: residentDarkTheme(),
       home: preview
           ? const ResidentSignIn()
           : auth == null

@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'resident_theme.dart';
+import 'resident_ui.dart';
 
 class ResidentRequestHistory extends StatefulWidget {
   const ResidentRequestHistory({
@@ -163,14 +165,12 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               return const Center(child: CircularProgressIndicator());
             }
             if (snapshot.hasError) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text('Could not load requests.'),
-                    TextButton(onPressed: _reload, child: const Text('Retry')),
-                  ],
-                ),
+              return HulamStateMessage(
+                icon: Icons.cloud_off,
+                tone: HulamTone.danger,
+                message: 'Could not load requests.',
+                actionLabel: 'Retry',
+                onAction: _reload,
               );
             }
             final rows = snapshot.requireData;
@@ -180,6 +180,10 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               onRefresh: _reload,
               child: ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: HulamSpace.lg,
+                  vertical: HulamSpace.sm,
+                ),
                 itemCount: requests.isEmpty ? 1 : requests.length + 1,
                 itemBuilder: (context, index) {
                   if (index < requests.length) {
@@ -189,13 +193,11 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                     alignment: WrapAlignment.center,
                     children: [
                       if (requests.isEmpty)
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Text(
-                            _pageStarts.length == 1
-                                ? 'No requests yet.'
-                                : 'No older requests found.',
-                          ),
+                        HulamStateMessage(
+                          icon: Icons.event_note_outlined,
+                          message: _pageStarts.length == 1
+                              ? 'No requests yet.'
+                              : 'No older requests found.',
                         ),
                       if (_pageStarts.length > 1)
                         TextButton(
@@ -258,74 +260,123 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       {'item_name': final String name} => name,
       _ => null,
     };
-    return ListTile(
-      title: Text(itemName ?? reference),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (itemName != null) Text(reference),
-          Text(
-            "${formatDate('requested_start_date')} – "
-            "${formatDate('requested_end_date')}",
-          ),
-          Text(status),
-          if (transaction?['transaction_status'] == 'released' &&
-              DateTime.parse(transaction!['return_due_at'] as String)
-                  .isBefore(DateTime.now()))
-            const Text('Overdue'),
-          if (widget.ownerListingId != null)
-            Wrap(
+    final overdue =
+        transaction?['transaction_status'] == 'released' &&
+        DateTime.parse(transaction!['return_due_at'] as String)
+            .isBefore(DateTime.now());
+    final tone = switch (status) {
+      'Declined' => HulamTone.danger,
+      'Pending' => HulamTone.attention,
+      'Returned' => HulamTone.neutral,
+      'Released' => HulamTone.info,
+      _ => HulamTone.success,
+    };
+    final theme = Theme.of(context);
+    final muted = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final requestId = request['request_id'] as int;
+    final owner = widget.ownerListingId != null;
+    final primaryAction = !owner
+        ? null
+        : switch (status) {
+            'Pending' ||
+            'Approved' => ('Approve', () => _advance(requestId, 'approve')),
+            'Awaiting pickup' =>
+              transaction?['deposit_confirmed_at'] == null
+                  ? (
+                      'Confirm deposit received',
+                      () => _advance(requestId, 'confirm_deposit'),
+                    )
+                  : ('Record pickup', () => _advance(requestId, 'release')),
+            'Released' => (
+              'Record return',
+              () => _advance(requestId, 'return'),
+            ),
+            _ => null,
+          };
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(HulamSpace.lg),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (status == 'Pending' || status == 'Approved')
-                  TextButton(
-                    onPressed: _declining
-                        ? null
-                        : () =>
-                              _advance(request['request_id'] as int, 'approve'),
-                    child: const Text('Approve'),
+                Expanded(
+                  child: Text(
+                    itemName ?? reference,
+                    style: theme.textTheme.titleMedium,
                   ),
-                if (status == 'Awaiting pickup')
-                  TextButton(
-                    onPressed: _declining
-                        ? null
-                        : () => _advance(
-                            request['request_id'] as int,
-                            transaction?['deposit_confirmed_at'] == null
-                                ? 'confirm_deposit'
-                                : 'release',
-                          ),
-                    child: Text(
-                      transaction?['deposit_confirmed_at'] == null
-                          ? 'Confirm deposit received'
-                          : 'Record pickup',
-                    ),
-                  ),
-                if (status == 'Released')
-                  TextButton(
-                    onPressed: _declining
-                        ? null
-                        : () =>
-                              _advance(request['request_id'] as int, 'return'),
-                    child: const Text('Record return'),
-                  ),
+                ),
+                const SizedBox(width: HulamSpace.sm),
+                HulamStatusChip(label: status, tone: tone),
               ],
             ),
-          if (transaction?['return_due_at'] case final String due)
-            Text('Return due ${formatTimestamp(due)}'),
-          if (transaction?['released_at'] case final String released)
-            Text('Released ${formatTimestamp(released)}'),
-          if (transaction?['returned_at'] case final String returned)
-            Text('Returned ${formatTimestamp(returned)}'),
-        ],
+            if (itemName != null) ...[
+              const SizedBox(height: HulamSpace.xs),
+              Text(reference, style: muted),
+            ],
+            const SizedBox(height: HulamSpace.sm),
+            Row(
+              children: [
+                Icon(
+                  Icons.calendar_today_outlined,
+                  size: 16,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: HulamSpace.sm),
+                Expanded(
+                  child: Text(
+                    "${formatDate('requested_start_date')} – "
+                    "${formatDate('requested_end_date')}",
+                  ),
+                ),
+              ],
+            ),
+            if (overdue) ...[
+              const SizedBox(height: HulamSpace.sm),
+              const HulamStatusChip(
+                label: 'Overdue',
+                tone: HulamTone.danger,
+                icon: Icons.warning_amber_rounded,
+              ),
+            ],
+            if (transaction?['return_due_at'] case final String due) ...[
+              const SizedBox(height: HulamSpace.sm),
+              Text('Return due ${formatTimestamp(due)}', style: muted),
+            ],
+            if (transaction?['released_at'] case final String released)
+              Text('Released ${formatTimestamp(released)}', style: muted),
+            if (transaction?['returned_at'] case final String returned)
+              Text('Returned ${formatTimestamp(returned)}', style: muted),
+            if (primaryAction != null || (owner && status == 'Pending')) ...[
+              const SizedBox(height: HulamSpace.md),
+              Wrap(
+                spacing: HulamSpace.sm,
+                runSpacing: HulamSpace.sm,
+                children: [
+                  if (primaryAction case (final label, final action))
+                    FilledButton(
+                      onPressed: _declining ? null : action,
+                      child: Text(label),
+                    ),
+                  if (owner && status == 'Pending')
+                    OutlinedButton(
+                      onPressed: _declining ? null : () => _decline(requestId),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: theme.colorScheme.error,
+                      ),
+                      child: const Text('Decline'),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
       ),
-      trailing: widget.ownerListingId != null && status == 'Pending'
-          ? TextButton(
-              onPressed: _declining
-                  ? null
-                  : () => _decline(request['request_id'] as int),
-              child: const Text('Decline'),
-            )
-          : null,
     );
   }
 }

@@ -5,6 +5,8 @@ import 'resident_app_bar.dart';
 import 'listing_photos.dart';
 import 'resident_borrowing.dart';
 import 'resident_request_history.dart';
+import 'resident_theme.dart';
+import 'resident_ui.dart';
 
 class ResidentOwnerListings extends StatefulWidget {
   const ResidentOwnerListings({
@@ -71,7 +73,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
     return await widget.client
         .from('equipment_listings')
-        .select('listing_id, item_name, description, rental_rate, rate_unit')
+        .select(
+          'listing_id, item_name, description, offer_type, listing_status, '
+          'rental_rate, rate_unit',
+        )
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
         .order('listing_id');
@@ -272,7 +277,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final editing = _editingId != null;
     return Scaffold(
       appBar: ResidentAppBar(
-        title: editing ? 'Edit listing' : 'My listings',
+        title: editing ? 'Edit listing' : 'Home',
         leading: editing
             ? IconButton(
                 icon: const BackButtonIcon(),
@@ -283,14 +288,6 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               )
             : null,
         actions: [
-          if (!editing)
-            IconButton(
-              tooltip: 'My requests',
-              icon: const Icon(Icons.receipt_long_outlined),
-              onPressed: widget.signingOut
-                  ? null
-                  : () => setState(() => _showRequests = true),
-            ),
           TextButton(
             onPressed: widget.signingOut || _saving || _removingBlock
                 ? null
@@ -314,94 +311,152 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     );
   }
 
-  Widget _listingActions() => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Wrap(
-      spacing: 8,
-      alignment: WrapAlignment.center,
+  Widget _homeHeader(BuildContext context) {
+    final theme = Theme.of(context);
+    final busy = widget.signingOut;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        FilledButton.icon(
-          onPressed: widget.signingOut ? null : _addListing,
-          icon: const Icon(Icons.add),
-          label: const Text('Add listing'),
+        Row(
+          children: [
+            const ResidentBrandMark(size: 40),
+            const SizedBox(width: HulamSpace.md),
+            Expanded(
+              child: Text(
+                'Barangay 10 · Malaybalay City',
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: theme.colorScheme.primary,
+                ),
+              ),
+            ),
+          ],
         ),
-        OutlinedButton.icon(
-          onPressed: widget.signingOut ? null : _explore,
-          icon: const Icon(Icons.search),
-          label: const Text('Explore'),
+        const SizedBox(height: HulamSpace.lg),
+        HulamFadeSlideIn(
+          child: Semantics(
+            header: true,
+            child: Text(
+              'What do you need today?',
+              style: theme.textTheme.headlineSmall,
+            ),
+          ),
+        ),
+        const SizedBox(height: HulamSpace.lg),
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.search,
+                  label: 'Explore',
+                  caption: 'Find tools to borrow or rent',
+                  primary: true,
+                  onTap: busy ? null : _explore,
+                ),
+              ),
+              const SizedBox(width: HulamSpace.md),
+              Expanded(
+                child: _QuickAction(
+                  icon: Icons.receipt_long_outlined,
+                  label: 'My requests',
+                  caption: 'Track your bookings',
+                  onTap: busy
+                      ? null
+                      : () => setState(() => _showRequests = true),
+                ),
+              ),
+            ],
+          ),
+        ),
+        HulamSectionHeader(
+          'Your listings',
+          trailing: TextButton.icon(
+            onPressed: busy ? null : _addListing,
+            icon: const Icon(Icons.add),
+            label: const Text('Add listing'),
+          ),
         ),
       ],
-    ),
-  );
+    );
+  }
 
   Widget _listingList() {
     return FutureBuilder<PostgrestList>(
       future: _listings,
       builder: (context, snapshot) {
+        final header = Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.lg,
+            HulamSpace.sm,
+            HulamSpace.lg,
+            0,
+          ),
+          child: _homeHeader(context),
+        );
+        Widget below(Widget child) => ListView(
+          padding: const EdgeInsets.only(bottom: HulamSpace.xl),
+          children: [header, child],
+        );
+
         if (snapshot.connectionState != ConnectionState.done) {
-          return const Center(child: CircularProgressIndicator());
+          return below(
+            const Padding(
+              padding: EdgeInsets.all(HulamSpace.xxl),
+              child: Center(child: CircularProgressIndicator()),
+            ),
+          );
         }
         if (snapshot.hasError) {
-          final message = snapshot.error is _ProfileUnavailable
-              ? 'Your HULAM profile is not active. Contact the project owner for access.'
-              : 'Could not load your listings.';
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(message, textAlign: TextAlign.center),
-                  TextButton(
-                    onPressed: () => setState(() {
-                      _listings = _load();
-                    }),
-                    child: const Text('Try again'),
-                  ),
-                ],
-              ),
+          final inactive = snapshot.error is _ProfileUnavailable;
+          return below(
+            HulamStateMessage(
+              icon: inactive ? Icons.person_off_outlined : Icons.cloud_off,
+              tone: HulamTone.danger,
+              title: inactive ? 'Account not active' : null,
+              message: inactive
+                  ? 'Your HULAM profile is not active. Contact the project owner for access.'
+                  : 'Could not load your listings.',
+              actionLabel: 'Try again',
+              onAction: () => setState(() {
+                _listings = _load();
+              }),
             ),
           );
         }
 
         final listings = snapshot.requireData;
         if (listings.isEmpty) {
-          return Column(
-            children: [
-              _listingActions(),
-              const Expanded(
-                child: Center(
-                  child: Text('You have no equipment listings yet.'),
-                ),
-              ),
-            ],
+          return below(
+            HulamStateMessage(
+              icon: Icons.handyman_outlined,
+              title: 'No listings yet',
+              message: 'You have no equipment listings yet. Add a tool your neighbors can borrow or rent.',
+              actionLabel: 'Add listing',
+              onAction: widget.signingOut ? null : _addListing,
+            ),
           );
         }
         return ListView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.only(bottom: HulamSpace.xl),
           itemCount: listings.length + 1,
           itemBuilder: (context, index) {
-            if (index == 0) return _listingActions();
+            if (index == 0) return header;
             final listing = listings[index - 1];
-            return Card(
-              child: ListTile(
-                title: Text(listing['item_name'] as String),
-                subtitle: Text(
-                  listing['description'] as String,
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: IconButton(
-                  tooltip: 'Incoming requests for ${listing['item_name']}',
-                  icon: const Icon(Icons.inbox_outlined),
-                  onPressed: widget.signingOut
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+              child: HulamFadeSlideIn(
+                index: index,
+                child: _ListingCard(
+                  listing: listing,
+                  onEdit: widget.signingOut ? null : () => _edit(listing),
+                  onRequests: widget.signingOut
                       ? null
                       : () => setState(
                           () =>
                               _incomingListingId = listing['listing_id'] as int,
                         ),
                 ),
-                onTap: () => _edit(listing),
               ),
             );
           },
@@ -559,4 +614,156 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
 class _ProfileUnavailable implements Exception {
   const _ProfileUnavailable();
+}
+
+class _QuickAction extends StatelessWidget {
+  const _QuickAction({
+    required this.icon,
+    required this.label,
+    required this.caption,
+    required this.onTap,
+    this.primary = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String caption;
+  final VoidCallback? onTap;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final text = Theme.of(context).textTheme;
+    final background = primary ? colors.primary : colors.surface;
+    final foreground = primary ? colors.onPrimary : colors.onSurface;
+    return HulamPressScale(
+      enabled: onTap != null,
+      child: Material(
+        color: background,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(HulamRadius.lg),
+          side: primary
+              ? BorderSide.none
+              : BorderSide(color: colors.outlineVariant),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(HulamSpace.lg),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(icon, color: foreground),
+                const SizedBox(height: HulamSpace.md),
+                Text(
+                  label,
+                  style: text.titleMedium?.copyWith(color: foreground),
+                ),
+                const SizedBox(height: HulamSpace.xs),
+                Text(
+                  caption,
+                  style: text.bodySmall?.copyWith(
+                    color: primary
+                        ? colors.onPrimary.withValues(alpha: 0.85)
+                        : colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ListingCard extends StatelessWidget {
+  const _ListingCard({
+    required this.listing,
+    required this.onEdit,
+    required this.onRequests,
+  });
+
+  final Map<String, dynamic> listing;
+  final VoidCallback? onEdit;
+  final VoidCallback? onRequests;
+
+  String get _offer {
+    final rate = listing['rental_rate'];
+    final rent = rate == null
+        ? null
+        : '₱${(rate as num).toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/${listing['rate_unit'] ?? 'day'}';
+    return switch (listing['offer_type']) {
+      'rent' => 'Rent $rent',
+      'both' => 'Borrow or rent $rent',
+      _ => 'Borrow',
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final name = listing['item_name'] as String;
+    final active = listing['listing_status'] != 'inactive';
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onEdit,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.lg,
+            HulamSpace.md,
+            HulamSpace.xs,
+            HulamSpace.md,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(name, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: HulamSpace.xs),
+                    Text(
+                      listing['description'] as String,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: HulamSpace.sm),
+                    Wrap(
+                      spacing: HulamSpace.sm,
+                      runSpacing: HulamSpace.xs,
+                      children: [
+                        HulamStatusChip(
+                          label: _offer,
+                          tone: HulamTone.info,
+                          icon: Icons.sell_outlined,
+                        ),
+                        if (!active)
+                          const HulamStatusChip(
+                            label: 'Hidden',
+                            icon: Icons.visibility_off_outlined,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Incoming requests for $name',
+                icon: const Icon(Icons.inbox_outlined),
+                onPressed: onRequests,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

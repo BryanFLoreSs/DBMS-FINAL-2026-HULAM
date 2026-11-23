@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
+import 'resident_ui.dart';
 import 'sample_catalog.dart';
 import 'resident_listings.dart';
 
-const _amber = Color(0xff7c4507);
+// Text on the forest hero card. Both stay fixed because the card is brand-colored.
+const _heroAccent = Color(0xffd8eadd);
 
 enum _Stage {
   pending('Pending'),
@@ -338,14 +340,14 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                 children: [
                   Icon(
                     Icons.location_on_outlined,
-                    color: residentAccent,
+                    color: _heroAccent,
                     size: 16,
                   ),
                   SizedBox(width: 6),
                   Flexible(
                     child: Text(
                       'Barangay 10 · Malaybalay City',
-                      style: TextStyle(color: residentAccent),
+                      style: TextStyle(color: _heroAccent),
                     ),
                   ),
                 ],
@@ -412,7 +414,9 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             child: Chip(
               avatar: const Icon(Icons.category_outlined, size: 18),
               label: Text(_categoryFilter ?? 'All categories'),
-              backgroundColor: _categoryFilter == null ? null : residentAccent,
+              backgroundColor: _categoryFilter == null
+                  ? null
+                  : Theme.of(context).colorScheme.primaryContainer,
             ),
           ),
           InputChip(
@@ -439,7 +443,9 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             Text('Equipment', style: Theme.of(context).textTheme.titleLarge),
             Text(
               '${results.length} ${results.length == 1 ? 'listing' : 'listings'}',
-              style: const TextStyle(color: residentMuted),
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -499,14 +505,19 @@ class _ResidentPreviewState extends State<ResidentPreview> {
         const SizedBox(height: 2),
         Text(
           'Listed by ${tool.owner}',
-          style: const TextStyle(color: residentMuted),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
         const SizedBox(height: 8),
         Text(
           tool.offer,
-          style: const TextStyle(color: forest, fontWeight: FontWeight.w700),
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.primary,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ],
     );
@@ -534,7 +545,10 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                       ),
                       const SizedBox(width: 14),
                       Expanded(child: details),
-                      const Icon(Icons.chevron_right, color: residentMuted),
+                      Icon(
+                        Icons.chevron_right,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
                     ],
                   ),
                 )
@@ -576,9 +590,11 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           for (final range in _reservedFor(_tool))
             Text('Reserved: ${_range(range)}'),
           const SizedBox(height: 4),
-          const Text(
+          Text(
             'Unavailable days are greyed out when you pick dates.',
-            style: TextStyle(color: residentMuted),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
           ),
         ],
       ),
@@ -599,7 +615,10 @@ class _ResidentPreviewState extends State<ResidentPreview> {
               style: Theme.of(context).textTheme.titleMedium,
             ),
             if (error != null)
-              Text(error, style: const TextStyle(color: _amber)),
+              Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
             TextButton.icon(
               onPressed: _chooseDates,
               icon: const Icon(Icons.calendar_month_outlined),
@@ -728,7 +747,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
             children: [
               Icon(
                 owner ? Icons.inbox_outlined : Icons.event_note_outlined,
-                color: forest,
+                color: Theme.of(context).colorScheme.primary,
                 size: 32,
               ),
               const SizedBox(height: 12),
@@ -924,7 +943,12 @@ class _Heading extends StatelessWidget {
               ?.copyWith(fontWeight: FontWeight.w800),
         ),
         const SizedBox(height: 4),
-        Text(subtitle, style: const TextStyle(color: residentMuted)),
+        Text(
+          subtitle,
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
       ],
     ),
   );
@@ -936,21 +960,9 @@ class _Tag extends StatelessWidget {
   final bool attention;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: attention ? const Color(0xffffecd0) : residentSage,
-      borderRadius: BorderRadius.circular(30),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: attention ? _amber : forest,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => HulamStatusChip(
+    label: label,
+    tone: attention ? HulamTone.attention : HulamTone.success,
   );
 }
 
@@ -968,9 +980,13 @@ class _ToolPhoto extends StatelessWidget {
         fit: BoxFit.cover,
         semanticLabel: tool.name,
       ),
-      null => const ColoredBox(
-        color: residentSage,
-        child: Icon(Icons.handyman_outlined, size: 52, color: forest),
+      null => ColoredBox(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        child: Icon(
+          Icons.handyman_outlined,
+          size: 52,
+          color: Theme.of(context).colorScheme.onPrimaryContainer,
+        ),
       ),
     },
   );

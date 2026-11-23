@@ -91,6 +91,11 @@ void main() {
     expect(attempts.single.path, '/auth/v1/token');
     expect(attempts.single.queryParameters['grant_type'], 'password');
     expect(find.text('The email or password is incorrect.'), findsOneWidget);
+    // The progress bar shows which step failed instead of vanishing.
+    expect(
+      find.bySemanticsLabel('Stopped at: Signing in securely'),
+      findsOneWidget,
+    );
     expect(client.auth.currentSession, isNull);
     expect(tester.widget<FilledButton>(signIn).onPressed, isNotNull);
 
@@ -166,4 +171,43 @@ void main() {
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     },
   );
+
+  testWidgets('an incomplete email is caught before any network request', (
+    tester,
+  ) async {
+    final attempts = <Uri>[];
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        httpClient: MockClient((request) async {
+          attempts.add(request.url);
+          return http.Response('{}', 500, request: request);
+        }),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(auth: client.auth, session: null, sessionError: false),
+      ),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'resident',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'some-password',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Enter a full email address, like name@example.com.'),
+      findsOneWidget,
+    );
+    expect(attempts, isEmpty);
+  });
 }

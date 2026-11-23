@@ -77,23 +77,28 @@ void main() {
 
     await tester.tap(find.text('View details'));
     await tester.pumpAndSettle();
-    final dialog = find.byType(AlertDialog);
-    expect(
-      find.descendant(of: dialog, matching: find.text(description)),
-      findsOneWidget,
-    );
-    expect(
-      find.descendant(of: dialog, matching: find.textContaining('Dates:')),
-      findsOneWidget,
-    );
+    // The product page shows the details but sends nothing yet.
+    expect(find.text(description), findsOneWidget);
     expect(submissions, isEmpty);
+
+    // The review sheet summarizes the request before anything is sent.
+    await tester.tap(find.text('Request to borrow'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(
+      find.descendant(of: sheet, matching: find.textContaining('Dates:')),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(submissions, isEmpty);
 
-    await tester.tap(find.text('View details'));
+    await tester.tap(find.text('Request to borrow'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Send request'));
+    await tester.pumpAndSettle();
+    expect(find.text('Request sent!'), findsOneWidget);
+    await tester.tap(find.text('View my requests'));
     await tester.pumpAndSettle();
     expect(submissions.single, {
       'target_listing': 6,

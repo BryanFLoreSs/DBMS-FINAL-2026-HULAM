@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
 import 'resident_owner_listings.dart';
+import 'resident_theme.dart';
+import 'resident_ui.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -36,6 +38,31 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _error;
   String? _notice;
 
+  /// Active step of the sign-in progress bar, or null when idle.
+  int? _step;
+  bool _failed = false;
+  int _shake = 0;
+
+  /// Briefly keeps the success check on screen after signing in.
+  bool _celebrate = false;
+
+  List<HulamStep> get _steps => _resettingPassword
+      ? const [
+          HulamStep('Checking your email', Icons.alternate_email),
+          HulamStep('Sending the reset link', Icons.outgoing_mail),
+        ]
+      : _creatingAccount
+      ? const [
+          HulamStep('Checking your details', Icons.fact_check_outlined),
+          HulamStep('Creating your account', Icons.person_add_alt),
+          HulamStep('Sending a confirmation email', Icons.outgoing_mail),
+        ]
+      : const [
+          HulamStep('Checking your details', Icons.fact_check_outlined),
+          HulamStep('Signing in securely', Icons.lock_outline),
+          HulamStep('Opening your account', Icons.storefront_outlined),
+        ];
+
   @override
   void dispose() {
     _email.dispose();
@@ -48,12 +75,21 @@ class _AuthScreenState extends State<AuthScreen> {
     if (_busy || auth == null) return;
     final signingIn = widget.session == null || widget.session!.isExpired;
     final signingUp = signingIn && _creatingAccount;
-    if (signingIn && !_form.currentState!.validate()) return;
+    if (signingIn && !_form.currentState!.validate()) {
+      setState(() {
+        _shake++;
+        _step = null;
+      });
+      return;
+    }
 
     setState(() {
       _busy = true;
       _error = null;
       _notice = null;
+      _failed = false;
+      // Local checks passed, so the bar starts on the network step.
+      _step = signingIn ? 1 : null;
     });
 
     try {
@@ -61,6 +97,7 @@ class _AuthScreenState extends State<AuthScreen> {
         await widget.onResetPassword!(_email.text.trim());
         if (!mounted) return;
         setState(() {
+          _step = _steps.length;
           _notice = 'If this email matches an account, open the reset link in your inbox to choose a new password in your browser.';
         });
       } else if (signingUp) {
@@ -71,6 +108,7 @@ class _AuthScreenState extends State<AuthScreen> {
         if (!mounted) return;
         _password.clear();
         setState(() {
+          _step = null;
           _creatingAccount = false;
           if (response.session == null) {
             _notice =
@@ -86,12 +124,22 @@ class _AuthScreenState extends State<AuthScreen> {
         if (!mounted) return;
         _password.clear();
         TextInput.finishAutofillContext(shouldSave: false);
+        setState(() {
+          _step = _steps.length;
+          _celebrate = true;
+        });
+        await Future<void>.delayed(
+          HulamMotion.of(context, const Duration(milliseconds: 900)),
+        );
+        if (mounted) setState(() => _celebrate = false);
       } else {
         await auth.signOut(scope: SignOutScope.local);
       }
     } on AuthException catch (error) {
       if (!mounted) return;
       setState(() {
+        _failed = true;
+        _shake++;
         _error = switch (error.code) {
           'invalid_credentials' => 'The email or password is incorrect.',
           'email_not_confirmed' => 'Confirm your email before signing in.',
@@ -108,7 +156,11 @@ class _AuthScreenState extends State<AuthScreen> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _error = 'Check your connection and try again.');
+      setState(() {
+        _failed = true;
+        _shake++;
+        _error = 'Check your connection and try again.';
+      });
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -125,7 +177,7 @@ class _AuthScreenState extends State<AuthScreen> {
             ? 'Your session could not be restored. Sign in again.'
             : null);
     final listingsClient = widget.listingsClient;
-    if (session != null && listingsClient != null) {
+    if (session != null && listingsClient != null && !_celebrate) {
       return ResidentOwnerListings(
         key: ValueKey(session.user.id),
         client: listingsClient,
@@ -158,50 +210,83 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ),
                   const SizedBox(height: 28),
-                  if (session == null) ...[
-                    Text(
-                      _resettingPassword
-                          ? 'Reset your password'
-                          : (_creatingAccount
-                                ? 'Create an account'
-                                : 'Sign in'),
-                      style: Theme.of(context).textTheme.titleLarge,
+                  if (_celebrate)
+                    const Column(
+                      children: [
+                        HulamSuccessCheck(),
+                        SizedBox(height: HulamSpace.md),
+                        Text('Welcome back! Opening your account…'),
+                      ],
+                    )
+                  else if (session == null) ...[
+                    AnimatedSwitcher(
+                      duration: HulamMotion.of(context, HulamMotion.medium),
+                      child: Text(
+                        _resettingPassword
+                            ? 'Reset your password'
+                            : (_creatingAccount
+                                  ? 'Create an account'
+                                  : 'Sign in'),
+                        key: ValueKey('$_resettingPassword$_creatingAccount'),
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
                     const SizedBox(height: 16),
-                    _signInForm(),
+                    HulamShake(trigger: _shake, child: _signInForm()),
                   ] else
                     Text('Signed in as ${session.user.email ?? 'HULAM user'}'),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          error,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
+                  // Progress and messages grow into place instead of jumping.
+                  AnimatedSize(
+                    duration: HulamMotion.of(context, HulamMotion.medium),
+                    curve: HulamMotion.enter,
+                    alignment: Alignment.topCenter,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_step case final step? when !_celebrate)
+                          Padding(
+                            padding: const EdgeInsets.only(top: HulamSpace.lg),
+                            child: HulamStepProgress(
+                              steps: _steps,
+                              current: step,
+                              failed: _failed,
+                            ),
                           ),
-                        ),
-                      ),
+                        if (error != null)
+                          Padding(
+                            padding: const EdgeInsets.only(top: HulamSpace.md),
+                            child: _Banner(
+                              message: error,
+                              tone: HulamTone.danger,
+                            ),
+                          ),
+                        if (!configured)
+                          Padding(
+                            padding: const EdgeInsets.only(top: HulamSpace.md),
+                            child: Text(
+                              'Connect Supabase to enable sign-in.',
+                              style: theme.textTheme.bodySmall,
+                            ),
+                          ),
+                        if (_notice case final notice?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: HulamSpace.md),
+                            child: _Banner(
+                              message: notice,
+                              tone: HulamTone.success,
+                            ),
+                          ),
+                      ],
                     ),
-                  if (!configured)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Text(
-                        'Connect Supabase to enable sign-in.',
-                        style: theme.textTheme.bodySmall,
-                      ),
-                    ),
-                  if (_notice case final notice?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Semantics(liveRegion: true, child: Text(notice)),
-                    ),
+                  ),
                   const SizedBox(height: 20),
                   FilledButton(
-                    onPressed: _busy || !configured ? null : _submit,
-                    child: Text(
-                      session == null
+                    onPressed: _busy || !configured || _celebrate
+                        ? null
+                        : _submit,
+                    child: _ButtonLabel(
+                      busy: _busy,
+                      label: session == null
                           ? (_resettingPassword
                                 ? (_busy ? 'Sending…' : 'Send reset link')
                                 : _creatingAccount
@@ -258,25 +343,55 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  static bool _emailLooksValid(String text) =>
+      RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text.trim());
+
   Widget _signInForm() {
     return AutofillGroup(
       child: Form(
         key: _form,
+        // Check each field when the resident leaves it, not on every key.
+        autovalidateMode: AutovalidateMode.onUnfocus,
         child: Column(
           children: [
             TextFormField(
               controller: _email,
               enabled: !_busy,
-              decoration: const InputDecoration(labelText: 'Email'),
+              decoration: InputDecoration(
+                labelText: 'Email',
+                prefixIcon: const Icon(Icons.mail_outline),
+                suffixIcon: ValueListenableBuilder(
+                  valueListenable: _email,
+                  builder: (context, value, _) => AnimatedSwitcher(
+                    duration: HulamMotion.of(context, HulamMotion.medium),
+                    transitionBuilder: (child, animation) =>
+                        ScaleTransition(scale: animation, child: child),
+                    child: _emailLooksValid(value.text)
+                        ? Icon(
+                            Icons.check_circle,
+                            key: const ValueKey('valid'),
+                            semanticLabel: 'Email looks valid',
+                            color: HulamStatusColors.of(context)
+                                .foreground[HulamTone.success],
+                          )
+                        : const SizedBox.shrink(key: ValueKey('empty')),
+                  ),
+                ),
+              ),
               keyboardType: TextInputType.emailAddress,
               textInputAction: _resettingPassword
                   ? TextInputAction.done
                   : TextInputAction.next,
               onFieldSubmitted: _resettingPassword ? (_) => _submit() : null,
               autofillHints: const [AutofillHints.username],
-              validator: (value) => value == null || !value.trim().contains('@')
-                  ? 'Enter your email address.'
-                  : null,
+              validator: (value) {
+                final email = value?.trim() ?? '';
+                if (email.isEmpty) return 'Enter your email address.';
+                if (!_emailLooksValid(email)) {
+                  return 'Enter a full email address, like name@example.com.';
+                }
+                return null;
+              },
             ),
             if (!_resettingPassword) ...[
               const SizedBox(height: 12),
@@ -285,6 +400,10 @@ class _AuthScreenState extends State<AuthScreen> {
                 enabled: !_busy,
                 decoration: InputDecoration(
                   labelText: 'Password',
+                  prefixIcon: const Icon(Icons.lock_outline),
+                  helperText: _creatingAccount
+                      ? 'Use at least 6 characters.'
+                      : null,
                   suffixIcon: IconButton(
                     tooltip: _hidePassword ? 'Show password' : 'Hide password',
                     onPressed: () =>
@@ -302,9 +421,15 @@ class _AuthScreenState extends State<AuthScreen> {
                       ? AutofillHints.newPassword
                       : AutofillHints.password,
                 ],
-                validator: (value) => value == null || value.isEmpty
-                    ? 'Enter your password.'
-                    : null,
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Enter your password.';
+                  }
+                  if (_creatingAccount && value.length < 6) {
+                    return 'Use at least 6 characters.';
+                  }
+                  return null;
+                },
                 onFieldSubmitted: (_) => _submit(),
               ),
             ],
@@ -313,4 +438,76 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+}
+
+/// An inline message with an icon that slides in, so feedback is not
+/// conveyed by color alone and is announced to screen readers.
+class _Banner extends StatelessWidget {
+  const _Banner({required this.message, required this.tone});
+
+  final String message;
+  final HulamTone tone;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = HulamStatusColors.of(context);
+    final foreground = status.foreground[tone]!;
+    return HulamFadeSlideIn(
+      key: ValueKey(message),
+      child: Semantics(
+        liveRegion: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: status.background[tone],
+            borderRadius: BorderRadius.circular(HulamRadius.md),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(HulamSpace.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  HulamStatusChip.defaultIcon(tone),
+                  size: 20,
+                  color: foreground,
+                ),
+                const SizedBox(width: HulamSpace.sm),
+                Expanded(
+                  child: Text(message, style: TextStyle(color: foreground)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A button label that shows a spinner beside the text while busy.
+class _ButtonLabel extends StatelessWidget {
+  const _ButtonLabel({required this.busy, required this.label});
+
+  final bool busy;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AnimatedSize(
+        duration: HulamMotion.of(context, HulamMotion.quick),
+        child: busy
+            ? const Padding(
+                padding: EdgeInsets.only(right: HulamSpace.sm),
+                child: SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.5),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+      Text(label),
+    ],
+  );
 }

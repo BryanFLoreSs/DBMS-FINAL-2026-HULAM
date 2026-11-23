@@ -53,10 +53,10 @@ class ResidentSignIn extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
+                  Text(
                     'Barangay 10 · Malaybalay City',
                     style: TextStyle(
-                      color: forest,
+                      color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -65,7 +65,9 @@ class ResidentSignIn extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     'Try finding tools and requesting dates with a sample resident account.',
-                    style: text.bodyLarge?.copyWith(color: residentMuted),
+                    style: text.bodyLarge?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    ),
                   ),
                   const SizedBox(height: 24),
                   FilledButton.icon(
