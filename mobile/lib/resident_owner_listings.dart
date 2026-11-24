@@ -317,31 +317,47 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Row(
-          children: [
-            const ResidentBrandMark(size: 40),
-            const SizedBox(width: HulamSpace.md),
-            Expanded(
-              child: Text(
-                'Barangay 10 · Malaybalay City',
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: theme.colorScheme.primary,
+        Container(
+          padding: const EdgeInsets.all(HulamSpace.lg),
+          decoration: BoxDecoration(
+            color: forest,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  const ResidentBrandMark(size: 36),
+                  const SizedBox(width: HulamSpace.sm + 2),
+                  Expanded(
+                    child: Text(
+                      'Barangay 10 · Malaybalay City',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: const Color(0xffcde2d6),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: HulamSpace.md),
+              HulamFadeSlideIn(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    'What do you need today?',
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        const SizedBox(height: HulamSpace.lg),
-        HulamFadeSlideIn(
-          child: Semantics(
-            header: true,
-            child: Text(
-              'What do you need today?',
-              style: theme.textTheme.headlineSmall,
-            ),
+            ],
           ),
         ),
-        const SizedBox(height: HulamSpace.lg),
+        const SizedBox(height: HulamSpace.md),
         IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -466,125 +482,213 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   }
 
   Widget _editor(BuildContext context) {
+    final theme = Theme.of(context);
     return Form(
       key: _form,
       child: ListView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(HulamSpace.lg),
         children: [
-          TextFormField(
-            initialValue: _name,
-            enabled: !_saving,
-            decoration: const InputDecoration(labelText: 'Equipment name'),
-            textInputAction: TextInputAction.next,
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter an equipment name.'
-                : null,
-            onSaved: (value) => _name = value!.trim(),
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            initialValue: _description,
-            enabled: !_saving,
-            decoration: const InputDecoration(labelText: 'Description'),
-            minLines: 3,
-            maxLines: 6,
-            validator: (value) => value == null || value.trim().isEmpty
-                ? 'Enter a description.'
-                : null,
-            onSaved: (value) => _description = value!.trim(),
-          ),
-          if (_rateUnit case final unit?) ...[
-            const SizedBox(height: 12),
-            TextFormField(
-              initialValue: _rate,
-              enabled: !_saving,
-              decoration: InputDecoration(
-                labelText: 'Rental rate',
-                helperText: 'Rate unit: $unit',
-              ),
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              validator: (value) {
-                final input = value?.trim() ?? '';
-                if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(input) ||
-                    (num.tryParse(input) ?? 0) <= 0) {
-                  return 'Enter a positive rate with up to two decimal places.';
-                }
-                return null;
-              },
-              onSaved: (value) => _rate = value!.trim(),
+          Container(
+            padding: const EdgeInsets.all(HulamSpace.lg),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xffdde3de)),
             ),
-          ],
-          if (_saveError case final error?) ...[
-            const SizedBox(height: 12),
-            _errorText(context, error),
-          ],
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: _saving || _removingBlock || widget.signingOut
-                ? null
-                : _save,
-            child: Text(_saving ? 'Saving…' : 'Save changes'),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Listing details',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.md),
+                TextFormField(
+                  initialValue: _name,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(
+                    labelText: 'Equipment name',
+                  ),
+                  textInputAction: TextInputAction.next,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter an equipment name.'
+                      : null,
+                  onSaved: (value) => _name = value!.trim(),
+                ),
+                const SizedBox(height: HulamSpace.md),
+                TextFormField(
+                  initialValue: _description,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(labelText: 'Description'),
+                  minLines: 3,
+                  maxLines: 6,
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'Enter a description.'
+                      : null,
+                  onSaved: (value) => _description = value!.trim(),
+                ),
+                if (_rateUnit case final unit?) ...[
+                  const SizedBox(height: HulamSpace.md),
+                  TextFormField(
+                    initialValue: _rate,
+                    enabled: !_saving,
+                    decoration: InputDecoration(
+                      labelText: 'Rental rate',
+                      helperText: 'Rate unit: $unit',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: (value) {
+                      final input = value?.trim() ?? '';
+                      if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(input) ||
+                          (num.tryParse(input) ?? 0) <= 0) {
+                        return 'Enter a positive rate with up to two decimal places.';
+                      }
+                      return null;
+                    },
+                    onSaved: (value) => _rate = value!.trim(),
+                  ),
+                ],
+                if (_saveError case final error?) ...[
+                  const SizedBox(height: HulamSpace.md),
+                  _errorText(context, error),
+                ],
+                const SizedBox(height: HulamSpace.lg),
+                SizedBox(
+                  height: 52,
+                  child: FilledButton(
+                    onPressed: _saving || _removingBlock || widget.signingOut
+                        ? null
+                        : _save,
+                    child: Text(_saving ? 'Saving…' : 'Save changes'),
+                  ),
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: 24),
-          ListingPhotos(
-            key: ValueKey(_editingId),
-            client: widget.client,
-            listingId: _editingId!,
-            editable: true,
+          const SizedBox(height: HulamSpace.lg),
+          Container(
+            padding: const EdgeInsets.all(HulamSpace.lg),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xffdde3de)),
+            ),
+            child: ListingPhotos(
+              key: ValueKey(_editingId),
+              client: widget.client,
+              listingId: _editingId!,
+              editable: true,
+            ),
           ),
-          Text('Blocked dates', style: Theme.of(context).textTheme.titleMedium),
-          TextButton(
-            onPressed: _saving || _removingBlock ? null : _addBlock,
-            child: const Text('Block dates'),
-          ),
-          const SizedBox(height: 8),
-          if (_blockError case final error?) _errorText(context, error),
-          FutureBuilder<PostgrestList>(
-            future: _blockedDates,
-            builder: (context, snapshot) {
-              if (snapshot.connectionState != ConnectionState.done) {
-                return const LinearProgressIndicator();
-              }
-              if (snapshot.hasError) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(height: HulamSpace.lg),
+          Container(
+            padding: const EdgeInsets.all(HulamSpace.lg),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: const Color(0xffdde3de)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
                   children: [
-                    _errorText(context, 'Could not load blocked dates.'),
-                    TextButton(
-                      onPressed: () => setState(
-                        () => _blockedDates = _loadBlockedDates(_editingId!),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Blocked dates',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Approved bookings cannot be blocked over.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
                       ),
-                      child: const Text('Retry blocked dates'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _saving || _removingBlock ? null : _addBlock,
+                      icon: const Icon(Icons.event_busy_outlined, size: 18),
+                      label: const Text('Block dates'),
                     ),
                   ],
-                );
-              }
-              final ranges = snapshot.requireData;
-              if (ranges.isEmpty) return const Text('No blocked dates.');
-              final localizations = MaterialLocalizations.of(context);
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final range in ranges)
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: Text(_formatDateRange(localizations, range)),
-                      trailing: TextButton(
-                        onPressed:
-                            _removingBlock || _saving || widget.signingOut
-                            ? null
-                            : () => _confirmBlockRemoval(
-                                range['availability_id'] as int,
+                ),
+                const SizedBox(height: HulamSpace.md),
+                if (_blockError case final error?) ...[
+                  _errorText(context, error),
+                  const SizedBox(height: HulamSpace.sm),
+                ],
+                FutureBuilder<PostgrestList>(
+                  future: _blockedDates,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState != ConnectionState.done) {
+                      return const LinearProgressIndicator();
+                    }
+                    if (snapshot.hasError) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _errorText(context, 'Could not load blocked dates.'),
+                          TextButton(
+                            onPressed: () => setState(
+                              () => _blockedDates = _loadBlockedDates(
                                 _editingId!,
                               ),
-                        child: const Text('Remove block'),
-                      ),
-                    ),
-                ],
-              );
-            },
+                            ),
+                            child: const Text('Retry blocked dates'),
+                          ),
+                        ],
+                      );
+                    }
+                    final ranges = snapshot.requireData;
+                    if (ranges.isEmpty) {
+                      return Text(
+                        'No blocked dates.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      );
+                    }
+                    final localizations = MaterialLocalizations.of(context);
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final range in ranges)
+                          ListTile(
+                            contentPadding: EdgeInsets.zero,
+                            leading: const Icon(
+                              Icons.calendar_today_outlined,
+                              size: 18,
+                            ),
+                            title: Text(_formatDateRange(localizations, range)),
+                            trailing: TextButton(
+                              onPressed:
+                                  _removingBlock || _saving || widget.signingOut
+                                  ? null
+                                  : () => _confirmBlockRemoval(
+                                      range['availability_id'] as int,
+                                      _editingId!,
+                                    ),
+                              child: const Text('Remove block'),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -709,59 +813,88 @@ class _ListingCard extends StatelessWidget {
     final active = listing['listing_status'] != 'inactive';
     return Card(
       clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xffdde3de)),
+      ),
       child: InkWell(
         onTap: onEdit,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            HulamSpace.lg,
-            HulamSpace.md,
-            HulamSpace.xs,
-            HulamSpace.md,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(name, style: theme.textTheme.titleMedium),
-                    const SizedBox(height: HulamSpace.xs),
-                    Text(
-                      listing['description'] as String,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: HulamSpace.sm),
-                    Wrap(
-                      spacing: HulamSpace.sm,
-                      runSpacing: HulamSpace.xs,
-                      children: [
-                        HulamStatusChip(
-                          label: _offer,
-                          tone: HulamTone.info,
-                          icon: Icons.sell_outlined,
-                        ),
-                        if (!active)
-                          const HulamStatusChip(
-                            label: 'Hidden',
-                            icon: Icons.visibility_off_outlined,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HulamSpace.lg,
+                HulamSpace.lg,
+                HulamSpace.lg,
+                HulamSpace.md,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
                           ),
-                      ],
+                        ),
+                      ),
+                      const SizedBox(width: HulamSpace.sm),
+                      HulamStatusChip(
+                        label: active ? 'Active' : 'Hidden',
+                        tone: active ? HulamTone.success : HulamTone.neutral,
+                        icon: active
+                            ? Icons.check_circle_outline
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: HulamSpace.xs),
+                  Text(
+                    listing['description'] as String,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      height: 1.45,
+                      color: theme.colorScheme.onSurfaceVariant,
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(height: HulamSpace.sm + 2),
+                  HulamStatusChip(
+                    label: _offer,
+                    tone: HulamTone.info,
+                    icon: Icons.sell_outlined,
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Incoming requests for $name',
-                icon: const Icon(Icons.inbox_outlined),
-                onPressed: onRequests,
+            ),
+            const Divider(height: 1, color: Color(0xffeaeeeb)),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.sm,
+                vertical: HulamSpace.xs,
               ),
-            ],
-          ),
+              child: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('Edit'),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: onRequests,
+                    icon: const Icon(Icons.inbox_outlined, size: 18),
+                    label: const Text('Incoming requests'),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
