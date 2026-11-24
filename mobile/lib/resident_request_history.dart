@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'resident_handover_pass.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+
+enum _ActivityQueueTab { all, yourTurn, waiting, history }
 
 class ResidentRequestHistory extends StatefulWidget {
   const ResidentRequestHistory({
@@ -28,6 +31,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   static const _pageSize = 50;
   final List<int?> _pageStarts = [null];
   bool _declining = false;
+  _ActivityQueueTab _tab = _ActivityQueueTab.all;
 
   Future<void> _reload() async {
     final requests = _load();
@@ -80,6 +84,20 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         : query.eq('listing_id', ownerListingId);
     final page = after == null ? filtered : filtered.lt('request_id', after);
     return page.order('request_id', ascending: false).limit(_pageSize + 1);
+  }
+
+  Future<void> _openPass(HandoverPassData data) async {
+    final changed = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => ResidentHandoverPassScreen(
+          client: widget.client,
+          initialData: data,
+        ),
+      ),
+    );
+    if (changed == true && mounted) {
+      await _reload();
+    }
   }
 
   Future<void> _decline(int requestId) async {
@@ -144,13 +162,19 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     }
   }
 
+  int _sortPriority(HandoverPassData item) {
+    if (item.isOverdue) return 0;
+    if (item.isYourTurn) return 1;
+    if (!item.isHistory) return 2;
+    return 3;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isOwner = widget.ownerListingId != null;
     return Scaffold(
       appBar: ResidentAppBar(
-        title: widget.ownerListingId == null
-            ? 'My requests'
-            : 'Incoming requests',
+        title: isOwner ? 'Incoming requests' : 'My requests',
         leading: IconButton(
           icon: const BackButtonIcon(),
           tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -175,30 +199,74 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
             }
             final rows = snapshot.requireData;
             final hasNext = rows.length > _pageSize;
-            final requests = hasNext ? rows.sublist(0, _pageSize) : rows;
+            final pageRows = hasNext ? rows.sublist(0, _pageSize) : rows;
+            final allItems =
+                pageRows
+                    .map(
+                      (row) => HandoverPassData.fromRow(row, isOwner: isOwner),
+                    )
+                    .toList()
+                  ..sort((a, b) {
+                    final priority = _sortPriority(a)
+                        .compareTo(_sortPriority(b));
+                    if (priority != 0) return priority;
+                    return b.requestId.compareTo(a.requestId);
+                  });
+
+            final yourTurnCount = allItems.where((i) => i.isYourTurn).length;
+            final waitingCount = allItems
+                .where((i) => !i.isHistory && !i.isYourTurn)
+                .length;
+            final historyCount = allItems.where((i) => i.isHistory).length;
+
+            final visibleItems = switch (_tab) {
+              _ActivityQueueTab.all => allItems,
+              _ActivityQueueTab.yourTurn =>
+                allItems.where((i) => i.isYourTurn).toList(),
+              _ActivityQueueTab.waiting =>
+                allItems.where((i) => !i.isHistory && !i.isYourTurn).toList(),
+              _ActivityQueueTab.history =>
+                allItems.where((i) => i.isHistory).toList(),
+            };
+
             return RefreshIndicator(
               onRefresh: _reload,
-              child: ListView.builder(
+              child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(
                   horizontal: HulamSpace.lg,
-                  vertical: HulamSpace.sm,
+                  vertical: HulamSpace.md,
                 ),
-                itemCount: requests.isEmpty ? 1 : requests.length + 1,
-                itemBuilder: (context, index) {
-                  if (index < requests.length) {
-                    return _requestTile(requests[index]);
-                  }
-                  return Wrap(
+                children: [
+                  if (allItems.isNotEmpty) ...[
+                    _QueueFilterBar(
+                      selected: _tab,
+                      allCount: allItems.length,
+                      yourTurnCount: yourTurnCount,
+                      waitingCount: waitingCount,
+                      historyCount: historyCount,
+                      onChanged: (next) => setState(() => _tab = next),
+                    ),
+                    const SizedBox(height: HulamSpace.md),
+                  ],
+                  if (visibleItems.isEmpty)
+                    HulamStateMessage(
+                      icon: Icons.event_note_outlined,
+                      title: allItems.isEmpty ? 'No bookings yet' : null,
+                      message: allItems.isEmpty
+                          ? (_pageStarts.length == 1
+                                ? 'No requests yet.'
+                                : 'No older requests found.')
+                          : 'No requests in this view.',
+                    )
+                  else
+                    for (final item in visibleItems) ...[
+                      _passCard(item),
+                      const SizedBox(height: HulamSpace.md),
+                    ],
+                  Wrap(
                     alignment: WrapAlignment.center,
                     children: [
-                      if (requests.isEmpty)
-                        HulamStateMessage(
-                          icon: Icons.event_note_outlined,
-                          message: _pageStarts.length == 1
-                              ? 'No requests yet.'
-                              : 'No older requests found.',
-                        ),
                       if (_pageStarts.length > 1)
                         TextButton(
                           onPressed: _declining ? null : () => _changePage(),
@@ -209,13 +277,13 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                           onPressed: _declining
                               ? null
                               : () => _changePage(
-                                  after: requests.last['request_id'] as int,
+                                  after: pageRows.last['request_id'] as int,
                                 ),
                           child: const Text('Older requests'),
                         ),
                     ],
-                  );
-                },
+                  ),
+                ],
               ),
             );
           },
@@ -224,17 +292,10 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     );
   }
 
-  Widget _requestTile(Map<String, dynamic> request) {
+  Widget _passCard(HandoverPassData item) {
     final localizations = MaterialLocalizations.of(context);
-    String formatDate(String field) => localizations.formatMediumDate(
-      DateTime.parse(request[field] as String),
-    );
-
-    final transaction = switch (request['equipment_transactions']) {
-      [final Map<String, dynamic> row] => row,
-      final Map<String, dynamic> row => row,
-      _ => null,
-    };
+    String formatDate(String value) =>
+        localizations.formatMediumDate(DateTime.parse(value));
     String formatTimestamp(String value) {
       final localTime = DateTime.parse(value).toLocal();
       final time = localizations.formatTimeOfDay(
@@ -244,139 +305,242 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       return '${localizations.formatMediumDate(localTime)} · $time';
     }
 
-    final status = switch (transaction?['transaction_status']) {
-      'awaiting_release' => 'Awaiting pickup',
-      'released' => 'Released',
-      'returned' => 'Returned',
-      _ => switch (request['request_status']) {
-        'approved' => 'Approved',
-        'declined' => 'Declined',
-        _ => 'Pending',
-      },
-    };
-    final offer = request['request_type'] == 'rent' ? 'Rental' : 'Borrowing';
-    final reference = '$offer request #${request['request_id']}';
-    final itemName = switch (request['equipment_listings']) {
-      {'item_name': final String name} => name,
-      _ => null,
-    };
-    final overdue =
-        transaction?['transaction_status'] == 'released' &&
-        DateTime.parse(transaction!['return_due_at'] as String)
-            .isBefore(DateTime.now());
-    final tone = switch (status) {
-      'Declined' => HulamTone.danger,
-      'Pending' => HulamTone.attention,
-      'Returned' => HulamTone.neutral,
-      'Released' => HulamTone.info,
-      _ => HulamTone.success,
-    };
     final theme = Theme.of(context);
+    final status = HulamStatusColors.of(context);
     final muted = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final requestId = request['request_id'] as int;
-    final owner = widget.ownerListingId != null;
-    final primaryAction = !owner
-        ? null
-        : switch (status) {
-            'Pending' ||
-            'Approved' => ('Approve', () => _advance(requestId, 'approve')),
-            'Awaiting pickup' =>
-              transaction?['deposit_confirmed_at'] == null
-                  ? (
-                      'Confirm deposit received',
-                      () => _advance(requestId, 'confirm_deposit'),
-                    )
-                  : ('Record pickup', () => _advance(requestId, 'release')),
-            'Released' => (
-              'Record return',
-              () => _advance(requestId, 'return'),
-            ),
-            _ => null,
-          };
+    final tone = item.statusTone;
+    final stripBg = status.background[tone]!;
+    final stripFg = status.foreground[tone]!;
+    final borderColor = item.isOverdue
+        ? status.foreground[HulamTone.danger]!
+        : item.isYourTurn
+        ? forest
+        : const Color(0xffdde3de);
+
+    final primaryAction = item.ownerPrimaryAction;
 
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(HulamSpace.lg),
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: borderColor,
+          width: (item.isOverdue || item.isYourTurn) ? 1.75 : 1,
+        ),
+      ),
+      child: InkWell(
+        onTap: () => _openPass(item),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    itemName ?? reference,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                const SizedBox(width: HulamSpace.sm),
-                HulamStatusChip(label: status, tone: tone),
-              ],
-            ),
-            if (itemName != null) ...[
-              const SizedBox(height: HulamSpace.xs),
-              Text(reference, style: muted),
-            ],
-            const SizedBox(height: HulamSpace.sm),
-            Row(
-              children: [
-                Icon(
-                  Icons.calendar_today_outlined,
-                  size: 16,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: HulamSpace.sm),
-                Expanded(
-                  child: Text(
-                    "${formatDate('requested_start_date')} – "
-                    "${formatDate('requested_end_date')}",
-                  ),
-                ),
-              ],
-            ),
-            if (overdue) ...[
-              const SizedBox(height: HulamSpace.sm),
-              const HulamStatusChip(
-                label: 'Overdue',
-                tone: HulamTone.danger,
-                icon: Icons.warning_amber_rounded,
+            // Field Pass Top Turn Strip
+            Container(
+              width: double.infinity,
+              color: stripBg,
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.md + 2,
+                vertical: HulamSpace.sm,
               ),
-            ],
-            if (transaction?['return_due_at'] case final String due) ...[
-              const SizedBox(height: HulamSpace.sm),
-              Text('Return due ${formatTimestamp(due)}', style: muted),
-            ],
-            if (transaction?['released_at'] case final String released)
-              Text('Released ${formatTimestamp(released)}', style: muted),
-            if (transaction?['returned_at'] case final String returned)
-              Text('Returned ${formatTimestamp(returned)}', style: muted),
-            if (primaryAction != null || (owner && status == 'Pending')) ...[
-              const SizedBox(height: HulamSpace.md),
-              Wrap(
-                spacing: HulamSpace.sm,
-                runSpacing: HulamSpace.sm,
+              child: Row(
                 children: [
-                  if (primaryAction case (final label, final action))
-                    FilledButton(
-                      onPressed: _declining ? null : action,
-                      child: Text(label),
-                    ),
-                  if (owner && status == 'Pending')
-                    OutlinedButton(
-                      onPressed: _declining ? null : () => _decline(requestId),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: theme.colorScheme.error,
+                  Icon(
+                    item.isOverdue
+                        ? Icons.warning_amber_rounded
+                        : HulamStatusChip.defaultIcon(tone),
+                    size: 16,
+                    color: stripFg,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      item.turnBannerTitle,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: stripFg,
+                        fontWeight: FontWeight.w800,
                       ),
-                      child: const Text('Decline'),
                     ),
+                  ),
+                  Text(
+                    item.roleLabel,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: stripFg,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
                 ],
               ),
-            ],
+            ),
+            Padding(
+              padding: const EdgeInsets.all(HulamSpace.lg),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.displayTitle,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: HulamSpace.sm),
+                      HulamStatusChip(label: item.statusLabel, tone: tone),
+                    ],
+                  ),
+                  if (item.itemName != null) ...[
+                    const SizedBox(height: HulamSpace.xs),
+                    Text(item.reference, style: muted),
+                  ],
+                  const SizedBox(height: HulamSpace.sm),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_today_outlined,
+                        size: 16,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: HulamSpace.sm),
+                      Expanded(
+                        child: Text(
+                          '${formatDate(item.startDate)} – '
+                          '${formatDate(item.endDate)}',
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: HulamSpace.md),
+                  HulamNotchMeter(
+                    currentStep: item.currentStep,
+                    isOverdue: item.isOverdue,
+                    isDeclined: item.isDeclined,
+                    height: 5,
+                  ),
+                  if (item.isOverdue) ...[
+                    const SizedBox(height: HulamSpace.sm),
+                    const HulamStatusChip(
+                      label: 'Overdue',
+                      tone: HulamTone.danger,
+                      icon: Icons.warning_amber_rounded,
+                    ),
+                  ],
+                  if (item.returnDueAt case final String due) ...[
+                    const SizedBox(height: HulamSpace.sm),
+                    Text('Return due ${formatTimestamp(due)}', style: muted),
+                  ],
+                  if (item.releasedAt case final String released)
+                    Text('Released ${formatTimestamp(released)}', style: muted),
+                  if (item.returnedAt case final String returned)
+                    Text('Returned ${formatTimestamp(returned)}', style: muted),
+                  const SizedBox(height: HulamSpace.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          item.isAwaitingDeposit
+                              ? 'Step 2 of 4 · Deposit unlocks Release'
+                              : item.isHistory
+                              ? 'View handover record'
+                              : 'Open Handover Pass',
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: item.isOverdue
+                                ? status.foreground[HulamTone.danger]
+                                : forest,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward_rounded,
+                        size: 18,
+                        color: item.isOverdue
+                            ? status.foreground[HulamTone.danger]
+                            : forest,
+                      ),
+                    ],
+                  ),
+                  if (primaryAction != null || item.canDecline) ...[
+                    const SizedBox(height: HulamSpace.md),
+                    Wrap(
+                      spacing: HulamSpace.sm,
+                      runSpacing: HulamSpace.sm,
+                      children: [
+                        if (primaryAction case (final label, final action))
+                          FilledButton(
+                            onPressed: _declining
+                                ? null
+                                : () => _advance(item.requestId, action),
+                            child: Text(label),
+                          ),
+                        if (item.canDecline)
+                          OutlinedButton(
+                            onPressed: _declining
+                                ? null
+                                : () => _decline(item.requestId),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: theme.colorScheme.error,
+                            ),
+                            child: const Text('Decline'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _QueueFilterBar extends StatelessWidget {
+  const _QueueFilterBar({
+    required this.selected,
+    required this.allCount,
+    required this.yourTurnCount,
+    required this.waitingCount,
+    required this.historyCount,
+    required this.onChanged,
+  });
+
+  final _ActivityQueueTab selected;
+  final int allCount;
+  final int yourTurnCount;
+  final int waitingCount;
+  final int historyCount;
+  final ValueChanged<_ActivityQueueTab> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget chip(_ActivityQueueTab tab, String label) {
+      final active = selected == tab;
+      return ChoiceChip(
+        label: Text(label),
+        selected: active,
+        onSelected: (_) => onChanged(tab),
+        selectedColor: forest,
+        labelStyle: TextStyle(
+          color: active ? Colors.white : const Color(0xff505e56),
+          fontWeight: FontWeight.w700,
+        ),
+      );
+    }
+
+    return Wrap(
+      spacing: HulamSpace.sm,
+      runSpacing: HulamSpace.xs,
+      children: [
+        chip(_ActivityQueueTab.all, 'All ($allCount)'),
+        chip(_ActivityQueueTab.yourTurn, 'Your turn ($yourTurnCount)'),
+        chip(_ActivityQueueTab.waiting, 'Waiting ($waitingCount)'),
+        chip(_ActivityQueueTab.history, 'History ($historyCount)'),
+      ],
     );
   }
 }

@@ -1,0 +1,176 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:hulam/resident_handover_pass.dart';
+import 'package:hulam/resident_request_history.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+void main() {
+  testWidgets(
+    'owner sees locked release bridge until confirming deposit in Handover Pass',
+    (tester) async {
+      final rpcCalls = <String>[];
+      var depositConfirmed = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/advance_equipment_request') {
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              rpcCalls.add(body['action'] as String);
+              depositConfirmed = true;
+              return _jsonResponse(request, {});
+            }
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              return _jsonResponse(request, {
+                'request_id': 91,
+                'request_type': 'rent',
+                'request_status': 'approved',
+                'requested_start_date': '2026-11-28',
+                'requested_end_date': '2026-11-29',
+                'equipment_transactions': [
+                  {
+                    'transaction_status': 'awaiting_release',
+                    'deposit_confirmed_at': depositConfirmed
+                        ? '2026-11-24T14:00:00Z'
+                        : null,
+                    'return_due_at': '2026-11-29T15:59:00Z',
+                  },
+                ],
+                'equipment_listings': {'item_name': 'Heavy-Duty Folding Table'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final initialData = HandoverPassData.fromRow({
+        'request_id': 91,
+        'request_type': 'rent',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'deposit_confirmed_at': null,
+            'return_due_at': '2026-11-29T15:59:00Z',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Heavy-Duty Folding Table'},
+      }, isOwner: true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: initialData,
+          ),
+        ),
+      );
+
+      expect(find.text('Your turn · Step 2 of 4'), findsOneWidget);
+      expect(find.text('1. Request approved'), findsOneWidget);
+      expect(
+        find.text(
+          '3. Release item is locked until the owner confirms deposit receipt.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Confirm deposit received'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(rpcCalls, ['confirm_deposit']);
+      expect(find.text('Your turn · Step 3 of 4'), findsOneWidget);
+      expect(find.text('Release item now'), findsOneWidget);
+    },
+  );
+
+  testWidgets('Activity Queue filters tabs and opens Handover Pass on tap', (
+    tester,
+  ) async {
+    const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        httpClient: MockClient((request) async {
+          switch (request.url.path) {
+            case '/rest/v1/user_accounts':
+              return _jsonResponse(request, {'user_id': 42});
+            case '/rest/v1/equipment_requests':
+              return _jsonResponse(request, [
+                {
+                  'request_id': 72,
+                  'request_type': 'rent',
+                  'request_status': 'approved',
+                  'requested_start_date': '2026-11-28',
+                  'requested_end_date': '2026-11-29',
+                  'equipment_transactions': [
+                    {'transaction_status': 'awaiting_release'},
+                  ],
+                  'equipment_listings': {'item_name': 'Garden rake'},
+                },
+                {
+                  'request_id': 71,
+                  'request_type': 'borrow',
+                  'request_status': 'declined',
+                  'requested_start_date': '2026-11-16',
+                  'requested_end_date': '2026-11-17',
+                  'equipment_transactions': [],
+                  'equipment_listings': {'item_name': 'Step ladder'},
+                },
+              ]);
+            default:
+              throw StateError('Unexpected path: ${request.url.path}');
+          }
+        }),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ResidentRequestHistory(
+          client: client,
+          authUserId: authUserId,
+          onBack: () {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Waiting (1)'), findsOneWidget);
+    expect(find.text('History (1)'), findsOneWidget);
+
+    await tester.tap(find.text('Waiting (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Garden rake'), findsOneWidget);
+    expect(find.text('Step ladder'), findsNothing);
+
+    await tester.tap(find.text('Garden rake'));
+    await tester.pumpAndSettle();
+    expect(find.text('Waiting on owner · Step 2 of 4'), findsOneWidget);
+    expect(find.text('Refresh handover status'), findsOneWidget);
+  });
+}
+
+http.Response _jsonResponse(
+  http.Request request,
+  Object body, [
+  int statusCode = 200,
+]) => http.Response(
+  jsonEncode(body),
+  statusCode,
+  headers: {'content-type': 'application/json'},
+  request: request,
+);
