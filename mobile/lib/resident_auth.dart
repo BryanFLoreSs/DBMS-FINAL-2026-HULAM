@@ -188,152 +188,219 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     }
     return Scaffold(
+      backgroundColor: const Color(0xfff3f4f2),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.all(HulamSpace.xl),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Align(
-                    alignment: Alignment.centerLeft,
-                    child: ResidentBrandMark(),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'HULAM',
-                    style: theme.textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 28),
-                  if (_celebrate)
-                    const Column(
-                      children: [
-                        HulamSuccessCheck(),
-                        SizedBox(height: HulamSpace.md),
-                        Text('Welcome back! Opening your account…'),
-                      ],
-                    )
-                  else if (session == null) ...[
-                    AnimatedSwitcher(
-                      duration: HulamMotion.of(context, HulamMotion.medium),
-                      child: Text(
-                        _resettingPassword
-                            ? 'Reset your password'
-                            : (_creatingAccount
-                                  ? 'Create an account'
-                                  : 'Sign in'),
-                        key: ValueKey('$_resettingPassword$_creatingAccount'),
-                        style: Theme.of(context).textTheme.titleLarge,
+                  Row(
+                    children: [
+                      const ResidentBrandMark(size: 48),
+                      const SizedBox(width: HulamSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'HULAM',
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                color: forest,
+                              ),
+                            ),
+                            Text(
+                              'Barangay 10 · Equipment Sharing',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
+                    ],
+                  ),
+                  const SizedBox(height: HulamSpace.xl),
+                  Container(
+                    padding: const EdgeInsets.all(HulamSpace.xl),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xffdde3de)),
                     ),
-                    const SizedBox(height: 16),
-                    HulamShake(trigger: _shake, child: _signInForm()),
-                  ] else
-                    Text('Signed in as ${session.user.email ?? 'HULAM user'}'),
-                  // Progress and messages grow into place instead of jumping.
-                  AnimatedSize(
-                    duration: HulamMotion.of(context, HulamMotion.medium),
-                    curve: HulamMotion.enter,
-                    alignment: Alignment.topCenter,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (_step case final step? when !_celebrate)
-                          Padding(
-                            padding: const EdgeInsets.only(top: HulamSpace.lg),
-                            child: HulamStepProgress(
-                              steps: _steps,
-                              current: step,
-                              failed: _failed,
+                        if (_celebrate)
+                          const Column(
+                            children: [
+                              HulamSuccessCheck(),
+                              SizedBox(height: HulamSpace.md),
+                              Text('Welcome back! Opening your account…'),
+                            ],
+                          )
+                        else if (session == null) ...[
+                          AnimatedSwitcher(
+                            duration: HulamMotion.of(
+                              context,
+                              HulamMotion.medium,
                             ),
-                          ),
-                        if (error != null)
-                          Padding(
-                            padding: const EdgeInsets.only(top: HulamSpace.md),
-                            child: _Banner(
-                              message: error,
-                              tone: HulamTone.danger,
-                            ),
-                          ),
-                        if (!configured)
-                          Padding(
-                            padding: const EdgeInsets.only(top: HulamSpace.md),
                             child: Text(
-                              'Connect Supabase to enable sign-in.',
-                              style: theme.textTheme.bodySmall,
+                              _resettingPassword
+                                  ? 'Reset your password'
+                                  : (_creatingAccount
+                                        ? 'Create an account'
+                                        : 'Sign in'),
+                              key: ValueKey(
+                                '$_resettingPassword$_creatingAccount',
+                              ),
+                              style: theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
-                        if (_notice case final notice?)
-                          Padding(
-                            padding: const EdgeInsets.only(top: HulamSpace.md),
-                            child: _Banner(
-                              message: notice,
-                              tone: HulamTone.success,
+                          const SizedBox(height: HulamSpace.xs),
+                          Text(
+                            _resettingPassword
+                                ? 'We will send a password reset link to your email.'
+                                : _creatingAccount
+                                ? 'Use your email to borrow or lend tools in Barangay 10.'
+                                : 'Borrow tools, track handovers, or manage your listings.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              height: 1.45,
                             ),
+                          ),
+                          const SizedBox(height: HulamSpace.lg),
+                          HulamShake(trigger: _shake, child: _signInForm()),
+                        ] else
+                          Text(
+                            'Signed in as ${session.user.email ?? 'HULAM user'}',
+                          ),
+                        // Progress and messages grow into place instead of jumping.
+                        AnimatedSize(
+                          duration: HulamMotion.of(context, HulamMotion.medium),
+                          curve: HulamMotion.enter,
+                          alignment: Alignment.topCenter,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (_step case final step? when !_celebrate)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: HulamSpace.lg,
+                                  ),
+                                  child: HulamStepProgress(
+                                    steps: _steps,
+                                    current: step,
+                                    failed: _failed,
+                                  ),
+                                ),
+                              if (error != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: HulamSpace.md,
+                                  ),
+                                  child: _Banner(
+                                    message: error,
+                                    tone: HulamTone.danger,
+                                  ),
+                                ),
+                              if (!configured)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: HulamSpace.md,
+                                  ),
+                                  child: Text(
+                                    'Connect Supabase to enable sign-in.',
+                                    style: theme.textTheme.bodySmall,
+                                  ),
+                                ),
+                              if (_notice case final notice?)
+                                Padding(
+                                  padding: const EdgeInsets.only(
+                                    top: HulamSpace.md,
+                                  ),
+                                  child: _Banner(
+                                    message: notice,
+                                    tone: HulamTone.success,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: HulamSpace.lg),
+                        SizedBox(
+                          height: 52,
+                          child: FilledButton(
+                            onPressed: _busy || !configured || _celebrate
+                                ? null
+                                : _submit,
+                            child: _ButtonLabel(
+                              busy: _busy,
+                              label: session == null
+                                  ? (_resettingPassword
+                                        ? (_busy
+                                              ? 'Sending…'
+                                              : 'Send reset link')
+                                        : _creatingAccount
+                                        ? (_busy
+                                              ? 'Creating account…'
+                                              : 'Create account')
+                                        : (_busy ? 'Signing in…' : 'Sign in'))
+                                  : (_busy ? 'Signing out…' : 'Sign out'),
+                            ),
+                          ),
+                        ),
+                        if (session == null && configured) ...[
+                          const SizedBox(height: HulamSpace.sm),
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                    if (_resettingPassword) {
+                                      _resettingPassword = false;
+                                    } else {
+                                      _creatingAccount = !_creatingAccount;
+                                    }
+                                    _password.clear();
+                                    _form.currentState?.reset();
+                                    _error = null;
+                                    _notice = null;
+                                  }),
+                            child: Text(
+                              _creatingAccount || _resettingPassword
+                                  ? 'Back to sign in'
+                                  : 'Create an account',
+                            ),
+                          ),
+                        ],
+                        if (session == null &&
+                            configured &&
+                            widget.onResetPassword != null &&
+                            !_creatingAccount &&
+                            !_resettingPassword)
+                          TextButton(
+                            onPressed: _busy
+                                ? null
+                                : () => setState(() {
+                                    _resettingPassword = true;
+                                    _password.clear();
+                                    _error = null;
+                                    _notice = null;
+                                  }),
+                            child: const Text('Forgot password?'),
                           ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _busy || !configured || _celebrate
-                        ? null
-                        : _submit,
-                    child: _ButtonLabel(
-                      busy: _busy,
-                      label: session == null
-                          ? (_resettingPassword
-                                ? (_busy ? 'Sending…' : 'Send reset link')
-                                : _creatingAccount
-                                ? (_busy
-                                      ? 'Creating account…'
-                                      : 'Create account')
-                                : (_busy ? 'Signing in…' : 'Sign in'))
-                          : (_busy ? 'Signing out…' : 'Sign out'),
-                    ),
-                  ),
-                  if (session == null && configured)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              if (_resettingPassword) {
-                                _resettingPassword = false;
-                              } else {
-                                _creatingAccount = !_creatingAccount;
-                              }
-                              _password.clear();
-                              _form.currentState?.reset();
-                              _error = null;
-                              _notice = null;
-                            }),
-                      child: Text(
-                        _creatingAccount || _resettingPassword
-                            ? 'Back to sign in'
-                            : 'Create an account',
-                      ),
-                    ),
-                  if (session == null &&
-                      configured &&
-                      widget.onResetPassword != null &&
-                      !_creatingAccount &&
-                      !_resettingPassword)
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () => setState(() {
-                              _resettingPassword = true;
-                              _password.clear();
-                              _error = null;
-                              _notice = null;
-                            }),
-                      child: const Text('Forgot password?'),
-                    ),
                 ],
               ),
             ),
