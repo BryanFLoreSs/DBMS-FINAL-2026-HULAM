@@ -173,6 +173,12 @@ function LoginForm({ client, onForgot }) {
 
 function ReviewForm({ listing, onSubmit, busy }) {
   const [outcome, setOutcome] = useState('');
+  const ctaClass = outcome === 'rejected' ? 'danger-solid' : 'primary';
+  const ctaLabel = outcome === 'approved'
+    ? 'Approve and publish'
+    : outcome === 'rejected'
+      ? 'Reject listing'
+      : 'Choose a decision';
   return (
     <form className="review" onSubmit={event => {
       event.preventDefault();
@@ -181,16 +187,46 @@ function ReviewForm({ listing, onSubmit, busy }) {
     }}>
       <fieldset>
         <legend>Decision</legend>
-        <label className="choice"><input type="radio" name="outcome" value="approved" required
-          checked={outcome === 'approved'} onChange={() => setOutcome('approved')} /> Approve and publish</label>
-        <label className="choice"><input type="radio" name="outcome" value="rejected"
-          checked={outcome === 'rejected'} onChange={() => setOutcome('rejected')} /> Reject</label>
+        <div className="decision-grid">
+          <label className={`choice${outcome === 'approved' ? ' selected' : ''}`}>
+            <input type="radio" name="outcome" value="approved" required
+              checked={outcome === 'approved'} onChange={() => setOutcome('approved')} /> Approve and publish
+          </label>
+          <label className={`choice${outcome === 'rejected' ? ' selected-danger' : ''}`}>
+            <input type="radio" name="outcome" value="rejected"
+              checked={outcome === 'rejected'} onChange={() => setOutcome('rejected')} /> Reject
+          </label>
+        </div>
       </fieldset>
       <label>Notes {outcome === 'rejected' ? <span className="hint">(required, say why it was rejected)</span> : <span className="hint">(optional)</span>}
         <textarea name="notes" rows={2} required={outcome === 'rejected'} />
       </label>
-      <button className="primary" disabled={busy || !outcome}>Submit review</button>
+      <button className={ctaClass} disabled={busy || !outcome}>{ctaLabel}</button>
     </form>
+  );
+}
+
+function PhotoThumb({ photo, itemName, index }) {
+  const [broken, setBroken] = useState(false);
+  return (
+    <a
+      className="photo-link"
+      href={photo.signedUrl}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Open ${itemName} photo ${index + 1}`}
+    >
+      {broken ? (
+        <span className="photo-fallback">Photo unavailable</span>
+      ) : (
+        <img
+          src={photo.signedUrl}
+          alt={`${itemName} photo ${index + 1}`}
+          loading="lazy"
+          onError={() => setBroken(true)}
+        />
+      )}
+    </a>
   );
 }
 
@@ -243,16 +279,12 @@ function ListingPhotos({ client, listingId, itemName, refreshKey }) {
   return (
     <div className="photo-strip">
       {photos.map((photo, index) => (
-        <a
+        <PhotoThumb
           key={photo.path || photo.signedUrl}
-          className="photo-link"
-          href={photo.signedUrl}
-          target="_blank"
-          rel="noreferrer"
-          aria-label={`Open ${itemName} photo ${index + 1}`}
-        >
-          <img src={photo.signedUrl} alt={`${itemName} photo ${index + 1}`} loading="lazy" />
-        </a>
+          photo={photo}
+          itemName={itemName}
+          index={index}
+        />
       ))}
     </div>
   );
@@ -272,6 +304,12 @@ function readAdminPrefs() {
       listingFilter: ['pending', 'all'].includes(parsed.listingFilter)
         ? parsed.listingFilter
         : 'pending',
+      accountFilter: ['all', 'active', 'inactive'].includes(parsed.accountFilter)
+        ? parsed.accountFilter
+        : 'all',
+      txFilter: ['all', 'attention', 'completed'].includes(parsed.txFilter)
+        ? parsed.txFilter
+        : 'all',
     };
   } catch {
     return {};
@@ -313,6 +351,8 @@ function App() {
   const [checking, setChecking] = useState(true);
   const [section, setSection] = useState(initialPrefs.section || 'accounts');
   const [listingFilter, setListingFilter] = useState(initialPrefs.listingFilter || 'pending');
+  const [accountFilter, setAccountFilter] = useState(initialPrefs.accountFilter || 'all');
+  const [txFilter, setTxFilter] = useState(initialPrefs.txFilter || 'all');
   const [categoryNames, setCategoryNames] = useState({});
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
@@ -410,8 +450,8 @@ function App() {
   }
 
   useEffect(() => {
-    writeAdminPrefs({ section, listingFilter });
-  }, [section, listingFilter]);
+    writeAdminPrefs({ section, listingFilter, accountFilter, txFilter });
+  }, [section, listingFilter, accountFilter, txFilter]);
 
   function changeSection(name) {
     if (name === section) return;
@@ -505,15 +545,36 @@ function App() {
       <button onClick={() => client.auth.signOut()}>Sign out</button>{messages}</div>
   </main>;
 
+  const activeAccounts = section === 'accounts' ? rows.filter(row => row.account_status === 'active').length : 0;
+  const inactiveAccounts = section === 'accounts' ? rows.length - activeAccounts : 0;
+  const accountRows = section === 'accounts'
+    ? (accountFilter === 'all' ? rows : rows.filter(row => row.account_status === accountFilter))
+    : rows;
+
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
   const listingRows = section === 'listings' && listingFilter === 'pending'
     ? rows.filter(row => reviewOf(row) === 'pending') : rows;
-  const shown = section === 'listings' ? listingRows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE) : rows;
+
+  const txAttentionCount = section === 'transactions' ? rows.filter(row => row.transaction_status !== 'returned').length : 0;
+  const txCompletedCount = section === 'transactions' ? rows.length - txAttentionCount : 0;
+  const txRows = section === 'transactions'
+    ? (txFilter === 'attention'
+      ? rows.filter(row => row.transaction_status !== 'returned')
+      : txFilter === 'completed'
+        ? rows.filter(row => row.transaction_status === 'returned')
+        : rows)
+    : rows;
+
+  const shown = section === 'listings'
+    ? listingRows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+    : section === 'accounts'
+      ? accountRows
+      : txRows;
   const hasNext = section === 'listings' ? listingRows.length > (page + 1) * PAGE_SIZE : rows.length === PAGE_SIZE;
   const emptyText = {
-    accounts: 'No resident accounts yet.',
+    accounts: accountFilter === 'all' ? 'No resident accounts yet.' : `No ${accountFilter} accounts on this page.`,
     listings: listingFilter === 'pending' ? 'No listings are waiting for review.' : 'No listings yet.',
-    transactions: 'No transactions yet.',
+    transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions on this page.',
   }[section];
 
   return <><a className="skip-link" href="#records">Skip to records</a><main>
@@ -530,10 +591,28 @@ function App() {
       <button onClick={() => { setNotice(''); setRefresh(value => value + 1); }} disabled={busy}>Refresh</button>
     </div>
 
+    {section === 'accounts' && <div className="segmented" role="group" aria-label="Filter accounts">
+      <button aria-pressed={accountFilter === 'all'} onClick={() => setAccountFilter('all')}>
+        All{busy ? '' : ` (${rows.length})`}</button>
+      <button aria-pressed={accountFilter === 'active'} onClick={() => setAccountFilter('active')}>
+        Active{busy ? '' : ` (${activeAccounts})`}</button>
+      <button aria-pressed={accountFilter === 'inactive'} onClick={() => setAccountFilter('inactive')}>
+        Inactive{busy ? '' : ` (${inactiveAccounts})`}</button>
+    </div>}
+
     {section === 'listings' && <div className="segmented" role="group" aria-label="Show listings">
       <button aria-pressed={listingFilter === 'pending'} onClick={() => { setListingFilter('pending'); setPage(0); }}>
         Needs review{busy ? '' : ` (${pendingCount})`}</button>
       <button aria-pressed={listingFilter === 'all'} onClick={() => { setListingFilter('all'); setPage(0); }}>All listings</button>
+    </div>}
+
+    {section === 'transactions' && <div className="segmented" role="group" aria-label="Filter transactions">
+      <button aria-pressed={txFilter === 'all'} onClick={() => setTxFilter('all')}>
+        All{busy ? '' : ` (${rows.length})`}</button>
+      <button aria-pressed={txFilter === 'attention'} onClick={() => setTxFilter('attention')}>
+        Needs attention{busy ? '' : ` (${txAttentionCount})`}</button>
+      <button aria-pressed={txFilter === 'completed'} onClick={() => setTxFilter('completed')}>
+        Completed{busy ? '' : ` (${txCompletedCount})`}</button>
     </div>}
 
     {messages}
@@ -548,13 +627,17 @@ function App() {
       <p>{emptyText}</p>
     </div>}
 
-    <div className="records" id="records" tabIndex={-1} aria-busy={busy || undefined}>{shown.map(row => {
-      if (section === 'accounts') return <article key={row.user_id}>
-        <div className="row"><h2>{row.full_name}</h2><Badge value={row.account_status} /></div>
-        <p className="muted">Resident</p>
-        <button disabled={busy} className={row.account_status === 'active' ? 'danger' : ''} onClick={() => toggleAccount(row)}>
-          {row.account_status === 'active' ? 'Deactivate' : 'Activate'}</button>
-      </article>;
+    <div className={`records${shown.length === 1 ? ' single' : ''}`} id="records" tabIndex={-1} aria-busy={busy || undefined}>{shown.map(row => {
+      if (section === 'accounts') {
+        const isActive = row.account_status === 'active';
+        return <article key={row.user_id} className="account-card">
+          <div className="row"><h2>{row.full_name}</h2><Badge value={row.account_status} /></div>
+          <div className="account-actions">
+            <button disabled={busy} className={isActive ? 'quiet' : 'primary'} onClick={() => toggleAccount(row)}>
+              {isActive ? 'Deactivate' : 'Activate'}</button>
+          </div>
+        </article>;
+      }
 
       if (section === 'listings') {
         const review = reviewOf(row);
@@ -583,22 +666,26 @@ function App() {
 
       const request = row.equipment_requests || {};
       const listing = request.equipment_listings || {};
-      const overdue = row.transaction_status === 'released' && new Date(row.return_due_at) < new Date();
+      const pastDue = new Date(row.return_due_at) < new Date();
+      const overdue = row.transaction_status === 'released' && pastDue;
+      const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
       return <article key={row.transaction_id}>
         <div className="row"><h2>{listing.item_name || 'Equipment'}</h2>
           <Badge value={overdue ? 'overdue' : row.transaction_status} /></div>
         <p className="muted">{request.requester?.full_name || 'Borrower'} from {listing.owner?.full_name || 'owner'} · {request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</p>
         {request.requested_start_date && <p>{dateRange(request.requested_start_date, request.requested_end_date)}</p>}
-        {row.agreed_rental_fee != null && <p>Agreed fee {peso.format(row.agreed_rental_fee)}</p>}
+        {row.agreed_rental_fee != null && <p className="fee">Agreed fee {peso.format(row.agreed_rental_fee)}</p>}
         <dl>
           <dt>Deposit</dt><dd>{row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</dd>
-          <dt>Return due</dt><dd>{manila(row.return_due_at)}</dd>
+          <dt>Return due</dt><dd>{manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</dd>
           {row.released_at && <><dt>Picked up</dt><dd>{manila(row.released_at)}</dd></>}
           {row.returned_at && <><dt>Returned</dt><dd>{manila(row.returned_at)}</dd></>}
         </dl>
-        <p className="ref">Ref #{row.transaction_id} · times in Manila</p>
+        <p className="ref">Ref #{row.transaction_id}</p>
       </article>;
     })}</div>
+
+    {section === 'transactions' && shown.length > 0 && <p className="timezone-note">All timestamps shown in Asia/Manila.</p>}
 
     {(page > 0 || hasNext) && <footer>
       <button disabled={busy || page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
