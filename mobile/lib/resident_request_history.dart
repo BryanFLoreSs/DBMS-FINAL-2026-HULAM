@@ -15,12 +15,14 @@ class ResidentRequestHistory extends StatefulWidget {
     required this.authUserId,
     required this.onBack,
     this.ownerListingId,
+    this.allIncoming = false,
   });
 
   final SupabaseClient client;
   final String authUserId;
   final VoidCallback onBack;
   final int? ownerListingId;
+  final bool allIncoming;
 
   @override
   State<ResidentRequestHistory> createState() => _ResidentRequestHistoryState();
@@ -32,6 +34,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   final List<int?> _pageStarts = [null];
   bool _declining = false;
   _ActivityQueueTab _tab = _ActivityQueueTab.all;
+
+  bool get _isOwnerView => widget.allIncoming || widget.ownerListingId != null;
 
   Future<void> _reload() async {
     final requests = _load();
@@ -59,7 +63,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   Future<PostgrestList> _load() async {
     final after = _pageStarts.last;
     final ownerListingId = widget.ownerListingId;
-    int? requesterId;
+    int? residentId;
     if (ownerListingId == null) {
       final profile = await widget.client
           .from('user_accounts')
@@ -68,7 +72,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
           .eq('account_role', 'resident')
           .eq('account_status', 'active')
           .single();
-      requesterId = profile['user_id'] as int;
+      residentId = profile['user_id'] as int;
     }
 
     final query = widget.client
@@ -79,9 +83,11 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
           'released_at, return_due_at, returned_at, deposit_confirmed_at, '
           'agreed_rental_fee), equipment_listings(item_name)',
         );
-    final filtered = ownerListingId == null
-        ? query.eq('requester_id', requesterId!)
-        : query.eq('listing_id', ownerListingId);
+    final filtered = ownerListingId != null
+        ? query.eq('listing_id', ownerListingId)
+        : widget.allIncoming
+        ? query.neq('requester_id', residentId!)
+        : query.eq('requester_id', residentId!);
     final page = after == null ? filtered : filtered.lt('request_id', after);
     final pageRows = await page
         .order('request_id', ascending: false)
@@ -134,42 +140,63 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     }
   }
 
-  Future<void> _decline(int requestId) async {
+  Future<void> _confirmRequestRpc({
+    required int requestId,
+    required String title,
+    required String confirmLabel,
+    required String rpcName,
+    required String errorMessage,
+  }) async {
     if (_declining) return;
     setState(() => _declining = true);
     try {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Decline this request?'),
+          title: Text(title),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
+              child: const Text('Keep request'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
-              child: const Text('Decline'),
+              child: Text(confirmLabel),
             ),
           ],
         ),
       );
       if (!mounted || confirmed != true) return;
       await widget.client.rpc(
-        'decline_equipment_request',
+        rpcName,
         params: {'target_request_id': requestId},
       );
       if (mounted) await _reload();
     } catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not decline the request.')),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(errorMessage)));
       await _reload();
     } finally {
       if (mounted) setState(() => _declining = false);
     }
   }
+
+  Future<void> _decline(int requestId) => _confirmRequestRpc(
+    requestId: requestId,
+    title: 'Decline this request?',
+    confirmLabel: 'Decline',
+    rpcName: 'decline_equipment_request',
+    errorMessage: 'Could not decline the request.',
+  );
+
+  Future<void> _cancel(int requestId) => _confirmRequestRpc(
+    requestId: requestId,
+    title: 'Cancel this request?',
+    confirmLabel: 'Cancel request',
+    rpcName: 'cancel_equipment_request',
+    errorMessage: 'Could not cancel the request.',
+  );
 
   Future<void> _advance(int requestId, String action) async {
     if (_declining) return;
@@ -205,7 +232,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
 
   @override
   Widget build(BuildContext context) {
-    final isOwner = widget.ownerListingId != null;
+    final isOwner = _isOwnerView;
     return Scaffold(
       appBar: ResidentAppBar(
         title: isOwner ? 'Incoming requests' : 'My requests',
@@ -484,6 +511,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                     currentStep: item.currentStep,
                     isOverdue: item.isOverdue,
                     isDeclined: item.isDeclined,
+                    isCancelled: item.isCancelled,
                     height: 5,
                   ),
                   if (item.returnDueAt case final String due) ...[
@@ -529,7 +557,9 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       ),
                     ),
                   ],
-                  if (primaryAction != null || item.canDecline) ...[
+                  if (primaryAction != null ||
+                      item.canDecline ||
+                      item.canCancel) ...[
                     const SizedBox(height: HulamSpace.md),
                     Row(
                       children: [
@@ -553,6 +583,18 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                               foregroundColor: colors.error,
                             ),
                             child: const Text('Decline'),
+                          ),
+                        if (item.canCancel)
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: _declining
+                                  ? null
+                                  : () => _cancel(item.requestId),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: colors.error,
+                              ),
+                              child: const Text('Cancel request'),
+                            ),
                           ),
                       ],
                     ),

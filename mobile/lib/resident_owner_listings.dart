@@ -47,7 +47,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   String? _saveError;
   bool _saving = false;
   bool _removingBlock = false;
+  bool _togglingStatus = false;
   bool _showRequests = false;
+  bool _showIncomingInbox = false;
+  String _editingStatus = 'active';
   String? _blockError;
 
   @override
@@ -156,6 +159,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _blockedDates = _loadBlockedDates(_editingId!);
       _name = listing['item_name'] as String;
       _description = listing['description'] as String;
+      _editingStatus = (listing['listing_status'] as String?) ?? 'active';
       _originalCategoryId = listing['category_id'] as int?;
       _categoryId = _originalCategoryId;
       _originalRate = listing['rental_rate'] as num?;
@@ -166,6 +170,67 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _saveError = null;
       _blockError = null;
     });
+  }
+
+  Future<void> _toggleListingVisibility() async {
+    final id = _editingId;
+    if (id == null || _togglingStatus || _saving || _removingBlock) return;
+    final hiding = _editingStatus != 'inactive';
+    if (hiding) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Hide this listing?'),
+          content: const Text(
+            'Neighbors will not see it in Explore or send new requests until you make it active again. Existing bookings stay intact.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Hide listing'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || _editingId != id) return;
+    }
+
+    final nextStatus = hiding ? 'inactive' : 'active';
+    setState(() {
+      _togglingStatus = true;
+      _saveError = null;
+    });
+    try {
+      await widget.client.rpc(
+        'set_my_listing_status',
+        params: {'target_listing': id, 'new_status': nextStatus},
+      );
+      if (!mounted || _editingId != id) return;
+      setState(() {
+        _editingStatus = nextStatus;
+        _listings = _load();
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            hiding
+                ? 'Listing hidden from Explore.'
+                : 'Listing is active again.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted || _editingId != id) return;
+      setState(() {
+        _saveError = 'Could not update listing visibility. Try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _togglingStatus = false);
+    }
   }
 
   Future<PostgrestList> _loadBlockedDates(int listingId) async {
@@ -269,6 +334,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     if (id == null ||
         _saving ||
         _removingBlock ||
+        _togglingStatus ||
         !_form.currentState!.validate()) {
       return;
     }
@@ -310,13 +376,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
   @override
   Widget build(BuildContext context) {
-    if (_showRequests || _incomingListingId != null) {
+    if (_showRequests || _showIncomingInbox || _incomingListingId != null) {
       return ResidentRequestHistory(
         client: widget.client,
         authUserId: widget.userId,
         ownerListingId: _incomingListingId,
+        allIncoming: _showIncomingInbox,
         onBack: () => setState(() {
           _showRequests = false;
+          _showIncomingInbox = false;
           _incomingListingId = null;
         }),
       );
@@ -329,7 +397,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             ? IconButton(
                 icon: const BackButtonIcon(),
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: _saving || _removingBlock
+                onPressed: _saving || _removingBlock || _togglingStatus
                     ? null
                     : () => setState(() => _editingId = null),
               )
@@ -338,7 +406,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             ? null
             : [
                 TextButton(
-                  onPressed: widget.signingOut || _saving || _removingBlock
+                  onPressed:
+                      widget.signingOut ||
+                          _saving ||
+                          _removingBlock ||
+                          _togglingStatus
                       ? null
                       : widget.onSignOut,
                   style: TextButton.styleFrom(
@@ -367,6 +439,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
   Widget _homeHeader(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final busy = widget.signingOut;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -447,6 +520,69 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 ),
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: HulamSpace.sm + 2),
+        Material(
+          color: colors.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(HulamRadius.lg),
+            side: BorderSide(color: colors.outlineVariant),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: busy
+                ? null
+                : () => setState(() => _showIncomingInbox = true),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.lg,
+                vertical: HulamSpace.md,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: colors.primaryContainer,
+                      borderRadius: BorderRadius.circular(HulamRadius.sm),
+                    ),
+                    child: Icon(
+                      Icons.inbox_outlined,
+                      size: 20,
+                      color: colors.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: HulamSpace.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Incoming inbox',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          'Review neighbor requests across all your listings',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         HulamSectionHeader(
@@ -727,10 +863,77 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 SizedBox(
                   height: 52,
                   child: FilledButton(
-                    onPressed: _saving || _removingBlock || widget.signingOut
+                    onPressed:
+                        _saving ||
+                            _removingBlock ||
+                            _togglingStatus ||
+                            widget.signingOut
                         ? null
                         : _save,
                     child: Text(_saving ? 'Saving…' : 'Save changes'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: HulamSpace.md),
+          Container(
+            padding: const EdgeInsets.all(HulamSpace.lg),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(HulamRadius.lg),
+              border: Border.all(color: colors.outlineVariant),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Listing visibility',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    HulamStatusChip(
+                      label: _editingStatus == 'inactive' ? 'Hidden' : 'Active',
+                      tone: _editingStatus == 'inactive'
+                          ? HulamTone.neutral
+                          : HulamTone.success,
+                      icon: _editingStatus == 'inactive'
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: HulamSpace.xs),
+                Text(
+                  _editingStatus == 'inactive'
+                      ? 'Hidden listings do not appear in Explore and cannot receive new requests.'
+                      : 'Active listings can be browsed in Explore once approved by an admin.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.md),
+                OutlinedButton.icon(
+                  onPressed: _saving || _removingBlock || _togglingStatus
+                      ? null
+                      : _toggleListingVisibility,
+                  icon: Icon(
+                    _editingStatus == 'inactive'
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 18,
+                  ),
+                  label: Text(
+                    _togglingStatus
+                        ? 'Updating…'
+                        : _editingStatus == 'inactive'
+                        ? 'Make listing active'
+                        : 'Hide listing',
                   ),
                 ),
               ],
