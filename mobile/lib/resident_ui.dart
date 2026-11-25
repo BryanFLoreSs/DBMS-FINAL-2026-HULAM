@@ -36,19 +36,19 @@ class HulamStatusChip extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: HulamSpace.md - 2,
-          vertical: HulamSpace.xs,
+          horizontal: HulamSpace.sm + 1,
+          vertical: 3,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon ?? defaultIcon(tone), size: 16, color: foreground),
-            const SizedBox(width: HulamSpace.xs + 2),
+            Icon(icon ?? defaultIcon(tone), size: 14, color: foreground),
+            const SizedBox(width: HulamSpace.xs + 1),
             Flexible(
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
+                    ?.copyWith(color: foreground, fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -139,13 +139,17 @@ class HulamSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: HulamSpace.xl, bottom: HulamSpace.sm),
+    padding: const EdgeInsets.only(top: HulamSpace.lg, bottom: HulamSpace.sm),
     child: Row(
       children: [
         Expanded(
           child: Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
           ),
         ),
         ?trailing,

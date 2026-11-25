@@ -16,7 +16,7 @@ abstract final class HulamSpace {
 /// Corner radius scale.
 abstract final class HulamRadius {
   static const sm = 10.0;
-  static const md = 14.0;
+  static const md = 16.0;
   static const lg = 20.0;
 }
 
@@ -194,6 +194,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
   final base = ThemeData(colorScheme: colors, useMaterial3: true);
   final ink = colors.onSurface;
   final canvas = colors.surfaceContainerLow;
+  final baseLabel = base.textTheme.labelLarge ?? const TextStyle();
   final controlShape = RoundedRectangleBorder(
     borderRadius: BorderRadius.circular(HulamRadius.md),
   );
@@ -209,31 +210,76 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     extensions: [status],
     textTheme: base.textTheme
         .copyWith(
-          displaySmall: const TextStyle(
-            fontSize: 32,
-            height: 1.1,
-            letterSpacing: -1,
-            fontWeight: FontWeight.w800,
-          ),
-          headlineSmall: const TextStyle(
-            fontSize: 24,
-            height: 1.2,
-            fontWeight: FontWeight.w800,
-          ),
-          titleLarge: const TextStyle(
-            fontSize: 20,
-            height: 1.25,
+          displaySmall: (base.textTheme.displaySmall ?? const TextStyle())
+              .copyWith(
+                fontSize: 25,
+                height: 1.18,
+                letterSpacing: -0.5,
+                fontWeight: FontWeight.w700,
+              ),
+          headlineMedium: (base.textTheme.headlineMedium ?? const TextStyle())
+              .copyWith(
+                fontSize: 21,
+                height: 1.22,
+                letterSpacing: -0.4,
+                fontWeight: FontWeight.w700,
+              ),
+          headlineSmall: (base.textTheme.headlineSmall ?? const TextStyle())
+              .copyWith(
+                fontSize: 19,
+                height: 1.26,
+                letterSpacing: -0.3,
+                fontWeight: FontWeight.w700,
+              ),
+          titleLarge: (base.textTheme.titleLarge ?? const TextStyle()).copyWith(
+            fontSize: 17,
+            height: 1.28,
+            letterSpacing: -0.2,
             fontWeight: FontWeight.w700,
           ),
-          titleMedium: const TextStyle(
-            fontSize: 16,
-            height: 1.3,
-            fontWeight: FontWeight.w700,
+          titleMedium: (base.textTheme.titleMedium ?? const TextStyle())
+              .copyWith(
+                fontSize: 14.5,
+                height: 1.34,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
+              ),
+          titleSmall: (base.textTheme.titleSmall ?? const TextStyle()).copyWith(
+            fontSize: 13.5,
+            height: 1.32,
+            fontWeight: FontWeight.w600,
           ),
-          bodyLarge: const TextStyle(fontSize: 16, height: 1.5),
-          bodyMedium: const TextStyle(fontSize: 14, height: 1.45),
-          labelLarge: const TextStyle(
+          bodyLarge: (base.textTheme.bodyLarge ?? const TextStyle()).copyWith(
             fontSize: 14,
+            height: 1.55,
+            fontWeight: FontWeight.w400,
+          ),
+          bodyMedium: (base.textTheme.bodyMedium ?? const TextStyle()).copyWith(
+            fontSize: 13,
+            height: 1.5,
+            fontWeight: FontWeight.w400,
+          ),
+          bodySmall: (base.textTheme.bodySmall ?? const TextStyle()).copyWith(
+            fontSize: 11.5,
+            height: 1.45,
+            fontWeight: FontWeight.w400,
+          ),
+          labelLarge: (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
+            fontSize: 13,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
+          ),
+          labelMedium: (base.textTheme.labelMedium ?? const TextStyle())
+              .copyWith(
+                fontSize: 11.5,
+                height: 1.25,
+                letterSpacing: 0.15,
+                fontWeight: FontWeight.w600,
+              ),
+          labelSmall: (base.textTheme.labelSmall ?? const TextStyle()).copyWith(
+            fontSize: 10.5,
+            height: 1.25,
+            letterSpacing: 0.25,
             fontWeight: FontWeight.w600,
           ),
         )
@@ -244,6 +290,12 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      titleTextStyle: baseLabel.copyWith(
+        color: ink,
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+      ),
     ),
     cardTheme: CardThemeData(
       color: colors.surface,
@@ -266,7 +318,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       indicatorColor: colors.primaryContainer,
       height: 72,
       labelTextStyle: WidgetStatePropertyAll(
-        TextStyle(color: ink, fontWeight: FontWeight.w600),
+        baseLabel.copyWith(color: ink, fontWeight: FontWeight.w600),
       ),
       iconTheme: WidgetStatePropertyAll(
         IconThemeData(color: colors.onPrimaryContainer),
@@ -275,10 +327,17 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: colors.surface,
       selectedColor: colors.primaryContainer,
-      labelStyle: TextStyle(color: ink, fontWeight: FontWeight.w600),
-      secondaryLabelStyle: TextStyle(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+      labelStyle: baseLabel.copyWith(
+        color: ink,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+      ),
+      secondaryLabelStyle: baseLabel.copyWith(
         color: colors.onPrimaryContainer,
-        fontWeight: FontWeight.w700,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
       ),
       side: BorderSide(color: colors.outlineVariant),
       shape: const StadiumBorder(),
@@ -287,24 +346,43 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         minimumSize: buttonSize,
+        padding: const EdgeInsets.symmetric(
+          horizontal: HulamSpace.lg,
+          vertical: HulamSpace.md,
+        ),
         shape: controlShape,
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+        textStyle: baseLabel.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+        ),
       ),
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: buttonSize,
+        padding: const EdgeInsets.symmetric(
+          horizontal: HulamSpace.lg,
+          vertical: HulamSpace.md,
+        ),
         shape: controlShape,
         foregroundColor: colors.primary,
         side: BorderSide(color: colors.outline),
-        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+        textStyle: baseLabel.copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
+        ),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         foregroundColor: colors.primary,
-        textStyle: const TextStyle(fontWeight: FontWeight.w600),
+        textStyle: baseLabel.copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(

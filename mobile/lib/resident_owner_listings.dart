@@ -287,14 +287,21 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     : () => setState(() => _editingId = null),
               )
             : null,
-        actions: [
-          TextButton(
-            onPressed: widget.signingOut || _saving || _removingBlock
-                ? null
-                : widget.onSignOut,
-            child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
-          ),
-        ],
+        actions: editing
+            ? null
+            : [
+                TextButton(
+                  onPressed: widget.signingOut || _saving || _removingBlock
+                      ? null
+                      : widget.onSignOut,
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context)
+                        .colorScheme
+                        .onSurfaceVariant,
+                  ),
+                  child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
+                ),
+              ],
       ),
       body: SafeArea(
         child: Column(
@@ -318,30 +325,34 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Container(
-          padding: const EdgeInsets.all(HulamSpace.lg),
+          padding: const EdgeInsets.symmetric(
+            horizontal: HulamSpace.lg,
+            vertical: HulamSpace.md + 2,
+          ),
           decoration: BoxDecoration(
             color: forest,
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: BorderRadius.circular(HulamRadius.lg),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const ResidentBrandMark(size: 36),
+                  const ResidentBrandMark(size: 32),
                   const SizedBox(width: HulamSpace.sm + 2),
                   Expanded(
                     child: Text(
-                      'Barangay 10 · Malaybalay City',
-                      style: theme.textTheme.labelMedium?.copyWith(
+                      'BARANGAY 10 · MALAYBALAY',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        letterSpacing: 0.7,
                         color: const Color(0xffcde2d6),
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: HulamSpace.md),
+              const SizedBox(height: HulamSpace.sm + 2),
               HulamFadeSlideIn(
                 child: Semantics(
                   header: true,
@@ -349,9 +360,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     'What do you need today?',
                     style: theme.textTheme.headlineSmall?.copyWith(
                       color: Colors.white,
-                      fontWeight: FontWeight.w800,
                     ),
                   ),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                'Borrow free from neighbors or rent for a day.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: const Color(0xffd7e8df),
                 ),
               ),
             ],
@@ -366,7 +383,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 child: _QuickAction(
                   icon: Icons.search,
                   label: 'Explore',
-                  caption: 'Find tools to borrow or rent',
+                  caption: 'Find tools near you',
                   primary: true,
                   onTap: busy ? null : _explore,
                 ),
@@ -376,7 +393,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 child: _QuickAction(
                   icon: Icons.receipt_long_outlined,
                   label: 'My requests',
-                  caption: 'Track your bookings',
+                  caption: 'Active handovers & history',
                   onTap: busy
                       ? null
                       : () => setState(() => _showRequests = true),
@@ -387,9 +404,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         ),
         HulamSectionHeader(
           'Your listings',
-          trailing: TextButton.icon(
+          trailing: FilledButton.tonalIcon(
             onPressed: busy ? null : _addListing,
-            icon: const Icon(Icons.add),
+            style: FilledButton.styleFrom(
+              minimumSize: const Size(0, 40),
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.md,
+                vertical: HulamSpace.sm,
+              ),
+            ),
+            icon: const Icon(Icons.add, size: 18),
             label: const Text('Add listing'),
           ),
         ),
@@ -483,6 +507,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
   Widget _editor(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Form(
       key: _form,
       child: ListView(
@@ -491,9 +516,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           Container(
             padding: const EdgeInsets.all(HulamSpace.lg),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xffdde3de)),
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(HulamRadius.lg),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -501,7 +526,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 Text(
                   'Listing details',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: HulamSpace.md),
@@ -536,6 +561,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     enabled: !_saving,
                     decoration: InputDecoration(
                       labelText: 'Rental rate',
+                      prefixText: '₱ ',
+                      suffixText: '/ $unit',
                       helperText: 'Rate unit: $unit',
                     ),
                     keyboardType: const TextInputType.numberWithOptions(
@@ -569,13 +596,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               ],
             ),
           ),
-          const SizedBox(height: HulamSpace.lg),
+          const SizedBox(height: HulamSpace.md),
           Container(
             padding: const EdgeInsets.all(HulamSpace.lg),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xffdde3de)),
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(HulamRadius.lg),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: ListingPhotos(
               key: ValueKey(_editingId),
@@ -584,13 +611,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               editable: true,
             ),
           ),
-          const SizedBox(height: HulamSpace.lg),
+          const SizedBox(height: HulamSpace.md),
           Container(
             padding: const EdgeInsets.all(HulamSpace.lg),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: const Color(0xffdde3de)),
+              color: colors.surface,
+              borderRadius: BorderRadius.circular(HulamRadius.lg),
+              border: Border.all(color: colors.outlineVariant),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -598,31 +625,34 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 Row(
                   children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Blocked dates',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Approved bookings cannot be blocked over.',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        'Blocked dates',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
+                    const SizedBox(width: HulamSpace.sm),
                     OutlinedButton.icon(
                       onPressed: _saving || _removingBlock ? null : _addBlock,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.md,
+                          vertical: HulamSpace.sm,
+                        ),
+                      ),
                       icon: const Icon(Icons.event_busy_outlined, size: 18),
                       label: const Text('Block dates'),
                     ),
                   ],
+                ),
+                const SizedBox(height: HulamSpace.xs),
+                Text(
+                  'Approved bookings cannot be blocked over.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: HulamSpace.md),
                 if (_blockError case final error?) ...[
@@ -653,37 +683,87 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     }
                     final ranges = snapshot.requireData;
                     if (ranges.isEmpty) {
-                      return Text(
-                        'No blocked dates.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                      return Container(
+                        padding: const EdgeInsets.all(HulamSpace.md),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(HulamRadius.md),
+                        ),
+                        child: Text(
+                          'No blocked dates.',
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
                         ),
                       );
                     }
                     final localizations = MaterialLocalizations.of(context);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final range in ranges)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.calendar_today_outlined,
-                              size: 18,
-                            ),
-                            title: Text(_formatDateRange(localizations, range)),
-                            trailing: TextButton(
-                              onPressed:
-                                  _removingBlock || _saving || widget.signingOut
-                                  ? null
-                                  : () => _confirmBlockRemoval(
-                                      range['availability_id'] as int,
-                                      _editingId!,
+                    return Container(
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(HulamRadius.md),
+                        border: Border.all(
+                          color: colors.outlineVariant.withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final (index, range) in ranges.indexed) ...[
+                            if (index > 0)
+                              Divider(
+                                height: 1,
+                                color: colors.outlineVariant.withValues(
+                                  alpha: 0.7,
+                                ),
+                              ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: HulamSpace.md,
+                                vertical: HulamSpace.xs,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 16,
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  const SizedBox(width: HulamSpace.sm),
+                                  Expanded(
+                                    child: Text(
+                                      _formatDateRange(localizations, range),
+                                      style: theme.textTheme.bodyMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                     ),
-                              child: const Text('Remove block'),
+                                  ),
+                                  TextButton(
+                                    onPressed:
+                                        _removingBlock ||
+                                            _saving ||
+                                            widget.signingOut
+                                        ? null
+                                        : () => _confirmBlockRemoval(
+                                            range['availability_id'] as int,
+                                            _editingId!,
+                                          ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: colors.error,
+                                      minimumSize: const Size(0, 40),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: HulamSpace.sm,
+                                      ),
+                                    ),
+                                    child: const Text('Remove block'),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                      ],
+                          ],
+                        ],
+                      ),
                     );
                   },
                 ),
@@ -755,17 +835,17 @@ class _QuickAction extends StatelessWidget {
         child: InkWell(
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.all(HulamSpace.lg),
+            padding: const EdgeInsets.all(HulamSpace.md),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(icon, color: foreground),
-                const SizedBox(height: HulamSpace.md),
+                Icon(icon, size: 22, color: foreground),
+                const SizedBox(height: HulamSpace.sm + 2),
                 Text(
                   label,
                   style: text.titleMedium?.copyWith(color: foreground),
                 ),
-                const SizedBox(height: HulamSpace.xs),
+                const SizedBox(height: 2),
                 Text(
                   caption,
                   style: text.bodySmall?.copyWith(
@@ -794,29 +874,26 @@ class _ListingCard extends StatelessWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onRequests;
 
-  String get _offer {
+  String get _offerLabel {
     final rate = listing['rental_rate'];
     final rent = rate == null
         ? null
         : '₱${(rate as num).toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/${listing['rate_unit'] ?? 'day'}';
     return switch (listing['offer_type']) {
-      'rent' => 'Rent $rent',
-      'both' => 'Borrow or rent $rent',
-      _ => 'Borrow',
+      'rent' => '$rent · Rent',
+      'both' => '$rent · Borrow or rent',
+      _ => 'Free to borrow',
     };
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final name = listing['item_name'] as String;
     final active = listing['listing_status'] != 'inactive';
     return Card(
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: const BorderSide(color: Color(0xffdde3de)),
-      ),
       child: InkWell(
         onTap: onEdit,
         child: Column(
@@ -839,7 +916,7 @@ class _ListingCard extends StatelessWidget {
                         child: Text(
                           name,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
@@ -855,41 +932,74 @@ class _ListingCard extends StatelessWidget {
                   ),
                   const SizedBox(height: HulamSpace.xs),
                   Text(
+                    _offerLabel,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: HulamSpace.xs + 2),
+                  Text(
                     listing['description'] as String,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.bodyMedium?.copyWith(
-                      height: 1.45,
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: colors.onSurfaceVariant,
                     ),
-                  ),
-                  const SizedBox(height: HulamSpace.sm + 2),
-                  HulamStatusChip(
-                    label: _offer,
-                    tone: HulamTone.info,
-                    icon: Icons.sell_outlined,
                   ),
                 ],
               ),
             ),
-            const Divider(height: 1, color: Color(0xffeaeeeb)),
+            Divider(
+              height: 1,
+              color: colors.outlineVariant.withValues(alpha: 0.65),
+            ),
             Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: HulamSpace.sm,
-                vertical: HulamSpace.xs,
+              padding: const EdgeInsets.fromLTRB(
+                HulamSpace.md,
+                HulamSpace.sm,
+                HulamSpace.md,
+                HulamSpace.md,
               ),
               child: Row(
                 children: [
-                  TextButton.icon(
+                  OutlinedButton.icon(
                     onPressed: onEdit,
-                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HulamSpace.md,
+                        vertical: HulamSpace.sm,
+                      ),
+                      side: BorderSide(color: colors.outlineVariant),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.edit_outlined, size: 17),
                     label: const Text('Edit'),
                   ),
-                  const Spacer(),
-                  TextButton.icon(
-                    onPressed: onRequests,
-                    icon: const Icon(Icons.inbox_outlined, size: 18),
-                    label: const Text('Incoming requests'),
+                  const SizedBox(width: HulamSpace.sm),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: onRequests,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.md,
+                          vertical: HulamSpace.sm,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.inbox_outlined, size: 17),
+                      label: const Text(
+                        'Incoming requests',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ),
                 ],
               ),
