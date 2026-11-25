@@ -6,11 +6,13 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
   const ResidentAppBar({
     super.key,
     required this.title,
+    this.titleWidget,
     this.leading,
     this.actions,
   });
 
   final String title;
+  final Widget? titleWidget;
   final Widget? leading;
   final List<Widget>? actions;
 
@@ -21,7 +23,9 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) => AppBar(
     leading: leading,
     titleSpacing: leading == null ? HulamSpace.lg : 0,
-    title: Text(title, style: Theme.of(context).textTheme.titleLarge),
+    title:
+        titleWidget ??
+        Text(title, style: Theme.of(context).textTheme.titleLarge),
     actions: actions,
   );
 }

@@ -13,16 +13,20 @@ class ResidentRequestHistory extends StatefulWidget {
     super.key,
     required this.client,
     required this.authUserId,
-    required this.onBack,
+    this.onBack,
     this.ownerListingId,
     this.allIncoming = false,
+    this.appBarActions,
+    this.refreshToken = 0,
   });
 
   final SupabaseClient client;
   final String authUserId;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
   final int? ownerListingId;
   final bool allIncoming;
+  final List<Widget>? appBarActions;
+  final int refreshToken;
 
   @override
   State<ResidentRequestHistory> createState() => _ResidentRequestHistoryState();
@@ -36,6 +40,17 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   _ActivityQueueTab _tab = _ActivityQueueTab.all;
 
   bool get _isOwnerView => widget.allIncoming || widget.ownerListingId != null;
+
+  @override
+  void didUpdateWidget(covariant ResidentRequestHistory oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshToken != oldWidget.refreshToken) {
+      _pageStarts
+        ..clear()
+        ..add(null);
+      _reload();
+    }
+  }
 
   Future<void> _reload() async {
     final requests = _load();
@@ -236,11 +251,14 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     return Scaffold(
       appBar: ResidentAppBar(
         title: isOwner ? 'Incoming requests' : 'My requests',
-        leading: IconButton(
-          icon: const BackButtonIcon(),
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: _declining ? null : widget.onBack,
-        ),
+        leading: widget.onBack == null
+            ? null
+            : IconButton(
+                icon: const BackButtonIcon(),
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: _declining ? null : widget.onBack,
+              ),
+        actions: widget.appBarActions,
       ),
       body: SafeArea(
         child: FutureBuilder<PostgrestList>(
