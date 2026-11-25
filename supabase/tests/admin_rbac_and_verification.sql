@@ -47,7 +47,7 @@ DO $$
 DECLARE
     res_id bigint;
 BEGIN
-    SELECT user_id INTO STRICT res_id FROM public.user_accounts WHERE email = 'rbac-resident@example.invalid';
+    SELECT user_id INTO STRICT res_id FROM public.user_accounts WHERE full_name = 'New Resident';
     IF EXISTS (SELECT 1 FROM public.user_accounts WHERE account_role = 'administrator') THEN
         RAISE EXCEPTION 'Web Admin could read System Admin account';
     END IF;
@@ -71,7 +71,7 @@ DO $$
 DECLARE
     res_id bigint;
 BEGIN
-    SELECT user_id INTO STRICT res_id FROM public.user_accounts WHERE email = 'rbac-resident@example.invalid';
+    SELECT user_id INTO STRICT res_id FROM public.user_accounts WHERE full_name = 'New Resident';
     PERFORM public.review_resident_verification(res_id, 'verified', NULL);
 END;
 $$;
