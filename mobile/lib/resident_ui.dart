@@ -139,13 +139,17 @@ class HulamSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: HulamSpace.xl, bottom: HulamSpace.sm),
+    padding: const EdgeInsets.only(top: HulamSpace.lg, bottom: HulamSpace.sm),
     child: Row(
       children: [
         Expanded(
           child: Semantics(
             header: true,
-            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
           ),
         ),
         ?trailing,

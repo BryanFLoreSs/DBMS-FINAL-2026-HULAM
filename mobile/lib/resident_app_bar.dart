@@ -20,6 +20,7 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
   @override
   Widget build(BuildContext context) => AppBar(
     leading: leading,
+    titleSpacing: leading == null ? HulamSpace.lg : 0,
     title: Text(title, style: Theme.of(context).textTheme.titleLarge),
     actions: actions,
   );

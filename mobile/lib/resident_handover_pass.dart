@@ -433,12 +433,31 @@ class _ResidentHandoverPassScreenState
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final status = HulamStatusColors.of(context);
     final data = _data;
     final primaryAction = data.ownerPrimaryAction;
     final tone = data.statusTone;
     final topBg = status.background[tone]!;
     final topFg = status.foreground[tone]!;
+    final completedSteps = <(String, String)>[
+      if (!data.isDeclined && data.currentStep > 1)
+        ('1. Request approved', 'Approved'),
+      if (!data.isDeclined && data.currentStep > 2)
+        (
+          '2. In-person deposit confirmed',
+          data.depositConfirmedAt != null
+              ? _formatTimestamp(context, data.depositConfirmedAt!)
+              : 'Confirmed',
+        ),
+      if (!data.isDeclined && data.currentStep > 3)
+        (
+          '3. Item released',
+          data.releasedAt != null
+              ? _formatTimestamp(context, data.releasedAt!)
+              : 'Released',
+        ),
+    ];
 
     return PopScope(
       canPop: false,
@@ -448,8 +467,9 @@ class _ResidentHandoverPassScreenState
         }
       },
       child: Scaffold(
-        backgroundColor: const Color(0xfff3f4f2),
+        backgroundColor: forest,
         body: SafeArea(
+          bottom: false,
           child: Column(
             children: [
               // High-Contrast Field Pass Header
@@ -458,9 +478,9 @@ class _ResidentHandoverPassScreenState
                 color: forest,
                 padding: const EdgeInsets.fromLTRB(
                   HulamSpace.lg,
-                  HulamSpace.sm,
+                  HulamSpace.xs,
                   HulamSpace.lg,
-                  HulamSpace.xl,
+                  HulamSpace.lg,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -506,7 +526,7 @@ class _ResidentHandoverPassScreenState
                         ),
                       ],
                     ),
-                    const SizedBox(height: HulamSpace.sm),
+                    const SizedBox(height: HulamSpace.xs),
                     HulamNotchMeter(
                       currentStep: data.currentStep,
                       isOverdue: data.isOverdue,
@@ -523,8 +543,10 @@ class _ResidentHandoverPassScreenState
                     ),
                     const SizedBox(height: HulamSpace.md),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
+                          flex: 6,
                           child: _HeaderMetaCard(
                             label: 'Booked dates',
                             value:
@@ -533,6 +555,7 @@ class _ResidentHandoverPassScreenState
                         ),
                         const SizedBox(width: HulamSpace.sm),
                         Expanded(
+                          flex: 5,
                           child: _HeaderMetaCard(
                             label: 'Reference',
                             value: data.reference,
@@ -543,18 +566,18 @@ class _ResidentHandoverPassScreenState
                   ],
                 ),
               ),
-              // Overlapping sheet body with strict 1 → 2 → 3 → 4 chronological flow
+              // Sheet body with strict 1 → 2 → 3 → 4 chronological flow
               Expanded(
-                child: Transform.translate(
-                  offset: const Offset(0, -14),
-                  child: Container(
-                    width: double.infinity,
-                    decoration: const BoxDecoration(
-                      color: Color(0xfff3f4f2),
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(22),
-                      ),
+                child: Container(
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: theme.scaffoldBackgroundColor,
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(24),
                     ),
+                  ),
+                  child: SafeArea(
+                    top: false,
                     child: RefreshIndicator(
                       onRefresh: _refresh,
                       child: ListView(
@@ -565,46 +588,23 @@ class _ResidentHandoverPassScreenState
                           HulamSpace.xl,
                         ),
                         children: [
-                          // Completed steps above the active step (chronological order)
-                          if (!data.isDeclined && data.currentStep > 1)
-                            _CompletedStepPill(
-                              title: '1. Request approved',
-                              subtitle: 'Approved',
-                            ),
-                          if (!data.isDeclined && data.currentStep > 2) ...[
-                            const SizedBox(height: HulamSpace.sm),
-                            _CompletedStepPill(
-                              title: '2. In-person deposit confirmed',
-                              subtitle: data.depositConfirmedAt != null
-                                  ? _formatTimestamp(
-                                      context,
-                                      data.depositConfirmedAt!,
-                                    )
-                                  : 'Confirmed',
-                            ),
-                          ],
-                          if (!data.isDeclined && data.currentStep > 3) ...[
-                            const SizedBox(height: HulamSpace.sm),
-                            _CompletedStepPill(
-                              title: '3. Item released',
-                              subtitle: data.releasedAt != null
-                                  ? _formatTimestamp(context, data.releasedAt!)
-                                  : 'Released',
-                            ),
-                          ],
-                          if (!data.isDeclined && data.currentStep > 1)
+                          if (completedSteps.isNotEmpty) ...[
+                            _CompletedStepsCard(steps: completedSteps),
                             const SizedBox(height: HulamSpace.md),
+                          ],
 
                           // Active Step + Fused Lock Bridge Card
                           Container(
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(18),
+                              color: colors.surface,
+                              borderRadius: BorderRadius.circular(
+                                HulamRadius.lg,
+                              ),
                               border: Border.all(
                                 color: data.isOverdue
                                     ? status.foreground[HulamTone.danger]!
-                                    : forest,
-                                width: 2,
+                                    : colors.primary,
+                                width: 1.5,
                               ),
                             ),
                             clipBehavior: Clip.antiAlias,
@@ -617,7 +617,7 @@ class _ResidentHandoverPassScreenState
                                     width: double.infinity,
                                     color: topBg,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: HulamSpace.md + 2,
+                                      horizontal: HulamSpace.lg,
                                       vertical: HulamSpace.sm + 2,
                                     ),
                                     child: Row(
@@ -664,9 +664,7 @@ class _ResidentHandoverPassScreenState
                                         data.activeStepBody,
                                         style: theme.textTheme.bodyMedium
                                             ?.copyWith(
-                                              color: theme
-                                                  .colorScheme
-                                                  .onSurfaceVariant,
+                                              color: colors.onSurfaceVariant,
                                             ),
                                       ),
                                       if (data.returnDueAt
@@ -680,9 +678,7 @@ class _ResidentHandoverPassScreenState
                                                     ? status
                                                           .foreground[HulamTone
                                                           .danger]
-                                                    : theme
-                                                          .colorScheme
-                                                          .onSurfaceVariant,
+                                                    : colors.onSurfaceVariant,
                                                 fontWeight: FontWeight.w700,
                                               ),
                                         ),
@@ -715,7 +711,9 @@ class _ResidentHandoverPassScreenState
                                               color: status
                                                   .background[HulamTone.danger],
                                               borderRadius:
-                                                  BorderRadius.circular(12),
+                                                  BorderRadius.circular(
+                                                    HulamRadius.sm,
+                                                  ),
                                             ),
                                             child: Text(
                                               err,
@@ -735,7 +733,7 @@ class _ResidentHandoverPassScreenState
                                         final label,
                                         final action,
                                       )) ...[
-                                        const SizedBox(height: HulamSpace.md),
+                                        const SizedBox(height: HulamSpace.lg),
                                         SizedBox(
                                           width: double.infinity,
                                           height: 52,
@@ -743,20 +741,13 @@ class _ResidentHandoverPassScreenState
                                             onPressed: _busy
                                                 ? null
                                                 : () => _advance(action),
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor: forest,
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius:
-                                                    BorderRadius.circular(13),
-                                              ),
-                                            ),
                                             child: Text(
                                               _busy ? 'Saving…' : label,
                                             ),
                                           ),
                                         ),
                                       ] else if (!data.isHistory) ...[
-                                        const SizedBox(height: HulamSpace.md),
+                                        const SizedBox(height: HulamSpace.lg),
                                         SizedBox(
                                           width: double.infinity,
                                           height: 48,
@@ -799,23 +790,23 @@ class _ResidentHandoverPassScreenState
                                   Container(
                                     width: double.infinity,
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: HulamSpace.md + 2,
+                                      horizontal: HulamSpace.lg,
                                       vertical: HulamSpace.md,
                                     ),
-                                    decoration: const BoxDecoration(
-                                      color: Color(0xfff7f9f7),
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerLow,
                                       border: Border(
                                         top: BorderSide(
-                                          color: Color(0xffbfc9c2),
+                                          color: colors.outlineVariant,
                                         ),
                                       ),
                                     ),
                                     child: Row(
                                       children: [
-                                        const Icon(
+                                        Icon(
                                           Icons.lock_outline_rounded,
                                           size: 18,
-                                          color: Color(0xff505e56),
+                                          color: colors.onSurfaceVariant,
                                         ),
                                         const SizedBox(width: HulamSpace.sm),
                                         Expanded(
@@ -823,9 +814,8 @@ class _ResidentHandoverPassScreenState
                                             '3. Release item is locked until the owner confirms deposit receipt.',
                                             style: theme.textTheme.bodySmall
                                                 ?.copyWith(
-                                                  color: const Color(
-                                                    0xff4b5952,
-                                                  ),
+                                                  color:
+                                                      colors.onSurfaceVariant,
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                           ),
@@ -840,7 +830,7 @@ class _ResidentHandoverPassScreenState
                           // Upcoming steps below the active card
                           if (!data.isDeclined && data.currentStep < 4) ...[
                             const SizedBox(height: HulamSpace.md),
-                            _UpcomingStepTile(
+                            const _UpcomingStepTile(
                               stepNumber: 4,
                               title: '4. Mark returned',
                               subtitle: 'Due 11:59 PM on the last booked day. Early return frees remaining dates.',
@@ -888,9 +878,9 @@ class _HeaderMetaCard extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           value,
-          maxLines: 1,
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelLarge
+          style: Theme.of(context).textTheme.labelMedium
               ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
         ),
       ],
@@ -898,54 +888,70 @@ class _HeaderMetaCard extends StatelessWidget {
   );
 }
 
-class _CompletedStepPill extends StatelessWidget {
-  const _CompletedStepPill({required this.title, required this.subtitle});
+class _CompletedStepsCard extends StatelessWidget {
+  const _CompletedStepsCard({required this.steps});
 
-  final String title;
-  final String subtitle;
+  final List<(String title, String subtitle)> steps;
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final status = HulamStatusColors.of(context);
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: HulamSpace.md,
-        vertical: HulamSpace.sm + 2,
-      ),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xffc7e2d1)),
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        border: Border.all(color: colors.outlineVariant),
       ),
-      child: Row(
+      child: Column(
         children: [
-          Container(
-            width: 28,
-            height: 28,
-            decoration: BoxDecoration(
-              color: status.background[HulamTone.success],
-              borderRadius: BorderRadius.circular(8),
+          for (final (index, (title, subtitle)) in steps.indexed) ...[
+            if (index > 0)
+              Divider(
+                height: 1,
+                color: colors.outlineVariant.withValues(alpha: 0.65),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.md + 2,
+                vertical: HulamSpace.sm + 2,
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 26,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: status.background[HulamTone.success],
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.check_rounded,
+                      size: 16,
+                      color: status.foreground[HulamTone.success],
+                    ),
+                  ),
+                  const SizedBox(width: HulamSpace.sm + 2),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: HulamSpace.sm),
+                  Text(
+                    subtitle,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            child: Icon(
-              Icons.check_rounded,
-              size: 16,
-              color: status.foreground[HulamTone.success],
-            ),
-          ),
-          const SizedBox(width: HulamSpace.sm + 2),
-          Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.labelLarge
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
-          Text(
-            subtitle,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
+          ],
         ],
       ),
     );
@@ -964,51 +970,57 @@ class _UpcomingStepTile extends StatelessWidget {
   final String subtitle;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(HulamSpace.md + 2),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: const Color(0xffdde3de)),
-    ),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Container(
-          width: 28,
-          height: 28,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: const Color(0xffeaeeeb),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Text(
-            '$stepNumber',
-            style: Theme.of(context).textTheme.labelMedium
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        const SizedBox(width: HulamSpace.md),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: Theme.of(context).textTheme.labelLarge
-                    ?.copyWith(fontWeight: FontWeight.w700),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(HulamSpace.md + 2),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        border: Border.all(color: colors.outlineVariant),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 28,
+            height: 28,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              '$stepNumber',
+              style: theme.textTheme.labelMedium?.copyWith(
+                fontWeight: FontWeight.w800,
               ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(width: HulamSpace.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 }
