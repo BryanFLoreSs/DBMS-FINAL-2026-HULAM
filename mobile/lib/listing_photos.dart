@@ -117,7 +117,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                     Text(
                       'Listing photos',
                       style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),

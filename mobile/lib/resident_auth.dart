@@ -217,8 +217,9 @@ class _AuthScreenState extends State<AuthScreen> {
                               ),
                             ),
                             Text(
-                              'Barangay 10 · Equipment Sharing',
-                              style: theme.textTheme.bodySmall?.copyWith(
+                              'BARANGAY 10 · TOOL SHARING',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                letterSpacing: 0.7,
                                 color: colors.onSurfaceVariant,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -280,10 +281,10 @@ class _AuthScreenState extends State<AuthScreen> {
                           const SizedBox(height: HulamSpace.xs),
                           Text(
                             _resettingPassword
-                                ? 'We will send a password reset link to your email.'
+                                ? 'Enter your email and we will send a reset link to your inbox.'
                                 : _creatingAccount
-                                ? 'Use your email to borrow or lend tools in Barangay 10.'
-                                : 'Borrow tools, track handovers, or manage your listings.',
+                                ? 'Takes under a minute. Borrow or lend with one resident account.'
+                                : 'Welcome back. Check active handovers or borrow from neighbors.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),

@@ -175,8 +175,8 @@ class HandoverPassData {
   String get activeStepBody {
     if (isOverdue) {
       return isOwner
-          ? 'The 11:59 PM return deadline has passed. Follow up with your neighbor and mark the item returned once it is back in hand.'
-          : 'The 11:59 PM return deadline has passed. Return the item to the owner as soon as possible so they can close this booking.';
+          ? 'Past the 11:59 PM deadline. Follow up with your neighbor and mark it returned once back in hand so your calendar frees up.'
+          : 'Past the 11:59 PM deadline. Return the item to the owner as soon as possible so they can close this booking.';
     }
     if (isReturned) {
       return 'This equipment has been returned and any remaining dates are free again.';
@@ -191,7 +191,7 @@ class HandoverPassData {
             : 'Your request has been sent. Once the owner approves, you can arrange the in-person deposit.',
       2 =>
         isOwner
-            ? 'Deposits are settled face-to-face. Confirm receipt once your neighbor hands it over to unlock item release.'
+            ? 'Once your neighbor hands over the deposit in person, confirm below to unlock item pickup.'
             : 'Hand over the agreed deposit to the owner in person. They will confirm receipt here to unlock pickup.',
       3 =>
         isOwner
@@ -538,7 +538,7 @@ class _ResidentHandoverPassScreenState
                       data.displayTitle,
                       style: theme.textTheme.titleLarge?.copyWith(
                         color: Colors.white,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: HulamSpace.md),
@@ -638,7 +638,7 @@ class _ResidentHandoverPassScreenState
                                             style: theme.textTheme.labelMedium
                                                 ?.copyWith(
                                                   color: topFg,
-                                                  fontWeight: FontWeight.w800,
+                                                  fontWeight: FontWeight.w600,
                                                 ),
                                           ),
                                         ),
@@ -656,7 +656,7 @@ class _ResidentHandoverPassScreenState
                                         data.activeStepHeading,
                                         style: theme.textTheme.titleMedium
                                             ?.copyWith(
-                                              fontWeight: FontWeight.w800,
+                                              fontWeight: FontWeight.w700,
                                             ),
                                       ),
                                       const SizedBox(height: HulamSpace.xs + 2),
@@ -994,7 +994,7 @@ class _UpcomingStepTile extends StatelessWidget {
             child: Text(
               '$stepNumber',
               style: theme.textTheme.labelMedium?.copyWith(
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w600,
               ),
             ),
           ),

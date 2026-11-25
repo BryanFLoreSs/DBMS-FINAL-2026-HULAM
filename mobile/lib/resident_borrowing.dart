@@ -116,7 +116,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       Text(
                         'Equipment details',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 2),
@@ -738,10 +738,7 @@ class _ProductCard extends StatelessWidget {
                       name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontSize: 15,
-                        height: 1.25,
-                      ),
+                      style: theme.textTheme.titleMedium,
                     ),
                     const SizedBox(height: HulamSpace.xs),
                     Text.rich(
@@ -751,7 +748,7 @@ class _ProductCard extends StatelessWidget {
                         text: free ? 'Free borrow' : _price(item),
                         style: theme.textTheme.titleMedium?.copyWith(
                           color: colors.primary,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                         children: [
                           if (!free)
@@ -1032,7 +1029,7 @@ class _ProductPageState extends State<_ProductPage> {
                                       style: theme.textTheme.titleLarge
                                           ?.copyWith(
                                             color: colors.primary,
-                                            fontWeight: FontWeight.w800,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                       children: [
                                         if (_rent)
@@ -1096,19 +1093,19 @@ class _ProductPageState extends State<_ProductPage> {
                                   for (final (index, (icon, text)) in const [
                                     (
                                       Icons.send_outlined,
-                                      'Send your request for these dates.',
+                                      'Send your request — no payment needed today.',
                                     ),
                                     (
                                       Icons.verified_outlined,
-                                      'The owner approves or declines it.',
+                                      'Owner confirms your dates, usually the same day.',
                                     ),
                                     (
                                       Icons.payments_outlined,
-                                      'Settle deposit in person — owner confirms to unlock pickup.',
+                                      'Settle deposit in person — owner unlocks pickup.',
                                     ),
                                     (
                                       Icons.assignment_return_outlined,
-                                      'Return by 11:59 PM (Asia/Manila) on your last day.',
+                                      'Return by 11:59 PM on your last booked day.',
                                     ),
                                   ].indexed)
                                     Padding(
@@ -1241,7 +1238,7 @@ class _ProductPageState extends State<_ProductPage> {
                                 _total ?? 'Free',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   color: colors.primary,
-                                  fontWeight: FontWeight.w800,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ],
@@ -1288,7 +1285,7 @@ class _ProductPageState extends State<_ProductPage> {
                               const SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'No payment now · Owner confirms first · Deposit in person',
+                                  'Free to request · Owner confirms first · Deposit in person',
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: colors.onSurfaceVariant,
                                   ),
@@ -1381,7 +1378,7 @@ class _ReviewSheet extends StatelessWidget {
               style: strong
                   ? theme.textTheme.titleMedium?.copyWith(
                       color: colors.primary,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w700,
                     )
                   : theme.textTheme.bodyLarge,
             ),

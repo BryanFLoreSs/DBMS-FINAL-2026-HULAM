@@ -212,63 +212,72 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         .copyWith(
           displaySmall: (base.textTheme.displaySmall ?? const TextStyle())
               .copyWith(
-                fontSize: 32,
-                height: 1.12,
-                letterSpacing: -0.8,
-                fontWeight: FontWeight.w800,
+                fontSize: 25,
+                height: 1.18,
+                letterSpacing: -0.5,
+                fontWeight: FontWeight.w700,
               ),
           headlineMedium: (base.textTheme.headlineMedium ?? const TextStyle())
               .copyWith(
-                fontSize: 28,
-                height: 1.18,
-                letterSpacing: -0.5,
-                fontWeight: FontWeight.w800,
+                fontSize: 21,
+                height: 1.22,
+                letterSpacing: -0.4,
+                fontWeight: FontWeight.w700,
               ),
           headlineSmall: (base.textTheme.headlineSmall ?? const TextStyle())
               .copyWith(
-                fontSize: 24,
-                height: 1.2,
+                fontSize: 19,
+                height: 1.26,
                 letterSpacing: -0.3,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w700,
               ),
           titleLarge: (base.textTheme.titleLarge ?? const TextStyle()).copyWith(
-            fontSize: 20,
-            height: 1.25,
+            fontSize: 17,
+            height: 1.28,
             letterSpacing: -0.2,
             fontWeight: FontWeight.w700,
           ),
           titleMedium: (base.textTheme.titleMedium ?? const TextStyle())
               .copyWith(
-                fontSize: 16,
-                height: 1.32,
-                fontWeight: FontWeight.w700,
+                fontSize: 14.5,
+                height: 1.34,
+                letterSpacing: -0.1,
+                fontWeight: FontWeight.w600,
               ),
+          titleSmall: (base.textTheme.titleSmall ?? const TextStyle()).copyWith(
+            fontSize: 13.5,
+            height: 1.32,
+            fontWeight: FontWeight.w600,
+          ),
           bodyLarge: (base.textTheme.bodyLarge ?? const TextStyle()).copyWith(
-            fontSize: 16,
-            height: 1.5,
+            fontSize: 14,
+            height: 1.55,
+            fontWeight: FontWeight.w400,
           ),
           bodyMedium: (base.textTheme.bodyMedium ?? const TextStyle()).copyWith(
-            fontSize: 14,
+            fontSize: 13,
             height: 1.5,
+            fontWeight: FontWeight.w400,
           ),
           bodySmall: (base.textTheme.bodySmall ?? const TextStyle()).copyWith(
-            fontSize: 12,
+            fontSize: 11.5,
             height: 1.45,
+            fontWeight: FontWeight.w400,
           ),
           labelLarge: (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
-            fontSize: 14,
+            fontSize: 13,
             height: 1.25,
             fontWeight: FontWeight.w600,
           ),
           labelMedium: (base.textTheme.labelMedium ?? const TextStyle())
               .copyWith(
-                fontSize: 12,
+                fontSize: 11.5,
                 height: 1.25,
-                letterSpacing: 0.2,
+                letterSpacing: 0.15,
                 fontWeight: FontWeight.w600,
               ),
           labelSmall: (base.textTheme.labelSmall ?? const TextStyle()).copyWith(
-            fontSize: 11,
+            fontSize: 10.5,
             height: 1.25,
             letterSpacing: 0.25,
             fontWeight: FontWeight.w600,
@@ -281,6 +290,12 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: false,
+      titleTextStyle: baseLabel.copyWith(
+        color: ink,
+        fontSize: 17,
+        fontWeight: FontWeight.w700,
+        letterSpacing: -0.2,
+      ),
     ),
     cardTheme: CardThemeData(
       color: colors.surface,
@@ -312,12 +327,17 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: colors.surface,
       selectedColor: colors.primaryContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-      labelStyle: baseLabel.copyWith(color: ink, fontWeight: FontWeight.w600),
+      labelStyle: baseLabel.copyWith(
+        color: ink,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
+      ),
       secondaryLabelStyle: baseLabel.copyWith(
         color: colors.onPrimaryContainer,
-        fontWeight: FontWeight.w700,
+        fontSize: 12.5,
+        fontWeight: FontWeight.w600,
       ),
       side: BorderSide(color: colors.outlineVariant),
       shape: const StadiumBorder(),
@@ -332,8 +352,9 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         ),
         shape: controlShape,
         textStyle: baseLabel.copyWith(
-          fontSize: 15,
-          fontWeight: FontWeight.w700,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
         ),
       ),
     ),
@@ -348,8 +369,9 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         foregroundColor: colors.primary,
         side: BorderSide(color: colors.outline),
         textStyle: baseLabel.copyWith(
-          fontSize: 15,
+          fontSize: 14,
           fontWeight: FontWeight.w600,
+          letterSpacing: -0.1,
         ),
       ),
     ),
@@ -357,7 +379,10 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 48),
         foregroundColor: colors.primary,
-        textStyle: baseLabel.copyWith(fontWeight: FontWeight.w600),
+        textStyle: baseLabel.copyWith(
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     ),
     iconButtonTheme: IconButtonThemeData(

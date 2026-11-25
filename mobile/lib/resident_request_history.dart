@@ -373,7 +373,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       item.turnBannerTitle,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: stripFg,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -399,7 +399,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                         child: Text(
                           item.displayTitle,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
@@ -532,7 +532,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                           : 'Open Handover Pass',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: item.isOverdue ? dangerFg : colors.primary,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),

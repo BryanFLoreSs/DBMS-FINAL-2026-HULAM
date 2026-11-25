@@ -342,10 +342,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   const SizedBox(width: HulamSpace.sm + 2),
                   Expanded(
                     child: Text(
-                      'Barangay 10 · Malaybalay City',
-                      style: theme.textTheme.labelMedium?.copyWith(
+                      'BARANGAY 10 · MALAYBALAY',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        letterSpacing: 0.7,
                         color: const Color(0xffcde2d6),
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -365,7 +366,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               ),
               const SizedBox(height: 2),
               Text(
-                'Borrow, rent, or lend tools with neighbors.',
+                'Borrow free from neighbors or rent for a day.',
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: const Color(0xffd7e8df),
                 ),
@@ -382,7 +383,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 child: _QuickAction(
                   icon: Icons.search,
                   label: 'Explore',
-                  caption: 'Borrow or rent tools',
+                  caption: 'Find tools near you',
                   primary: true,
                   onTap: busy ? null : _explore,
                 ),
@@ -392,7 +393,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 child: _QuickAction(
                   icon: Icons.receipt_long_outlined,
                   label: 'My requests',
-                  caption: 'Track your bookings',
+                  caption: 'Active handovers & history',
                   onTap: busy
                       ? null
                       : () => setState(() => _showRequests = true),
@@ -525,7 +526,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 Text(
                   'Listing details',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: HulamSpace.md),
@@ -627,7 +628,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                       child: Text(
                         'Blocked dates',
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
@@ -915,7 +916,7 @@ class _ListingCard extends StatelessWidget {
                         child: Text(
                           name,
                           style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ),
