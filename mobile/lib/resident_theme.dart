@@ -27,10 +27,11 @@ const residentCardRadius = HulamRadius.lg;
 /// "remove animations" setting turns motion off.
 abstract final class HulamMotion {
   static const quick = Duration(milliseconds: 150);
-  static const medium = Duration(milliseconds: 250);
-  static const slow = Duration(milliseconds: 400);
-  static const enter = Curves.easeOutCubic;
-  static const exit = Curves.easeInCubic;
+  static const medium = Duration(milliseconds: 200);
+  static const slow = Duration(milliseconds: 300);
+  static const smooth = Cubic(0.4, 0.0, 0.2, 1.0);
+  static const enter = Cubic(0.32, 0.72, 0.0, 1.0);
+  static const exit = Cubic(0.895, 0.03, 0.685, 0.22);
   static const emphasized = Curves.easeOutBack;
 
   /// [duration], or zero when the user asked for reduced motion.

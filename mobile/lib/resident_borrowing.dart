@@ -672,26 +672,30 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                               ),
                             ),
                       ],
-                      child: Chip(
-                        avatar: Icon(
-                          Icons.category_outlined,
-                          size: 17,
-                          color: _categoryId != null ? colors.primary : null,
+                      child: Semantics(
+                        button: true,
+                        label: 'Category filter: $_selectedCategoryLabel',
+                        child: Chip(
+                          avatar: Icon(
+                            Icons.category_outlined,
+                            size: 17,
+                            color: _categoryId != null ? colors.primary : null,
+                          ),
+                          label: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_selectedCategoryLabel),
+                              const SizedBox(width: 2),
+                              const Icon(Icons.arrow_drop_down, size: 18),
+                            ],
+                          ),
+                          backgroundColor: _categoryId != null
+                              ? colors.primaryContainer.withValues(alpha: 0.45)
+                              : null,
+                          side: _categoryId != null
+                              ? BorderSide(color: colors.primary)
+                              : null,
                         ),
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_selectedCategoryLabel),
-                            const SizedBox(width: 2),
-                            const Icon(Icons.arrow_drop_down, size: 18),
-                          ],
-                        ),
-                        backgroundColor: _categoryId != null
-                            ? colors.primaryContainer.withValues(alpha: 0.45)
-                            : null,
-                        side: _categoryId != null
-                            ? BorderSide(color: colors.primary)
-                            : null,
                       ),
                     ),
                     const SizedBox(width: HulamSpace.sm),

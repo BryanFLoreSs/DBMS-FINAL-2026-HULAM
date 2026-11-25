@@ -18,7 +18,10 @@
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
   --radius-sm: 10px; --radius-md: 14px; --radius-lg: 20px;
   --font: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --ease: cubic-bezier(.2, 0, 0, 1);
+  --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-out-fluid: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-in-quart: cubic-bezier(0.895, 0.03, 0.685, 0.22);
+  --ease: var(--ease-out-fluid);
 
   font-family: var(--font); color: var(--ink); background: var(--canvas);
   font-synthesis: none; -webkit-font-smoothing: antialiased;
@@ -75,8 +78,15 @@ p { line-height: 1.5; overflow-wrap: anywhere; margin: var(--space-2) 0; }
 
 /* Records */
 .records { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); margin: var(--space-4) 0; }
-article { display: flex; flex-direction: column; gap: var(--space-1); transition: border-color 150ms var(--ease); }
-article:hover { border-color: var(--outline); }
+article { display: flex; flex-direction: column; gap: var(--space-1); transition: border-color 150ms var(--ease-smooth); }
+@media (hover: hover) {
+  article:hover { border-color: var(--outline); }
+  .photo-link:hover { border-color: var(--primary); }
+  button:hover:not(:disabled) { background: var(--surface-2); }
+  .tabs button:hover:not(:disabled) { background: var(--surface-2); }
+  button.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.12); }
+  button.danger:hover:not(:disabled) { background: var(--danger-bg); }
+}
 .row { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); }
 .empty { display: grid; justify-items: center; gap: var(--space-2); background: var(--surface); border: 1px dashed var(--outline); border-radius: var(--radius-lg); padding: var(--space-6) var(--space-5); text-align: center; color: var(--muted); }
 .empty svg { color: var(--primary); }
@@ -87,14 +97,14 @@ dd { margin: 0; }
 .photo-note { font-size: 14px; margin: var(--space-2) 0; }
 .photo-error { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-2) 0; }
 .photo-strip { display: flex; gap: var(--space-2); flex-wrap: wrap; margin: var(--space-2) 0; }
-.photo-link { display: block; width: 88px; height: 72px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); flex: none; }
+.photo-link { display: block; width: 88px; height: 72px; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); flex: none; transition: border-color 150ms var(--ease-smooth), transform 150ms var(--ease-smooth); }
 .photo-link img { width: 100%; height: 100%; object-fit: cover; display: block; }
 details { margin-top: var(--space-3); }
-summary { cursor: pointer; color: var(--primary); font-weight: 600; min-height: 24px; }
+summary { cursor: pointer; color: var(--primary); font-weight: 600; min-height: 44px; display: inline-flex; align-items: center; padding: 6px 0; }
 .review { margin-top: var(--space-3); border-top: 1px solid var(--line); padding-top: var(--space-3); }
 fieldset { border: none; padding: 0; margin: 0 0 var(--space-3); }
 legend { font-weight: 600; margin-bottom: var(--space-2); }
-.choice { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); min-height: 32px; }
+.choice { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); min-height: 36px; }
 .choice input { width: auto; margin: 0; accent-color: var(--primary); }
 
 /* Loading placeholders */
@@ -115,36 +125,41 @@ legend { font-weight: 600; margin-bottom: var(--space-2); }
 
 /* Forms and buttons */
 label { display: block; margin-bottom: var(--space-4); font-weight: 600; }
-input, textarea, select { display: block; width: 100%; font: inherit; font-weight: normal; color: var(--ink); background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius-sm); padding: 11px 12px; margin-top: 6px; min-height: 44px; }
+input, textarea, select { display: block; width: 100%; font: inherit; font-weight: normal; color: var(--ink); background: var(--surface); border: 1px solid var(--outline); border-radius: var(--radius-sm); padding: 11px 12px; margin-top: 6px; min-height: 44px; transition: color 150ms var(--ease-smooth), background-color 150ms var(--ease-smooth), border-color 150ms var(--ease-smooth), box-shadow 150ms var(--ease-smooth); }
 input:focus, textarea:focus, select:focus { border-color: var(--primary); }
-button { font: inherit; font-weight: 600; min-height: 44px; padding: 10px 16px; border: 1px solid var(--outline); border-radius: var(--radius-sm); background: var(--surface); color: var(--primary); cursor: pointer; transition: background-color 150ms var(--ease), border-color 150ms var(--ease); touch-action: manipulation; }
-button:hover:not(:disabled) { background: var(--surface-2); }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 10px 16px; border: 1px solid var(--outline); border-radius: var(--radius-sm); background: var(--surface); color: var(--primary); cursor: pointer; transition: color 150ms var(--ease-smooth), background-color 150ms var(--ease-smooth), border-color 150ms var(--ease-smooth), box-shadow 150ms var(--ease-smooth), transform 150ms var(--ease-smooth); touch-action: manipulation; }
 button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
-button.primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.12); }
 button.danger { border-color: var(--danger); color: var(--danger); }
-button.danger:hover:not(:disabled) { background: var(--danger-bg); }
-button.link { border: none; background: none; padding: 6px 0; min-height: 32px; text-decoration: underline; justify-self: start; }
+button.link { border: none; background: none; padding: 8px 0; min-height: 44px; text-decoration: underline; justify-self: start; }
 button:disabled { opacity: .5; cursor: not-allowed; }
+@media (prefers-reduced-motion: no-preference) {
+  button:not(.link):not(:disabled):active,
+  .photo-link:active { transform: scale(0.97); }
+  .tabs button:not(:disabled):active { transform: scale(0.98); }
+  button.link:active { transform: scale(1); }
+}
+:target { scroll-margin-top: 80px; }
+:focus { scroll-margin-top: 80px; scroll-margin-bottom: 60px; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
 /* Sign-in feedback */
 .field { position: relative; display: block; }
 .field input { padding-right: 40px; }
-.field .valid { position: absolute; right: 12px; top: calc(50% + 3px); translate: 0 -50%; color: var(--success); animation: pop 250ms var(--ease) both; }
-.field-error { display: flex; gap: 6px; align-items: flex-start; color: var(--danger); font-weight: 600; font-size: 14px; margin-top: 6px; animation: rise 200ms var(--ease) both; }
+.field .valid { position: absolute; right: 12px; top: calc(50% + 3px); translate: 0 -50%; color: var(--success); animation: pop 200ms var(--ease-out-fluid) both; }
+.field-error { display: flex; gap: 6px; align-items: flex-start; color: var(--danger); font-weight: 600; font-size: 14px; margin-top: 6px; animation: rise 180ms var(--ease-out-fluid) both; }
 .field-error::before { content: "!"; flex: none; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--danger); color: var(--surface); font-size: 12px; font-weight: 800; }
 input[aria-invalid] { border-color: var(--danger); }
 /* Two identical animations so each new error restarts the shake. */
-form.shake-0 { animation: shake-a 400ms var(--ease); }
-form.shake-1 { animation: shake-b 400ms var(--ease); }
-.steps { display: grid; gap: var(--space-2); margin-top: var(--space-2); animation: rise 250ms var(--ease) both; }
+form.shake-0 { animation: shake-a 280ms var(--ease-out-fluid); }
+form.shake-1 { animation: shake-b 280ms var(--ease-out-fluid); }
+.steps { display: grid; gap: var(--space-2); margin-top: var(--space-2); animation: rise 180ms var(--ease-out-fluid) both; }
 .steps .track { height: 6px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
-.steps .fill { height: 100%; background: var(--primary); transform-origin: left; transition: transform 400ms var(--ease), background-color 200ms; }
+.steps .fill { height: 100%; background: var(--primary); transform-origin: left; transition: transform 300ms var(--ease-out-fluid), background-color 200ms var(--ease-smooth); }
 .steps.failed .fill { background: var(--danger); }
-.step-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--primary); animation: rise 250ms var(--ease) both; }
+.step-label { margin: 0; font-size: 14px; font-weight: 600; color: var(--primary); animation: rise 180ms var(--ease-out-fluid) both; }
 .steps.failed .step-label { color: var(--danger); }
 .spinner { display: inline-block; width: 16px; height: 16px; margin-right: 8px; vertical-align: -3px; border: 2.5px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin 700ms linear infinite; }
-.error { animation: rise 250ms var(--ease) both; }
+.error { animation: rise 180ms var(--ease-out-fluid) both; }
 @keyframes spin { to { rotate: 360deg; } }
 @keyframes rise { from { opacity: 0; translate: 0 6px; } }
 @keyframes pop { from { scale: 0; } 70% { scale: 1.15; } }
@@ -152,11 +167,13 @@ form.shake-1 { animation: shake-b 400ms var(--ease); }
 @keyframes shake-b { 20% { translate: -8px; } 40% { translate: 6px; } 60% { translate: -4px; } 80% { translate: 2px; } }
 
 /* Messages */
-.flash { background: var(--success-bg); color: var(--success); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); }
-.error { background: var(--danger-bg); color: var(--danger); padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); }
+.flash, .error { display: flex; align-items: flex-start; gap: 10px; padding: var(--space-3) var(--space-4); border-radius: var(--radius-sm); }
+.flash svg, .error svg { flex: none; margin-top: 2px; }
+.flash { background: var(--success-bg); color: var(--success); }
+.error { background: var(--danger-bg); color: var(--danger); }
 
 footer { display: flex; align-items: center; gap: var(--space-3); justify-content: center; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
