@@ -617,8 +617,8 @@ function App() {
 
     {messages}
     {busy && <p role="status" className="sr-only">Loading…</p>}
-    {busy && !shown.length && <div className="records" aria-hidden="true">
-      {[0, 1, 2].map(key => <article key={key} className="skeleton"><span /><span /><span /><span /></article>)}
+    {busy && !shown.length && <div className="list-surface" aria-hidden="true">
+      {[0, 1, 2, 3].map(key => <div key={key} className="skeleton-row"><span /><span /><span /></div>)}
     </div>}
     {!busy && !error && !shown.length && <div className="empty">
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -627,63 +627,135 @@ function App() {
       <p>{emptyText}</p>
     </div>}
 
-    <div className={`records${shown.length === 1 ? ' single' : ''}`} id="records" tabIndex={-1} aria-busy={busy || undefined}>{shown.map(row => {
-      if (section === 'accounts') {
-        const isActive = row.account_status === 'active';
-        return <article key={row.user_id} className="account-card">
-          <div className="row"><h2>{row.full_name}</h2><Badge value={row.account_status} /></div>
-          <div className="account-actions">
-            <button disabled={busy} className={isActive ? 'quiet' : 'primary'} onClick={() => toggleAccount(row)}>
-              {isActive ? 'Deactivate' : 'Activate'}</button>
-          </div>
-        </article>;
-      }
+    {shown.length > 0 && section === 'accounts' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Resident</th>
+            <th>Status</th>
+            <th className="num">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(row => {
+            const isActive = row.account_status === 'active';
+            return (
+              <tr key={row.user_id}>
+                <td>
+                  <div className="cell-title">{row.full_name}</div>
+                  <div className="cell-sub">ID #{row.user_id}</div>
+                </td>
+                <td><Badge value={row.account_status} /></td>
+                <td className="num">
+                  <button
+                    disabled={busy}
+                    className={`compact ${isActive ? 'quiet' : 'primary'}`}
+                    onClick={() => toggleAccount(row)}
+                  >
+                    {isActive ? 'Deactivate' : 'Activate'}
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>}
 
-      if (section === 'listings') {
-        const review = reviewOf(row);
-        const notes = row.listing_reviews?.[0]?.notes;
-        const categoryName = categoryNames[row.category_id];
-        return <article key={row.listing_id}>
-          <div className="row"><h2>{row.item_name}</h2><Badge value={review} /></div>
-          <p className="muted">
-            Owner · {row.owner?.full_name || 'Unknown'}
-            {categoryName ? ` · ${categoryName}` : ''}
-          </p>
-          <ListingPhotos
-            client={client}
-            listingId={row.listing_id}
-            itemName={row.item_name}
-            refreshKey={refresh}
-          />
-          <p>{row.description}</p>
-          <p><strong>{offerLabel(row)}</strong> · Listing {row.listing_status === 'active' ? 'active' : 'hidden by owner'}</p>
-          {notes && <p className="muted">Review note: {notes}</p>}
-          {review === 'pending'
-            ? <ReviewForm listing={row} onSubmit={submitReview} busy={busy} />
-            : <details><summary>Change decision</summary><ReviewForm listing={row} onSubmit={submitReview} busy={busy} /></details>}
-        </article>;
-      }
+    {shown.length > 0 && section === 'listings' && <div className="list-surface" id="records" tabIndex={-1} aria-busy={busy || undefined}>
+      <ul className="listing-list">
+        {shown.map(row => {
+          const review = reviewOf(row);
+          const notes = row.listing_reviews?.[0]?.notes;
+          const categoryName = categoryNames[row.category_id];
+          return (
+            <li key={row.listing_id} className="listing-row">
+              <div className="listing-main">
+                <div className="row">
+                  <h2>{row.item_name}</h2>
+                  <Badge value={review} />
+                </div>
+                <p className="muted">
+                  Owner · {row.owner?.full_name || 'Unknown'}
+                  {categoryName ? ` · ${categoryName}` : ''}
+                  {' · '}
+                  <strong>{offerLabel(row)}</strong>
+                  {' · '}
+                  Listing {row.listing_status === 'active' ? 'active' : 'hidden by owner'}
+                </p>
+                {row.description && <p>{row.description}</p>}
+                <ListingPhotos
+                  client={client}
+                  listingId={row.listing_id}
+                  itemName={row.item_name}
+                  refreshKey={refresh}
+                />
+                {notes && <p className="muted">Review note: {notes}</p>}
+              </div>
+              <div className="listing-aside">
+                {review === 'pending'
+                  ? <ReviewForm listing={row} onSubmit={submitReview} busy={busy} />
+                  : <details><summary>Change decision</summary><ReviewForm listing={row} onSubmit={submitReview} busy={busy} /></details>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>}
 
-      const request = row.equipment_requests || {};
-      const listing = request.equipment_listings || {};
-      const pastDue = new Date(row.return_due_at) < new Date();
-      const overdue = row.transaction_status === 'released' && pastDue;
-      const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
-      return <article key={row.transaction_id}>
-        <div className="row"><h2>{listing.item_name || 'Equipment'}</h2>
-          <Badge value={overdue ? 'overdue' : row.transaction_status} /></div>
-        <p className="muted">{request.requester?.full_name || 'Borrower'} from {listing.owner?.full_name || 'owner'} · {request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</p>
-        {request.requested_start_date && <p>{dateRange(request.requested_start_date, request.requested_end_date)}</p>}
-        {row.agreed_rental_fee != null && <p className="fee">Agreed fee {peso.format(row.agreed_rental_fee)}</p>}
-        <dl>
-          <dt>Deposit</dt><dd>{row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</dd>
-          <dt>Return due</dt><dd>{manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</dd>
-          {row.released_at && <><dt>Picked up</dt><dd>{manila(row.released_at)}</dd></>}
-          {row.returned_at && <><dt>Returned</dt><dd>{manila(row.returned_at)}</dd></>}
-        </dl>
-        <p className="ref">Ref #{row.transaction_id}</p>
-      </article>;
-    })}</div>
+    {shown.length > 0 && section === 'transactions' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Ref</th>
+            <th>Equipment</th>
+            <th>Borrower &amp; owner</th>
+            <th>Schedule &amp; due</th>
+            <th>Milestones</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(row => {
+            const request = row.equipment_requests || {};
+            const listing = request.equipment_listings || {};
+            const pastDue = new Date(row.return_due_at) < new Date();
+            const overdue = row.transaction_status === 'released' && pastDue;
+            const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
+            return (
+              <tr key={row.transaction_id}>
+                <td className="muted">#{row.transaction_id}</td>
+                <td>
+                  <div className="cell-title">{listing.item_name || 'Equipment'}</div>
+                  <div className="cell-sub">{request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</div>
+                  {row.agreed_rental_fee != null && <div className="fee">{peso.format(row.agreed_rental_fee)}</div>}
+                </td>
+                <td>
+                  <div className="cell-stack">
+                    <span><strong>Borrower:</strong> {request.requester?.full_name || 'Borrower'}</span>
+                    <span><strong>Owner:</strong> {listing.owner?.full_name || 'Owner'}</span>
+                  </div>
+                </td>
+                <td>
+                  <div className="cell-stack">
+                    {request.requested_start_date && <span>{dateRange(request.requested_start_date, request.requested_end_date)}</span>}
+                    <span className="muted">Due {manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</span>
+                  </div>
+                </td>
+                <td>
+                  <div className="cell-stack muted">
+                    <span>Deposit: {row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</span>
+                    {row.released_at && <span>Picked up: {manila(row.released_at)}</span>}
+                    {row.returned_at && <span>Returned: {manila(row.returned_at)}</span>}
+                  </div>
+                </td>
+                <td><Badge value={overdue ? 'overdue' : row.transaction_status} /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>}
 
     {section === 'transactions' && shown.length > 0 && <p className="timezone-note">All timestamps shown in Asia/Manila.</p>}
 
