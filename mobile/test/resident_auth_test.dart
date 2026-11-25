@@ -210,4 +210,59 @@ void main() {
     );
     expect(attempts, isEmpty);
   });
+
+  testWidgets('signup passes full_name metadata when provided', (tester) async {
+    final requests = <http.Request>[];
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        authOptions: const AuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+        httpClient: MockClient((request) async {
+          requests.add(request);
+          return http.Response(
+            jsonEncode({
+              'id': '453831b0-1580-4efe-bd04-c8c43171c930',
+              'aud': 'authenticated',
+              'email': 'marco@example.invalid',
+              'created_at': '2026-11-25T00:00:00Z',
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: AuthScreen(auth: client.auth, session: null, sessionError: false),
+      ),
+    );
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Full name'),
+      'Marco Reyes',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'marco@example.invalid',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'test-password',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.pumpAndSettle();
+
+    expect(requests.single.url.path, '/auth/v1/signup');
+    final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+    expect(body['email'], 'marco@example.invalid');
+    expect(body['data'], containsPair('full_name', 'Marco Reyes'));
+  });
 }

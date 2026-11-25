@@ -76,14 +76,48 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         .select(
           'request_id, request_type, request_status, requested_start_date, '
           'requested_end_date, equipment_transactions(transaction_status, '
-          'released_at, return_due_at, returned_at, deposit_confirmed_at), '
-          'equipment_listings(item_name)',
+          'released_at, return_due_at, returned_at, deposit_confirmed_at, '
+          'agreed_rental_fee), equipment_listings(item_name)',
         );
     final filtered = ownerListingId == null
         ? query.eq('requester_id', requesterId!)
         : query.eq('listing_id', ownerListingId);
     final page = after == null ? filtered : filtered.lt('request_id', after);
-    return page.order('request_id', ascending: false).limit(_pageSize + 1);
+    final pageRows = await page
+        .order('request_id', ascending: false)
+        .limit(_pageSize + 1);
+
+    final ids = [
+      for (final row in pageRows)
+        if (row['request_id'] is int) row['request_id'] as int,
+    ];
+    final namesByRequest = <int, String>{};
+    if (ids.isNotEmpty) {
+      try {
+        final names = await widget.client.rpc<PostgrestList>(
+          'booking_counterpart_names',
+          params: {'target_request_ids': ids},
+        );
+        for (final entry in names) {
+          final reqId = entry['request_id'];
+          final name = entry['counterpart_name'];
+          if (reqId is int && name is String && name.trim().isNotEmpty) {
+            namesByRequest[reqId] = name.trim();
+          }
+        }
+      } catch (_) {
+        // Graceful fallback when an environment or test mock omits the RPC.
+      }
+    }
+
+    return [
+      for (final row in pageRows)
+        {
+          ...Map<String, dynamic>.of(row),
+          if (namesByRequest[row['request_id']] case final String name)
+            'counterpart_name': name,
+        },
+    ];
   }
 
   Future<void> _openPass(HandoverPassData data) async {
@@ -410,6 +444,20 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   if (item.itemName != null) ...[
                     const SizedBox(height: HulamSpace.xs),
                     Text(item.reference, style: muted),
+                  ],
+                  if (item.counterpartLabel != null ||
+                      item.formattedAgreedFee != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      [
+                        ?item.counterpartLabel,
+                        ?item.formattedAgreedFee,
+                      ].join(' · '),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: HulamSpace.sm),
                   Row(

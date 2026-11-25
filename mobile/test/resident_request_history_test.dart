@@ -50,6 +50,8 @@ void main() {
                   'equipment_transactions': [],
                 },
               ]);
+            case '/rest/v1/rpc/booking_counterpart_names':
+              return _jsonResponse(request, []);
             default:
               throw StateError('Unexpected request path: ${request.url.path}');
           }
@@ -78,13 +80,16 @@ void main() {
       requests.first.queryParameters,
       containsPair('auth_user_id', 'eq.$authUserId'),
     );
+    final equipmentRequest = requests.lastWhere(
+      (uri) => uri.path == '/rest/v1/equipment_requests',
+    );
     expect(
-      requests.last.queryParameters,
+      equipmentRequest.queryParameters,
       containsPair('requester_id', 'eq.42'),
     );
     expect(find.text('Could not load requests.'), findsNothing);
     expect(
-      requests.last.queryParameters['select'],
+      equipmentRequest.queryParameters['select'],
       contains('equipment_listings(item_name)'),
     );
     expect(find.text('Garden rake'), findsOneWidget);
