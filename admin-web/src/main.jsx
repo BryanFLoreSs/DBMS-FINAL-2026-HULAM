@@ -46,14 +46,15 @@ function reviewOf(listing) {
 }
 
 const TONES = {
-  active: 'good', approved: 'good', returned: 'good',
-  inactive: 'muted', pending: 'attention', rejected: 'danger',
-  awaiting_release: 'attention', released: 'info', overdue: 'danger',
+  active: 'good', approved: 'good', returned: 'good', administrator: 'good',
+  inactive: 'muted', resident: 'muted', pending: 'attention', rejected: 'danger',
+  awaiting_release: 'attention', released: 'info', web_admin: 'info', overdue: 'danger',
 };
 const LABELS = {
   active: 'Active', inactive: 'Inactive', approved: 'Approved', rejected: 'Rejected',
   pending: 'Pending review', awaiting_release: 'Awaiting pickup', released: 'With borrower',
   returned: 'Returned', overdue: 'Overdue',
+  resident: 'Resident', web_admin: 'Web Admin', administrator: 'System Admin',
 };
 
 function Badge({ value, children }) {
@@ -352,7 +353,7 @@ function readAdminPrefs() {
       listingFilter: ['pending', 'all'].includes(parsed.listingFilter)
         ? parsed.listingFilter
         : 'pending',
-      accountFilter: ['all', 'active', 'inactive'].includes(parsed.accountFilter)
+      accountFilter: ['all', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
         ? parsed.accountFilter
         : 'all',
       txFilter: ['all', 'attention', 'completed'].includes(parsed.txFilter)
@@ -423,11 +424,14 @@ function App() {
   useEffect(() => {
     if (!session || recovering) return;
     let active = true;
-    client.from('user_accounts').select('user_id, full_name')
-      .eq('auth_user_id', session.user.id).eq('account_role', 'administrator')
+    client.from('user_accounts').select('user_id, full_name, account_role')
+      .eq('auth_user_id', session.user.id).in('account_role', ['administrator', 'web_admin'])
       .eq('account_status', 'active').maybeSingle().then(({ data, error }) => {
         if (!active) return;
         setAdministrator(data);
+        if (data && data.account_role !== 'administrator') {
+          setSection(current => (current === 'accounts' ? 'listings' : current));
+        }
         setChecking(false);
         setError(error ? 'Could not verify administrator access. Sign in again.' : '');
       });
@@ -436,13 +440,14 @@ function App() {
 
   useEffect(() => {
     if (!administrator) return;
+    if (section === 'accounts' && administrator.account_role !== 'administrator') return;
     let active = true;
     setBusy(true);
     setError('');
     let query;
     if (section === 'accounts') {
-      query = client.from('user_accounts').select('user_id, full_name, account_status')
-        .eq('account_role', 'resident').order('user_id', { ascending: false })
+      query = client.from('user_accounts').select('user_id, full_name, account_role, account_status')
+        .in('account_role', ['resident', 'web_admin']).order('user_id', { ascending: false })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
     } else if (section === 'listings') {
       query = client.from('equipment_listings')
@@ -546,6 +551,17 @@ function App() {
     }), `${account.full_name} is now ${deactivate ? 'inactive' : 'active'}.`);
   }
 
+  function toggleWebAdmin(account) {
+    const makeWebAdmin = account.account_role !== 'web_admin';
+    const message = makeWebAdmin
+      ? `Promote ${account.full_name} to Web Admin? They will be able to review listings and view transactions in the web dashboard, without account management access.`
+      : `Revoke Web Admin access from ${account.full_name}? They will return to a regular resident account.`;
+    if (!window.confirm(message)) return;
+    perform(() => client.rpc('set_resident_web_admin_role', {
+      target_user_id: account.user_id, make_web_admin: makeWebAdmin,
+    }), makeWebAdmin ? `${account.full_name} is now a Web Admin.` : `${account.full_name} is now a Resident.`);
+  }
+
   function submitReview(listing, outcome, notes) {
     perform(() => client.from('listing_reviews').insert({
       listing_id: listing.listing_id, administrator_id: administrator.user_id, review_outcome: outcome, notes: notes || null,
@@ -593,10 +609,18 @@ function App() {
       <button onClick={() => client.auth.signOut()}>Sign out</button>{messages}</div>
   </main>;
 
+  const isSystemAdmin = administrator.account_role === 'administrator';
+  const visibleSections = isSystemAdmin ? SECTIONS : SECTIONS.filter(item => item.id !== 'accounts');
+
+  const webAdminCount = section === 'accounts' ? rows.filter(row => row.account_role === 'web_admin').length : 0;
   const activeAccounts = section === 'accounts' ? rows.filter(row => row.account_status === 'active').length : 0;
   const inactiveAccounts = section === 'accounts' ? rows.length - activeAccounts : 0;
   const accountRows = section === 'accounts'
-    ? (accountFilter === 'all' ? rows : rows.filter(row => row.account_status === accountFilter))
+    ? (accountFilter === 'web_admin'
+      ? rows.filter(row => row.account_role === 'web_admin')
+      : accountFilter === 'all'
+        ? rows
+        : rows.filter(row => row.account_status === accountFilter))
     : rows;
 
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
@@ -620,28 +644,34 @@ function App() {
       : txRows;
   const hasNext = section === 'listings' ? listingRows.length > (page + 1) * PAGE_SIZE : rows.length === PAGE_SIZE;
   const emptyText = {
-    accounts: accountFilter === 'all' ? 'No resident accounts yet.' : `No ${accountFilter} accounts on this page.`,
+    accounts: accountFilter === 'all'
+      ? 'No resident or web admin accounts yet.'
+      : accountFilter === 'web_admin'
+        ? 'No web admin accounts on this page.'
+        : `No ${accountFilter} accounts on this page.`,
     listings: listingFilter === 'pending' ? 'No listings are waiting for review.' : 'No listings yet.',
     transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions on this page.',
   }[section];
 
   return <><a className="skip-link" href="#records">Skip to records</a><main>
     <header className="topbar">
-      <div className="brand"><BrandMark size={44} /><div><h1>HULAM Admin</h1><p>Signed in as {administrator.full_name}</p></div></div>
+      <div className="brand"><BrandMark size={44} /><div><h1>HULAM Admin</h1><p>Signed in as {administrator.full_name} · {isSystemAdmin ? 'System Admin' : 'Web Admin'}</p></div></div>
       <button onClick={() => perform(() => client.auth.signOut())} disabled={busy}>Sign out</button>
     </header>
 
     <div className="toolbar">
       <nav aria-label="Administration" className="tabs">
-        {SECTIONS.map(({ id, label }) => <button key={id} aria-current={section === id ? 'page' : undefined}
+        {visibleSections.map(({ id, label }) => <button key={id} aria-current={section === id ? 'page' : undefined}
           onClick={() => changeSection(id)} disabled={busy}>{label}</button>)}
       </nav>
       <button onClick={() => { setNotice(''); setRefresh(value => value + 1); }} disabled={busy}>Refresh</button>
     </div>
 
-    {section === 'accounts' && <div className="segmented" role="group" aria-label="Filter accounts">
+    {section === 'accounts' && isSystemAdmin && <div className="segmented" role="group" aria-label="Filter accounts">
       <button aria-pressed={accountFilter === 'all'} onClick={() => setAccountFilter('all')}>
         All{busy ? '' : ` (${rows.length})`}</button>
+      <button aria-pressed={accountFilter === 'web_admin'} onClick={() => setAccountFilter('web_admin')}>
+        Web Admins{busy ? '' : ` (${webAdminCount})`}</button>
       <button aria-pressed={accountFilter === 'active'} onClick={() => setAccountFilter('active')}>
         Active{busy ? '' : ` (${activeAccounts})`}</button>
       <button aria-pressed={accountFilter === 'inactive'} onClick={() => setAccountFilter('inactive')}>
@@ -675,33 +705,47 @@ function App() {
       <p>{emptyText}</p>
     </div>}
 
-    {shown.length > 0 && section === 'accounts' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
+    {shown.length > 0 && section === 'accounts' && isSystemAdmin && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
       <table className="data-table">
         <thead>
           <tr>
-            <th>Resident</th>
+            <th>User</th>
+            <th>Role</th>
             <th>Status</th>
-            <th className="num">Action</th>
+            <th className="num">Actions</th>
           </tr>
         </thead>
         <tbody>
           {shown.map(row => {
             const isActive = row.account_status === 'active';
+            const isWebAdminRow = row.account_role === 'web_admin';
             return (
               <tr key={row.user_id}>
                 <td>
                   <div className="cell-title">{row.full_name}</div>
                   <div className="cell-sub">ID #{row.user_id}</div>
                 </td>
+                <td><Badge value={row.account_role} /></td>
                 <td><Badge value={row.account_status} /></td>
                 <td className="num">
-                  <button
-                    disabled={busy}
-                    className={`compact ${isActive ? 'quiet' : 'primary'}`}
-                    onClick={() => toggleAccount(row)}
-                  >
-                    {isActive ? 'Deactivate' : 'Activate'}
-                  </button>
+                  <div className="table-actions">
+                    {!isWebAdminRow && (
+                      <button
+                        disabled={busy}
+                        className={`compact ${isActive ? 'quiet' : 'primary'}`}
+                        onClick={() => toggleAccount(row)}
+                      >
+                        {isActive ? 'Deactivate' : 'Activate'}
+                      </button>
+                    )}
+                    <button
+                      disabled={busy}
+                      className="compact quiet"
+                      onClick={() => toggleWebAdmin(row)}
+                    >
+                      {isWebAdminRow ? 'Revoke Web Admin' : 'Make Web Admin'}
+                    </button>
+                  </div>
                 </td>
               </tr>
             );
