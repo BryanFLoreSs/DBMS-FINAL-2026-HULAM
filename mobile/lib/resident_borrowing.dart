@@ -308,9 +308,19 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
 }
 
 class BrowseBorrowListings extends StatefulWidget {
-  const BrowseBorrowListings({super.key, required this.client});
+  const BrowseBorrowListings({
+    super.key,
+    required this.client,
+    this.onRequestSent,
+    this.appBarActions,
+  });
 
   final SupabaseClient client;
+
+  /// When set, Explore is embedded as a home tab: after a request is sent this
+  /// is called instead of closing the screen.
+  final VoidCallback? onRequestSent;
+  final List<Widget>? appBarActions;
 
   @override
   State<BrowseBorrowListings> createState() => _BrowseBorrowListingsState();
@@ -424,6 +434,10 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     );
     if (!mounted) return;
     if (requested == true) {
+      if (widget.onRequestSent case final onRequestSent?) {
+        onRequestSent();
+        return;
+      }
       Navigator.pop(context, true);
     } else {
       // The item may have been booked meanwhile; show fresh availability.
@@ -504,7 +518,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         DateUtils.isSameDay(a.end, b.end);
 
     return Scaffold(
-      appBar: const ResidentAppBar(title: 'Explore'),
+      appBar: ResidentAppBar(title: 'Explore', actions: widget.appBarActions),
       body: SafeArea(
         child: Column(
           children: [

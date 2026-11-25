@@ -95,6 +95,13 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('My listings'),
+        ),
+      );
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Incoming inbox'));
       await tester.pumpAndSettle();
@@ -293,6 +300,13 @@ void main() {
           signingOut: false,
           onSignOut: () {},
         ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('My listings'),
       ),
     );
     await tester.pumpAndSettle();

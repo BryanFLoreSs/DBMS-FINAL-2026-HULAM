@@ -50,6 +50,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   bool _togglingStatus = false;
   bool _showRequests = false;
   bool _showIncomingInbox = false;
+  int _homeTab = 0; // 0 = Explore (landing), 1 = My listings
   String _editingStatus = 'active';
   String? _blockError;
 
@@ -144,14 +145,17 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     );
   }
 
-  Future<void> _explore() async {
-    final requested = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => BrowseBorrowListings(client: widget.client),
-      ),
-    );
-    if (mounted && requested == true) setState(() => _showRequests = true);
-  }
+  void _explore() => setState(() => _homeTab = 0);
+
+  Widget _signOutButton(BuildContext context) => TextButton(
+    onPressed: widget.signingOut || _saving || _removingBlock || _togglingStatus
+        ? null
+        : widget.onSignOut,
+    style: TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
+  );
 
   void _edit(Map<String, dynamic> listing) {
     setState(() {
@@ -390,50 +394,69 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       );
     }
     final editing = _editingId != null;
-    return Scaffold(
-      appBar: ResidentAppBar(
-        title: editing ? 'Edit listing' : 'Home',
-        leading: editing
-            ? IconButton(
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: _saving || _removingBlock || _togglingStatus
-                    ? null
-                    : () => setState(() => _editingId = null),
-              )
-            : null,
-        actions: editing
-            ? null
-            : [
-                TextButton(
-                  onPressed:
-                      widget.signingOut ||
-                          _saving ||
-                          _removingBlock ||
-                          _togglingStatus
-                      ? null
-                      : widget.onSignOut,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant,
+    final exploring = !editing && _homeTab == 0;
+    final body = exploring
+        ? BrowseBorrowListings(
+            client: widget.client,
+            appBarActions: [_signOutButton(context)],
+            onRequestSent: () => setState(() => _showRequests = true),
+          )
+        : SafeArea(
+            child: Column(
+              children: [
+                if (widget.error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: _errorText(context, error),
                   ),
-                  child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
+                Expanded(child: editing ? _editor(context) : _listingList()),
+              ],
+            ),
+          );
+    return Scaffold(
+      appBar: exploring
+          ? null
+          : ResidentAppBar(
+              title: editing ? 'Edit listing' : 'My listings',
+              leading: editing
+                  ? IconButton(
+                      icon: const BackButtonIcon(),
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      onPressed: _saving || _removingBlock || _togglingStatus
+                          ? null
+                          : () => setState(() => _editingId = null),
+                    )
+                  : null,
+              actions: editing ? null : [_signOutButton(context)],
+            ),
+      body: body,
+      bottomNavigationBar: editing
+          ? null
+          : NavigationBar(
+              selectedIndex: _homeTab == 0 ? 0 : 2,
+              onDestinationSelected: (index) => setState(() {
+                if (index == 1) {
+                  _showRequests = true;
+                } else {
+                  _homeTab = index == 0 ? 0 : 1;
+                }
+              }),
+              destinations: const [
+                NavigationDestination(
+                  icon: Icon(Icons.search),
+                  label: 'Explore',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.receipt_long_outlined),
+                  label: 'Requests',
+                ),
+                NavigationDestination(
+                  icon: Icon(Icons.handyman_outlined),
+                  label: 'My listings',
                 ),
               ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (widget.error case final error?)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: _errorText(context, error),
-              ),
-            Expanded(child: editing ? _editor(context) : _listingList()),
-          ],
-        ),
-      ),
+            ),
     );
   }
 
