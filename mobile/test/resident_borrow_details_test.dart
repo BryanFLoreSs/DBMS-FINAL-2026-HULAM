@@ -23,6 +23,14 @@ void main() {
         'https://hulam.example.invalid',
         'sb_publishable_test',
         httpClient: MockClient((request) async {
+          if (request.url.path == '/rest/v1/equipment_categories') {
+            return http.Response(
+              '[]',
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
           final params = jsonDecode(request.body) as Map<String, dynamic>;
           final Object response;
           switch (request.url.path) {

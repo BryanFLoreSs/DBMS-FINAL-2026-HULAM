@@ -20,6 +20,8 @@ void main() {
             switch (request.url.path) {
               case '/rest/v1/user_accounts':
                 return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_categories':
+                return _jsonResponse(request, []);
               case '/rest/v1/equipment_listings':
                 return _jsonResponse(request, [
                   {
