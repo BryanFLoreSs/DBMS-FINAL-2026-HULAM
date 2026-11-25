@@ -3,9 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
-import 'resident_owner_listings.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'resident_verification.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -32,12 +32,17 @@ class _AuthScreenState extends State<AuthScreen> {
   final _fullName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _otpCode = TextEditingController();
   bool _busy = false;
   bool _hidePassword = true;
   bool _creatingAccount = false;
   bool _resettingPassword = false;
+  bool _otpMode = false;
+  bool _otpSent = false;
   String? _error;
   String? _notice;
+
+  static const _oauthRedirectUrl = 'io.supabase.hulam://login-callback/';
 
   /// Active step of the sign-in progress bar, or null when idle.
   int? _step;
@@ -51,6 +56,11 @@ class _AuthScreenState extends State<AuthScreen> {
       ? const [
           HulamStep('Checking your email', Icons.alternate_email),
           HulamStep('Sending the reset link', Icons.outgoing_mail),
+        ]
+      : _otpMode
+      ? const [
+          HulamStep('Checking your email', Icons.alternate_email),
+          HulamStep('Verifying one-time code', Icons.mark_email_read_outlined),
         ]
       : _creatingAccount
       ? const [
@@ -69,7 +79,34 @@ class _AuthScreenState extends State<AuthScreen> {
     _fullName.dispose();
     _email.dispose();
     _password.dispose();
+    _otpCode.dispose();
     super.dispose();
+  }
+
+  Future<void> _signInWithProvider(OAuthProvider provider) async {
+    final auth = widget.auth;
+    if (_busy || auth == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await auth.signInWithOAuth(provider, redirectTo: _oauthRedirectUrl);
+    } on AuthException {
+      if (!mounted) return;
+      setState(() {
+        _error =
+            'Could not start ${provider == OAuthProvider.google ? 'Google' : 'Facebook'} sign-in. Make sure the provider is enabled in Supabase.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Check your connection and try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _submit() async {
@@ -102,6 +139,34 @@ class _AuthScreenState extends State<AuthScreen> {
           _step = _steps.length;
           _notice = 'If this email matches an account, open the reset link in your inbox to choose a new password in your browser.';
         });
+      } else if (signingIn && _otpMode) {
+        final email = _email.text.trim();
+        if (!_otpSent) {
+          await auth.signInWithOtp(email: email);
+          if (!mounted) return;
+          setState(() {
+            _step = null;
+            _otpSent = true;
+            _notice =
+                'We sent a 6-digit OTP code to $email via Resend. Enter it below to sign in.';
+          });
+        } else {
+          await auth.verifyOTP(
+            email: email,
+            token: _otpCode.text.trim(),
+            type: OtpType.email,
+          );
+          if (!mounted) return;
+          _otpCode.clear();
+          setState(() {
+            _step = _steps.length;
+            _celebrate = true;
+          });
+          await Future<void>.delayed(
+            HulamMotion.of(context, const Duration(milliseconds: 900)),
+          );
+          if (mounted) setState(() => _celebrate = false);
+        }
       } else if (signingUp) {
         final fullName = _fullName.text.trim();
         final response = await auth.signUp(
@@ -183,7 +248,7 @@ class _AuthScreenState extends State<AuthScreen> {
             : null);
     final listingsClient = widget.listingsClient;
     if (session != null && listingsClient != null && !_celebrate) {
-      return ResidentOwnerListings(
+      return ResidentVerificationGate(
         key: ValueKey(session.user.id),
         client: listingsClient,
         userId: session.user.id,
@@ -199,7 +264,7 @@ class _AuthScreenState extends State<AuthScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.symmetric(
               horizontal: HulamSpace.lg,
-              vertical: HulamSpace.xl,
+              vertical: HulamSpace.md,
             ),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
@@ -209,7 +274,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 children: [
                   Row(
                     children: [
-                      const ResidentBrandMark(size: 48),
+                      const ResidentBrandMark(size: 44),
                       const SizedBox(width: HulamSpace.md),
                       Expanded(
                         child: Column(
@@ -234,9 +299,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: HulamSpace.xl),
+                  const SizedBox(height: HulamSpace.md),
                   Container(
-                    padding: const EdgeInsets.all(HulamSpace.xl),
+                    padding: const EdgeInsets.all(HulamSpace.lg),
                     decoration: BoxDecoration(
                       color: colors.surface,
                       borderRadius: BorderRadius.circular(HulamRadius.lg),
@@ -270,12 +335,16 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                             child: SizedBox(
                               key: ValueKey(
-                                '$_resettingPassword$_creatingAccount',
+                                '$_resettingPassword$_creatingAccount$_otpMode$_otpSent',
                               ),
                               width: double.infinity,
                               child: Text(
                                 _resettingPassword
                                     ? 'Reset your password'
+                                    : _otpMode
+                                    ? (_otpSent
+                                          ? 'Enter OTP code'
+                                          : 'Sign in with Email OTP')
                                     : (_creatingAccount
                                           ? 'Create an account'
                                           : 'Sign in'),
@@ -287,8 +356,12 @@ class _AuthScreenState extends State<AuthScreen> {
                           Text(
                             _resettingPassword
                                 ? 'Enter your email and we will send a reset link to your inbox.'
+                                : _otpMode
+                                ? (_otpSent
+                                      ? 'Enter the 6-digit verification code sent to your email.'
+                                      : 'We will email you a 6-digit one-time sign-in code.')
                                 : _creatingAccount
-                                ? 'Takes under a minute. Borrow or lend with one resident account.'
+                                ? 'Takes under a minute. New residents verify their Barangay 10 ID after signing in.'
                                 : 'Welcome back. Check active handovers or borrow from neighbors.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
@@ -302,28 +375,60 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         if (session == null &&
                             configured &&
-                            widget.onResetPassword != null &&
                             !_creatingAccount &&
                             !_resettingPassword)
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() {
-                                      _resettingPassword = true;
-                                      _fullName.clear();
-                                      _password.clear();
-                                      _error = null;
-                                      _notice = null;
-                                    }),
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: HulamSpace.xs,
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: HulamSpace.xs,
+                            children: [
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _otpMode = !_otpMode;
+                                        _otpSent = false;
+                                        _otpCode.clear();
+                                        _password.clear();
+                                        _error = null;
+                                        _notice = null;
+                                      }),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: HulamSpace.xs,
+                                    vertical: HulamSpace.xs,
+                                  ),
+                                ),
+                                child: Text(
+                                  _otpMode ? 'Use password' : 'Email OTP',
                                 ),
                               ),
-                              child: const Text('Forgot password?'),
-                            ),
+                              if (widget.onResetPassword != null && !_otpMode)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() {
+                                          _resettingPassword = true;
+                                          _fullName.clear();
+                                          _password.clear();
+                                          _error = null;
+                                          _notice = null;
+                                        }),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: HulamSpace.xs,
+                                      vertical: HulamSpace.xs,
+                                    ),
+                                  ),
+                                  child: const Text('Forgot password?'),
+                                ),
+                            ],
                           ),
                         // Progress and messages grow into place instead of jumping.
                         AnimatedSize(
@@ -376,9 +481,9 @@ class _AuthScreenState extends State<AuthScreen> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: HulamSpace.lg),
+                        const SizedBox(height: HulamSpace.md),
                         SizedBox(
-                          height: 52,
+                          height: 48,
                           child: FilledButton(
                             onPressed: _busy || !configured || _celebrate
                                 ? null
@@ -390,6 +495,14 @@ class _AuthScreenState extends State<AuthScreen> {
                                         ? (_busy
                                               ? 'Sending…'
                                               : 'Send reset link')
+                                        : _otpMode
+                                        ? (_otpSent
+                                              ? (_busy
+                                                    ? 'Verifying…'
+                                                    : 'Verify OTP')
+                                              : (_busy
+                                                    ? 'Sending code…'
+                                                    : 'Send OTP code'))
                                         : _creatingAccount
                                         ? (_busy
                                               ? 'Creating account…'
@@ -399,6 +512,48 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ),
                         ),
+                        if (session == null &&
+                            configured &&
+                            !_resettingPassword &&
+                            !_otpMode) ...[
+                          const SizedBox(height: HulamSpace.md),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: SizedBox(
+                                  height: 44,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _signInWithProvider(
+                                            OAuthProvider.google,
+                                          ),
+                                    icon: const Icon(
+                                      Icons.g_mobiledata,
+                                      size: 22,
+                                    ),
+                                    label: const Text('Google'),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: HulamSpace.sm),
+                              Expanded(
+                                child: SizedBox(
+                                  height: 44,
+                                  child: OutlinedButton.icon(
+                                    onPressed: _busy
+                                        ? null
+                                        : () => _signInWithProvider(
+                                            OAuthProvider.facebook,
+                                          ),
+                                    icon: const Icon(Icons.facebook, size: 18),
+                                    label: const Text('Facebook'),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
                         if (session == null && configured) ...[
                           const SizedBox(height: HulamSpace.lg),
                           Divider(
@@ -414,6 +569,10 @@ class _AuthScreenState extends State<AuthScreen> {
                                   : () => setState(() {
                                       if (_resettingPassword) {
                                         _resettingPassword = false;
+                                      } else if (_otpMode) {
+                                        _otpMode = false;
+                                        _otpSent = false;
+                                        _otpCode.clear();
                                       } else {
                                         _creatingAccount = !_creatingAccount;
                                       }
@@ -427,7 +586,9 @@ class _AuthScreenState extends State<AuthScreen> {
                                 side: BorderSide(color: colors.outlineVariant),
                               ),
                               child: Text(
-                                _creatingAccount || _resettingPassword
+                                _creatingAccount ||
+                                        _resettingPassword ||
+                                        _otpMode
                                     ? 'Back to sign in'
                                     : 'Create an account',
                               ),
@@ -537,7 +698,27 @@ class _AuthScreenState extends State<AuthScreen> {
                 return null;
               },
             ),
-            if (!_resettingPassword) ...[
+            if (_otpMode && _otpSent) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _otpCode,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: '6-digit OTP code',
+                  prefixIcon: Icon(Icons.pin_outlined),
+                ),
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                validator: (value) {
+                  final code = value?.trim() ?? '';
+                  if (code.length < 6) {
+                    return 'Enter the 6-digit code from your email.';
+                  }
+                  return null;
+                },
+                onFieldSubmitted: (_) => _submit(),
+              ),
+            ] else if (!_resettingPassword && !_otpMode) ...[
               const SizedBox(height: 12),
               TextFormField(
                 controller: _password,

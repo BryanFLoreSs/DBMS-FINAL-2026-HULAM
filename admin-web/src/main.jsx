@@ -46,8 +46,9 @@ function reviewOf(listing) {
 }
 
 const TONES = {
-  active: 'good', approved: 'good', returned: 'good', administrator: 'good',
-  inactive: 'muted', resident: 'muted', pending: 'attention', rejected: 'danger',
+  active: 'good', approved: 'good', returned: 'good', administrator: 'good', verified: 'good',
+  inactive: 'muted', resident: 'muted', pending: 'attention', pending_id: 'attention',
+  rejected: 'danger', rejected_id: 'danger',
   awaiting_release: 'attention', released: 'info', web_admin: 'info', overdue: 'danger',
 };
 const LABELS = {
@@ -55,6 +56,7 @@ const LABELS = {
   pending: 'Pending review', awaiting_release: 'Awaiting pickup', released: 'With borrower',
   returned: 'Returned', overdue: 'Overdue',
   resident: 'Resident', web_admin: 'Web Admin', administrator: 'System Admin',
+  verified: 'ID Verified', pending_id: 'ID Pending', rejected_id: 'ID Rejected',
 };
 
 function Badge({ value, children }) {
@@ -353,7 +355,7 @@ function readAdminPrefs() {
       listingFilter: ['pending', 'all'].includes(parsed.listingFilter)
         ? parsed.listingFilter
         : 'pending',
-      accountFilter: ['all', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
+      accountFilter: ['all', 'pending_id', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
         ? parsed.accountFilter
         : 'all',
       txFilter: ['all', 'attention', 'completed'].includes(parsed.txFilter)
@@ -446,7 +448,8 @@ function App() {
     setError('');
     let query;
     if (section === 'accounts') {
-      query = client.from('user_accounts').select('user_id, full_name, account_role, account_status')
+      query = client.from('user_accounts')
+        .select('user_id, full_name, account_role, account_status, verification_status, id_document_path, verification_notes')
         .in('account_role', ['resident', 'web_admin']).order('user_id', { ascending: false })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
     } else if (section === 'listings') {
@@ -562,6 +565,42 @@ function App() {
     }), makeWebAdmin ? `${account.full_name} is now a Web Admin.` : `${account.full_name} is now a Resident.`);
   }
 
+  async function openResidentId(account) {
+    if (!account.id_document_path) return;
+    setError('');
+    try {
+      const { data, error: signError } = await client.storage
+        .from('resident-ids')
+        .createSignedUrl(account.id_document_path, 600);
+      if (signError || !data?.signedUrl) throw signError || new Error('Missing URL');
+      window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+    } catch {
+      setError(`Could not open Barangay ID for ${account.full_name}.`);
+    }
+  }
+
+  function reviewResidentId(account, decision) {
+    let notes = '';
+    if (decision === 'rejected') {
+      const entered = window.prompt(`Enter reason for rejecting ${account.full_name}'s Barangay ID:`);
+      if (entered == null) return;
+      notes = entered.trim();
+      if (!notes) {
+        setError('A rejection reason is required to reject a Barangay ID.');
+        return;
+      }
+    } else if (!window.confirm(`Verify ${account.full_name} as a Barangay 10 resident?`)) {
+      return;
+    }
+    perform(() => client.rpc('review_resident_verification', {
+      target_user_id: account.user_id,
+      decision,
+      notes: notes || null,
+    }), decision === 'verified'
+      ? `${account.full_name}'s Barangay ID is now verified.`
+      : `${account.full_name}'s Barangay ID was rejected.`);
+  }
+
   function submitReview(listing, outcome, notes) {
     perform(() => client.from('listing_reviews').insert({
       listing_id: listing.listing_id, administrator_id: administrator.user_id, review_outcome: outcome, notes: notes || null,
@@ -612,15 +651,19 @@ function App() {
   const isSystemAdmin = administrator.account_role === 'administrator';
   const visibleSections = isSystemAdmin ? SECTIONS : SECTIONS.filter(item => item.id !== 'accounts');
 
+  const pendingIdCount = section === 'accounts'
+    ? rows.filter(row => row.verification_status === 'pending').length : 0;
   const webAdminCount = section === 'accounts' ? rows.filter(row => row.account_role === 'web_admin').length : 0;
   const activeAccounts = section === 'accounts' ? rows.filter(row => row.account_status === 'active').length : 0;
   const inactiveAccounts = section === 'accounts' ? rows.length - activeAccounts : 0;
   const accountRows = section === 'accounts'
-    ? (accountFilter === 'web_admin'
-      ? rows.filter(row => row.account_role === 'web_admin')
-      : accountFilter === 'all'
-        ? rows
-        : rows.filter(row => row.account_status === accountFilter))
+    ? (accountFilter === 'pending_id'
+      ? rows.filter(row => row.verification_status === 'pending')
+      : accountFilter === 'web_admin'
+        ? rows.filter(row => row.account_role === 'web_admin')
+        : accountFilter === 'all'
+          ? rows
+          : rows.filter(row => row.account_status === accountFilter))
     : rows;
 
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
@@ -670,6 +713,8 @@ function App() {
     {section === 'accounts' && isSystemAdmin && <div className="segmented" role="group" aria-label="Filter accounts">
       <button aria-pressed={accountFilter === 'all'} onClick={() => setAccountFilter('all')}>
         All{busy ? '' : ` (${rows.length})`}</button>
+      <button aria-pressed={accountFilter === 'pending_id'} onClick={() => setAccountFilter('pending_id')}>
+        ID Pending{busy ? '' : ` (${pendingIdCount})`}</button>
       <button aria-pressed={accountFilter === 'web_admin'} onClick={() => setAccountFilter('web_admin')}>
         Web Admins{busy ? '' : ` (${webAdminCount})`}</button>
       <button aria-pressed={accountFilter === 'active'} onClick={() => setAccountFilter('active')}>
@@ -711,6 +756,7 @@ function App() {
           <tr>
             <th>User</th>
             <th>Role</th>
+            <th>Barangay ID</th>
             <th>Status</th>
             <th className="num">Actions</th>
           </tr>
@@ -719,16 +765,47 @@ function App() {
           {shown.map(row => {
             const isActive = row.account_status === 'active';
             const isWebAdminRow = row.account_role === 'web_admin';
+            const vStatus = row.verification_status || 'verified';
+            const vBadge = vStatus === 'verified' ? 'verified' : vStatus === 'rejected' ? 'rejected_id' : 'pending_id';
             return (
               <tr key={row.user_id}>
-                <td>
+                <td data-label="User">
                   <div className="cell-title">{row.full_name}</div>
                   <div className="cell-sub">ID #{row.user_id}</div>
                 </td>
-                <td><Badge value={row.account_role} /></td>
-                <td><Badge value={row.account_status} /></td>
-                <td className="num">
+                <td data-label="Role"><Badge value={row.account_role} /></td>
+                <td data-label="Barangay ID">
+                  <div className="cell-stack">
+                    <div><Badge value={vBadge} /></div>
+                    {row.id_document_path && (
+                      <button type="button" className="compact quiet" disabled={busy} onClick={() => openResidentId(row)}>
+                        View ID
+                      </button>
+                    )}
+                    {row.verification_notes && <span className="muted">Note: {row.verification_notes}</span>}
+                  </div>
+                </td>
+                <td data-label="Status"><Badge value={row.account_status} /></td>
+                <td data-label="Actions" className="num">
                   <div className="table-actions">
+                    {vStatus !== 'verified' && (
+                      <button
+                        disabled={busy}
+                        className="compact primary"
+                        onClick={() => reviewResidentId(row, 'verified')}
+                      >
+                        Verify ID
+                      </button>
+                    )}
+                    {vStatus === 'pending' && (
+                      <button
+                        disabled={busy}
+                        className="compact danger"
+                        onClick={() => reviewResidentId(row, 'rejected')}
+                      >
+                        Reject ID
+                      </button>
+                    )}
                     {!isWebAdminRow && (
                       <button
                         disabled={busy}
@@ -772,7 +849,7 @@ function App() {
             const categoryName = categoryNames[row.category_id];
             return (
               <tr key={row.listing_id}>
-                <td>
+                <td data-label="Equipment">
                   <div className="cell-title">{row.item_name}</div>
                   {row.description && <div className="cell-sub">{row.description}</div>}
                   <div className="listing-thumb-row">
@@ -784,21 +861,21 @@ function App() {
                     />
                   </div>
                 </td>
-                <td>
+                <td data-label="Owner">
                   <div className="cell-stack">
                     <span>{row.owner?.full_name || 'Unknown'}</span>
                     {categoryName && <span className="muted">{categoryName}</span>}
                     <span className="muted">{row.listing_status === 'active' ? 'Listing active' : 'Hidden by owner'}</span>
                   </div>
                 </td>
-                <td><strong>{offerLabel(row)}</strong></td>
-                <td>
+                <td data-label="Offer"><strong>{offerLabel(row)}</strong></td>
+                <td data-label="Status">
                   <div className="cell-stack">
                     <div><Badge value={review} /></div>
                     {notes && <span className="muted">Note: {notes}</span>}
                   </div>
                 </td>
-                <td className="num">
+                <td data-label="Action" className="num">
                   <ListingActions listing={row} review={review} onSubmit={submitReview} busy={busy} />
                 </td>
               </tr>
@@ -829,32 +906,32 @@ function App() {
             const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
             return (
               <tr key={row.transaction_id}>
-                <td className="muted">#{row.transaction_id}</td>
-                <td>
+                <td data-label="Ref" className="muted">#{row.transaction_id}</td>
+                <td data-label="Equipment">
                   <div className="cell-title">{listing.item_name || 'Equipment'}</div>
                   <div className="cell-sub">{request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</div>
                   {row.agreed_rental_fee != null && <div className="fee">{peso.format(row.agreed_rental_fee)}</div>}
                 </td>
-                <td>
+                <td data-label="Parties">
                   <div className="cell-stack">
                     <span><strong>Borrower:</strong> {request.requester?.full_name || 'Borrower'}</span>
                     <span><strong>Owner:</strong> {listing.owner?.full_name || 'Owner'}</span>
                   </div>
                 </td>
-                <td>
+                <td data-label="Schedule">
                   <div className="cell-stack">
                     {request.requested_start_date && <span>{dateRange(request.requested_start_date, request.requested_end_date)}</span>}
                     <span className="muted">Due {manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</span>
                   </div>
                 </td>
-                <td>
+                <td data-label="Milestones">
                   <div className="cell-stack muted">
                     <span>Deposit: {row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</span>
                     {row.released_at && <span>Picked up: {manila(row.released_at)}</span>}
                     {row.returned_at && <span>Returned: {manila(row.returned_at)}</span>}
                   </div>
                 </td>
-                <td><Badge value={overdue ? 'overdue' : row.transaction_status} /></td>
+                <td data-label="Status"><Badge value={overdue ? 'overdue' : row.transaction_status} /></td>
               </tr>
             );
           })}
