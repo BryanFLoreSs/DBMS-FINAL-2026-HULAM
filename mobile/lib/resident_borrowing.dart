@@ -6,6 +6,55 @@ import 'resident_theme.dart';
 import 'resident_ui.dart';
 import 'listing_photos.dart';
 
+Future<PostgrestList> loadActiveEquipmentCategories(
+  SupabaseClient client,
+) async {
+  try {
+    return await client
+        .from('equipment_categories')
+        .select('category_id, category_name, description')
+        .order('category_name');
+  } catch (_) {
+    // Graceful fallback when an environment or test mock omits categories.
+    return const [];
+  }
+}
+
+Widget equipmentCategoryDropdownField({
+  Key? key,
+  required PostgrestList categories,
+  required int? categoryId,
+  required bool enabled,
+  required ValueChanged<int?> onChanged,
+}) {
+  final validCategoryId =
+      categories.any((category) => category['category_id'] == categoryId)
+      ? categoryId
+      : null;
+  return DropdownButtonFormField<int?>(
+    key: key,
+    initialValue: validCategoryId,
+    isExpanded: true,
+    decoration: const InputDecoration(
+      labelText: 'Category',
+      hintText: 'Optional',
+    ),
+    items: [
+      const DropdownMenuItem<int?>(value: null, child: Text('No category')),
+      for (final category in categories)
+        if (category['category_id'] case final int id)
+          DropdownMenuItem<int?>(
+            value: id,
+            child: Text(
+              category['category_name'] as String? ?? 'Other',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+    ],
+    onChanged: enabled ? onChanged : null,
+  );
+}
+
 class CreateBorrowListing extends StatefulWidget {
   const CreateBorrowListing({super.key, required this.client});
 
@@ -19,10 +68,26 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _description = TextEditingController();
+  PostgrestList _categories = const [];
+  int? _categoryId;
   bool _saving = false;
   String _offer = 'borrow';
   String _rate = '';
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    final categories = await loadActiveEquipmentCategories(widget.client);
+    if (!mounted || categories.isEmpty) return;
+    setState(() {
+      _categories = categories;
+    });
+  }
 
   @override
   void dispose() {
@@ -45,6 +110,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
           'equipment_description': _description.text.trim(),
           'offer': _offer,
           'daily_rate': _offer == 'borrow' ? null : num.parse(_rate),
+          if (_categoryId != null) 'target_category_id': _categoryId,
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -138,6 +204,16 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         validator: _required,
                       ),
                       const SizedBox(height: HulamSpace.md),
+                      if (_categories.isNotEmpty) ...[
+                        equipmentCategoryDropdownField(
+                          categories: _categories,
+                          categoryId: _categoryId,
+                          enabled: !_saving,
+                          onChanged: (value) =>
+                              setState(() => _categoryId = value),
+                        ),
+                        const SizedBox(height: HulamSpace.md),
+                      ],
                       TextFormField(
                         controller: _description,
                         enabled: !_saving,
@@ -244,6 +320,8 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   final _query = TextEditingController();
   late DateTimeRange _dates;
   late Future<PostgrestList> _results;
+  PostgrestList _categories = const [];
+  int? _categoryId;
   String _mode = 'borrow';
 
   @override
@@ -252,6 +330,26 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final today = DateUtils.dateOnly(DateTime.now());
     _dates = DateTimeRange(start: today, end: today);
     _results = _search();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    final categories = await loadActiveEquipmentCategories(widget.client);
+    if (!mounted || categories.isEmpty) return;
+    setState(() {
+      _categories = categories;
+    });
+  }
+
+  String get _selectedCategoryLabel {
+    final selected = _categoryId;
+    if (selected == null) return 'All categories';
+    for (final category in _categories) {
+      if (category['category_id'] == selected) {
+        return category['category_name'] as String? ?? 'All categories';
+      }
+    }
+    return 'All categories';
   }
 
   @override
@@ -269,7 +367,11 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   Future<PostgrestList> _search() async =>
       await widget.client.rpc<PostgrestList>(
         'search_equipment_listings',
-        params: {..._dateParams, 'search_text': _query.text},
+        params: {
+          ..._dateParams,
+          'search_text': _query.text,
+          if (_categoryId != null) 'target_category_id': _categoryId,
+        },
       );
 
   void _refresh() {
@@ -383,6 +485,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final today = DateUtils.dateOnly(DateTime.now());
     final tomorrow = today.add(const Duration(days: 1));
     final todayRange = DateTimeRange(start: today, end: today);
@@ -487,6 +590,55 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
                 children: [
+                  if (_categories.isNotEmpty) ...[
+                    PopupMenuButton<int>(
+                      tooltip: 'Filter by category',
+                      onSelected: (value) {
+                        final next = value < 0 ? null : value;
+                        if (_categoryId == next) return;
+                        setState(() {
+                          _categoryId = next;
+                          _results = _search();
+                        });
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem<int>(
+                          value: -1,
+                          child: Text('All categories'),
+                        ),
+                        for (final category in _categories)
+                          if (category['category_id'] case final int id)
+                            PopupMenuItem<int>(
+                              value: id,
+                              child: Text(
+                                category['category_name'] as String? ?? 'Other',
+                              ),
+                            ),
+                      ],
+                      child: Chip(
+                        avatar: Icon(
+                          Icons.category_outlined,
+                          size: 17,
+                          color: _categoryId != null ? colors.primary : null,
+                        ),
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_selectedCategoryLabel),
+                            const SizedBox(width: 2),
+                            const Icon(Icons.arrow_drop_down, size: 18),
+                          ],
+                        ),
+                        backgroundColor: _categoryId != null
+                            ? colors.primaryContainer.withValues(alpha: 0.45)
+                            : null,
+                        side: _categoryId != null
+                            ? BorderSide(color: colors.primary)
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: HulamSpace.sm),
+                  ],
                   ChoiceChip(
                     label: const Text('Today'),
                     selected: sameRange(_dates, todayRange),
@@ -550,7 +702,9 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return CustomScrollView(
-      key: ValueKey('results-$_mode-${_dates.start}-${_dates.end}'),
+      key: ValueKey(
+        'results-$_mode-$_categoryId-${_dates.start}-${_dates.end}',
+      ),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
@@ -1054,6 +1208,16 @@ class _ProductPageState extends State<_ProductPage> {
                                         tone: HulamTone.success,
                                         icon: Icons.verified_user_outlined,
                                       ),
+                                      if ((widget.listing['category_name']
+                                                  as String?)
+                                              ?.trim()
+                                          case final String category
+                                          when category.isNotEmpty)
+                                        HulamStatusChip(
+                                          label: category,
+                                          tone: HulamTone.neutral,
+                                          icon: Icons.category_outlined,
+                                        ),
                                       HulamStatusChip(
                                         label: 'Available ${widget.dateLabel}',
                                         tone: HulamTone.neutral,

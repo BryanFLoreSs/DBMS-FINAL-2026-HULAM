@@ -31,8 +31,11 @@ class ResidentOwnerListings extends StatefulWidget {
 class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   final _form = GlobalKey<FormState>();
   late Future<PostgrestList> _listings;
+  PostgrestList _categories = const [];
   int? _editingId;
   int? _incomingListingId;
+  int? _categoryId;
+  int? _originalCategoryId;
   Future<PostgrestList>? _blockedDates;
   String _name = '';
   String _description = '';
@@ -76,12 +79,22 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final listings = await widget.client
         .from('equipment_listings')
         .select(
-          'listing_id, item_name, description, offer_type, listing_status, '
-          'rental_rate, rate_unit',
+          'listing_id, category_id, item_name, description, offer_type, '
+          'listing_status, rental_rate, rate_unit',
         )
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
         .order('listing_id');
+
+    final categories = await loadActiveEquipmentCategories(widget.client);
+    if (mounted && categories.isNotEmpty) {
+      _categories = categories;
+    }
+    final categoryNamesById = <int, String>{
+      for (final category in categories)
+        if (category['category_id'] case final int id)
+          if (category['category_name'] case final String name) id: name,
+    };
 
     final reviewsByListing = <int, Map<String, dynamic>>{};
     try {
@@ -102,6 +115,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       for (final row in listings)
         {
           ...Map<String, dynamic>.of(row),
+          'category_name': ?categoryNamesById[row['category_id']],
           if (reviewsByListing[row['listing_id']] case final review?) ...{
             'review_outcome': review['review_outcome'],
             'review_notes': review['notes'],
@@ -142,6 +156,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _blockedDates = _loadBlockedDates(_editingId!);
       _name = listing['item_name'] as String;
       _description = listing['description'] as String;
+      _originalCategoryId = listing['category_id'] as int?;
+      _categoryId = _originalCategoryId;
       _originalRate = listing['rental_rate'] as num?;
       _rateUnit = listing['rate_unit'] as String?;
       _rate = _originalRate?.toString();
@@ -269,6 +285,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           .update({
             'item_name': _name,
             'description': _description,
+            if (_categoryId != _originalCategoryId) 'category_id': _categoryId,
             if (rate != null && rate != _originalRate) 'rental_rate': rate,
           })
           .eq('listing_id', id)
@@ -656,6 +673,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   onSaved: (value) => _name = value!.trim(),
                 ),
                 const SizedBox(height: HulamSpace.md),
+                if (_categories.isNotEmpty) ...[
+                  equipmentCategoryDropdownField(
+                    key: ValueKey('owner-category-$_editingId'),
+                    categories: _categories,
+                    categoryId: _categoryId,
+                    enabled: !_saving,
+                    onChanged: (value) => setState(() => _categoryId = value),
+                  ),
+                  const SizedBox(height: HulamSpace.md),
+                ],
                 TextFormField(
                   initialValue: _description,
                   enabled: !_saving,
@@ -1005,6 +1032,10 @@ class _ListingCard extends StatelessWidget {
     final colors = theme.colorScheme;
     final status = HulamStatusColors.of(context);
     final name = listing['item_name'] as String;
+    final categoryName = (listing['category_name'] as String?)?.trim();
+    final metaLabel = categoryName != null && categoryName.isNotEmpty
+        ? '$categoryName · $_offerLabel'
+        : _offerLabel;
     final active = listing['listing_status'] != 'inactive';
     final reviewOutcome = listing['review_outcome'] as String?;
     final reviewNotes = (listing['review_notes'] as String?)?.trim();
@@ -1057,7 +1088,7 @@ class _ListingCard extends StatelessWidget {
                   ),
                   const SizedBox(height: HulamSpace.xs),
                   Text(
-                    _offerLabel,
+                    metaLabel,
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: colors.primary,
                       fontWeight: FontWeight.w700,
