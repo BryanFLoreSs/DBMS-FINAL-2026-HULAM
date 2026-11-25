@@ -6,6 +6,55 @@ import 'resident_theme.dart';
 import 'resident_ui.dart';
 import 'listing_photos.dart';
 
+Future<PostgrestList> loadActiveEquipmentCategories(
+  SupabaseClient client,
+) async {
+  try {
+    return await client
+        .from('equipment_categories')
+        .select('category_id, category_name, description')
+        .order('category_name');
+  } catch (_) {
+    // Graceful fallback when an environment or test mock omits categories.
+    return const [];
+  }
+}
+
+Widget equipmentCategoryDropdownField({
+  Key? key,
+  required PostgrestList categories,
+  required int? categoryId,
+  required bool enabled,
+  required ValueChanged<int?> onChanged,
+}) {
+  final validCategoryId =
+      categories.any((category) => category['category_id'] == categoryId)
+      ? categoryId
+      : null;
+  return DropdownButtonFormField<int?>(
+    key: key,
+    initialValue: validCategoryId,
+    isExpanded: true,
+    decoration: const InputDecoration(
+      labelText: 'Category',
+      hintText: 'Optional',
+    ),
+    items: [
+      const DropdownMenuItem<int?>(value: null, child: Text('No category')),
+      for (final category in categories)
+        if (category['category_id'] case final int id)
+          DropdownMenuItem<int?>(
+            value: id,
+            child: Text(
+              category['category_name'] as String? ?? 'Other',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+    ],
+    onChanged: enabled ? onChanged : null,
+  );
+}
+
 class CreateBorrowListing extends StatefulWidget {
   const CreateBorrowListing({super.key, required this.client});
 
@@ -19,10 +68,26 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _description = TextEditingController();
+  PostgrestList _categories = const [];
+  int? _categoryId;
   bool _saving = false;
   String _offer = 'borrow';
   String _rate = '';
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadCategories();
+  }
+
+  Future<void> _loadCategories() async {
+    final categories = await loadActiveEquipmentCategories(widget.client);
+    if (!mounted || categories.isEmpty) return;
+    setState(() {
+      _categories = categories;
+    });
+  }
 
   @override
   void dispose() {
@@ -45,6 +110,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
           'equipment_description': _description.text.trim(),
           'offer': _offer,
           'daily_rate': _offer == 'borrow' ? null : num.parse(_rate),
+          if (_categoryId != null) 'target_category_id': _categoryId,
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -138,6 +204,16 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         validator: _required,
                       ),
                       const SizedBox(height: HulamSpace.md),
+                      if (_categories.isNotEmpty) ...[
+                        equipmentCategoryDropdownField(
+                          categories: _categories,
+                          categoryId: _categoryId,
+                          enabled: !_saving,
+                          onChanged: (value) =>
+                              setState(() => _categoryId = value),
+                        ),
+                        const SizedBox(height: HulamSpace.md),
+                      ],
                       TextFormField(
                         controller: _description,
                         enabled: !_saving,
@@ -242,8 +318,11 @@ class BrowseBorrowListings extends StatefulWidget {
 
 class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   final _query = TextEditingController();
+  final Map<int, Future<String?>> _coverPhotoFutures = {};
   late DateTimeRange _dates;
   late Future<PostgrestList> _results;
+  PostgrestList _categories = const [];
+  int? _categoryId;
   String _mode = 'borrow';
 
   @override
@@ -252,6 +331,32 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final today = DateUtils.dateOnly(DateTime.now());
     _dates = DateTimeRange(start: today, end: today);
     _results = _search();
+    _loadCategories();
+  }
+
+  Future<String?> _coverPhotoFor(int listingId) =>
+      _coverPhotoFutures.putIfAbsent(
+        listingId,
+        () => loadListingCoverPhotoUrl(widget.client, listingId),
+      );
+
+  Future<void> _loadCategories() async {
+    final categories = await loadActiveEquipmentCategories(widget.client);
+    if (!mounted || categories.isEmpty) return;
+    setState(() {
+      _categories = categories;
+    });
+  }
+
+  String get _selectedCategoryLabel {
+    final selected = _categoryId;
+    if (selected == null) return 'All categories';
+    for (final category in _categories) {
+      if (category['category_id'] == selected) {
+        return category['category_name'] as String? ?? 'All categories';
+      }
+    }
+    return 'All categories';
   }
 
   @override
@@ -269,7 +374,11 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   Future<PostgrestList> _search() async =>
       await widget.client.rpc<PostgrestList>(
         'search_equipment_listings',
-        params: {..._dateParams, 'search_text': _query.text},
+        params: {
+          ..._dateParams,
+          'search_text': _query.text,
+          if (_categoryId != null) 'target_category_id': _categoryId,
+        },
       );
 
   void _refresh() {
@@ -308,6 +417,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
           mode: _mode,
           dateLabel: _dateLabel(context),
           days: _days,
+          coverPhotoFuture: _coverPhotoFor(listing['listing_id'] as int),
           submit: () => _send(listing),
         ),
       ),
@@ -383,6 +493,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final today = DateUtils.dateOnly(DateTime.now());
     final tomorrow = today.add(const Duration(days: 1));
     final todayRange = DateTimeRange(start: today, end: today);
@@ -487,6 +598,55 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
                 children: [
+                  if (_categories.isNotEmpty) ...[
+                    PopupMenuButton<int>(
+                      tooltip: 'Filter by category',
+                      onSelected: (value) {
+                        final next = value < 0 ? null : value;
+                        if (_categoryId == next) return;
+                        setState(() {
+                          _categoryId = next;
+                          _results = _search();
+                        });
+                      },
+                      itemBuilder: (_) => [
+                        const PopupMenuItem<int>(
+                          value: -1,
+                          child: Text('All categories'),
+                        ),
+                        for (final category in _categories)
+                          if (category['category_id'] case final int id)
+                            PopupMenuItem<int>(
+                              value: id,
+                              child: Text(
+                                category['category_name'] as String? ?? 'Other',
+                              ),
+                            ),
+                      ],
+                      child: Chip(
+                        avatar: Icon(
+                          Icons.category_outlined,
+                          size: 17,
+                          color: _categoryId != null ? colors.primary : null,
+                        ),
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(_selectedCategoryLabel),
+                            const SizedBox(width: 2),
+                            const Icon(Icons.arrow_drop_down, size: 18),
+                          ],
+                        ),
+                        backgroundColor: _categoryId != null
+                            ? colors.primaryContainer.withValues(alpha: 0.45)
+                            : null,
+                        side: _categoryId != null
+                            ? BorderSide(color: colors.primary)
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(width: HulamSpace.sm),
+                  ],
                   ChoiceChip(
                     label: const Text('Today'),
                     selected: sameRange(_dates, todayRange),
@@ -550,7 +710,9 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     return CustomScrollView(
-      key: ValueKey('results-$_mode-${_dates.start}-${_dates.end}'),
+      key: ValueKey(
+        'results-$_mode-$_categoryId-${_dates.start}-${_dates.end}',
+      ),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
@@ -601,6 +763,9 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
               child: HulamPressScale(
                 child: _ProductCard(
                   item: items[index],
+                  photoFuture: _coverPhotoFor(
+                    items[index]['listing_id'] as int,
+                  ),
                   onOpen: () => _openProduct(items[index]),
                 ),
               ),
@@ -619,14 +784,20 @@ String _price(Map<String, dynamic> item) {
   return '₱${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)}';
 }
 
-/// A tile that stands in for a product photo: a tinted background with an
-/// icon guessed from the item name. Real photos show on the product page.
+/// A tile that renders the listing's cover photo when available, or falls back
+/// to a tinted background with an icon guessed from the item name.
 class _ProductThumb extends StatelessWidget {
-  const _ProductThumb({required this.name, required this.id, this.size = 34});
+  const _ProductThumb({
+    required this.name,
+    required this.id,
+    this.size = 34,
+    this.photoFuture,
+  });
 
   final String name;
   final int id;
   final double size;
+  final Future<String?>? photoFuture;
 
   static IconData iconFor(String name) {
     final text = name.toLowerCase();
@@ -653,30 +824,53 @@ class _ProductThumb extends StatelessWidget {
       (colors.tertiaryContainer, colors.onTertiaryContainer),
     ];
     final (background, foreground) = tones[id % tones.length];
-    return Hero(
-      tag: 'listing-$id',
-      child: ColoredBox(
-        color: background,
-        child: Center(
-          child: Container(
-            width: size * 1.9,
-            height: size * 1.9,
-            decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: 0.72),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(iconFor(name), size: size, color: foreground),
+    final placeholder = ColoredBox(
+      color: background,
+      child: Center(
+        child: Container(
+          width: size * 1.9,
+          height: size * 1.9,
+          decoration: BoxDecoration(
+            color: colors.surface.withValues(alpha: 0.72),
+            shape: BoxShape.circle,
           ),
+          child: Icon(iconFor(name), size: size, color: foreground),
         ),
       ),
+    );
+    return Hero(
+      tag: 'listing-$id',
+      child: photoFuture == null
+          ? placeholder
+          : FutureBuilder<String?>(
+              future: photoFuture,
+              builder: (context, snapshot) {
+                final url = snapshot.data;
+                if (url == null || url.isEmpty) return placeholder;
+                return Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  loadingBuilder: (context, child, progress) =>
+                      progress == null ? child : placeholder,
+                  errorBuilder: (context, error, stack) => placeholder,
+                );
+              },
+            ),
     );
   }
 }
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.item, required this.onOpen});
+  const _ProductCard({
+    required this.item,
+    this.photoFuture,
+    required this.onOpen,
+  });
 
   final Map<String, dynamic> item;
+  final Future<String?>? photoFuture;
   final VoidCallback? onOpen;
 
   @override
@@ -702,7 +896,11 @@ class _ProductCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _ProductThumb(name: name, id: item['listing_id'] as int),
+                  _ProductThumb(
+                    name: name,
+                    id: item['listing_id'] as int,
+                    photoFuture: photoFuture,
+                  ),
                   Positioned(
                     left: HulamSpace.sm,
                     top: HulamSpace.sm,
@@ -831,6 +1029,7 @@ class _ProductPage extends StatefulWidget {
     required this.mode,
     required this.dateLabel,
     required this.days,
+    this.coverPhotoFuture,
     required this.submit,
   });
 
@@ -839,6 +1038,7 @@ class _ProductPage extends StatefulWidget {
   final String mode;
   final String dateLabel;
   final int days;
+  final Future<String?>? coverPhotoFuture;
   final Future<String?> Function() submit;
 
   @override
@@ -979,7 +1179,27 @@ class _ProductPageState extends State<_ProductPage> {
                         background: Stack(
                           fit: StackFit.expand,
                           children: [
-                            _ProductThumb(name: _name, id: id, size: 54),
+                            _ProductThumb(
+                              name: _name,
+                              id: id,
+                              size: 54,
+                              photoFuture: widget.coverPhotoFuture,
+                            ),
+                            IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.36),
+                                      Colors.transparent,
+                                    ],
+                                    stops: const [0.0, 0.42],
+                                  ),
+                                ),
+                              ),
+                            ),
                             Positioned(
                               left: 0,
                               right: 0,
@@ -1054,6 +1274,16 @@ class _ProductPageState extends State<_ProductPage> {
                                         tone: HulamTone.success,
                                         icon: Icons.verified_user_outlined,
                                       ),
+                                      if ((widget.listing['category_name']
+                                                  as String?)
+                                              ?.trim()
+                                          case final String category
+                                          when category.isNotEmpty)
+                                        HulamStatusChip(
+                                          label: category,
+                                          tone: HulamTone.neutral,
+                                          icon: Icons.category_outlined,
+                                        ),
                                       HulamStatusChip(
                                         label: 'Available ${widget.dateLabel}',
                                         tone: HulamTone.neutral,

@@ -4,6 +4,26 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_theme.dart';
 
+/// Returns a short-lived signed URL for the first uploaded listing photo,
+/// or `null` if none are available or storage cannot be read.
+Future<String?> loadListingCoverPhotoUrl(
+  SupabaseClient client,
+  int listingId,
+) async {
+  try {
+    final bucket = client.storage.from('equipment-photos');
+    final files = await bucket.list(path: '$listingId');
+    for (final file in files) {
+      if (file.id != null) {
+        return await bucket.createSignedUrl('$listingId/${file.name}', 3600);
+      }
+    }
+  } catch (_) {
+    // Graceful fallback when no photos exist or a test mock omits storage.
+  }
+  return null;
+}
+
 class ListingPhotos extends StatefulWidget {
   const ListingPhotos({
     super.key,

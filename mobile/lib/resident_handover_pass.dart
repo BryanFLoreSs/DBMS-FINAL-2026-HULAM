@@ -23,6 +23,8 @@ class HandoverPassData {
     required this.returnDueAt,
     required this.returnedAt,
     required this.isOverdue,
+    this.counterpartName,
+    this.agreedRentalFee,
   });
 
   factory HandoverPassData.fromRow(
@@ -77,6 +79,8 @@ class HandoverPassData {
       returnDueAt: returnDueAt,
       returnedAt: transaction?['returned_at'] as String?,
       isOverdue: isOverdue,
+      counterpartName: request['counterpart_name'] as String?,
+      agreedRentalFee: transaction?['agreed_rental_fee'] as num?,
     );
   }
 
@@ -95,12 +99,26 @@ class HandoverPassData {
   final String? returnDueAt;
   final String? returnedAt;
   final bool isOverdue;
+  final String? counterpartName;
+  final num? agreedRentalFee;
 
   String get displayTitle => itemName ?? reference;
   String get roleLabel => isOwner ? 'Lending' : 'Borrowing';
   bool get isDeclined => statusLabel == 'Declined';
   bool get isReturned => statusLabel == 'Returned';
   bool get isHistory => isDeclined || isReturned;
+
+  String? get formattedAgreedFee {
+    final fee = agreedRentalFee;
+    if (fee == null) return null;
+    return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
+  }
+
+  String? get counterpartLabel {
+    final name = counterpartName?.trim();
+    if (name == null || name.isEmpty) return null;
+    return isOwner ? 'Borrower: $name' : 'Owner: $name';
+  }
 
   /// Current handover step (1..4). 5 means completed (all 4 notches done).
   int get currentStep {
@@ -318,14 +336,18 @@ class _ResidentHandoverPassScreenState
           .select(
             'request_id, request_type, request_status, requested_start_date, '
             'requested_end_date, equipment_transactions(transaction_status, '
-            'released_at, return_due_at, returned_at, deposit_confirmed_at), '
-            'equipment_listings(item_name)',
+            'released_at, return_due_at, returned_at, deposit_confirmed_at, '
+            'agreed_rental_fee), equipment_listings(item_name)',
           )
           .eq('request_id', _data.requestId)
           .single();
       if (!mounted) return;
       setState(() {
-        _data = HandoverPassData.fromRow(row, isOwner: _data.isOwner);
+        _data = HandoverPassData.fromRow({
+          ...row,
+          if (row['counterpart_name'] == null && _data.counterpartName != null)
+            'counterpart_name': _data.counterpartName,
+        }, isOwner: _data.isOwner);
       });
     } catch (_) {
       if (!mounted) return;
@@ -354,14 +376,18 @@ class _ResidentHandoverPassScreenState
           .select(
             'request_id, request_type, request_status, requested_start_date, '
             'requested_end_date, equipment_transactions(transaction_status, '
-            'released_at, return_due_at, returned_at, deposit_confirmed_at), '
-            'equipment_listings(item_name)',
+            'released_at, return_due_at, returned_at, deposit_confirmed_at, '
+            'agreed_rental_fee), equipment_listings(item_name)',
           )
           .eq('request_id', _data.requestId)
           .single();
       if (!mounted) return;
       setState(() {
-        _data = HandoverPassData.fromRow(row, isOwner: _data.isOwner);
+        _data = HandoverPassData.fromRow({
+          ...row,
+          if (row['counterpart_name'] == null && _data.counterpartName != null)
+            'counterpart_name': _data.counterpartName,
+        }, isOwner: _data.isOwner);
       });
     } catch (_) {
       if (!mounted) return;
@@ -541,6 +567,17 @@ class _ResidentHandoverPassScreenState
                         fontWeight: FontWeight.w700,
                       ),
                     ),
+                    if (data.counterpartLabel
+                        case final String counterpart) ...[
+                      const SizedBox(height: HulamSpace.xs),
+                      Text(
+                        counterpart,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: const Color(0xffc7ddd1),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: HulamSpace.md),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -557,8 +594,10 @@ class _ResidentHandoverPassScreenState
                         Expanded(
                           flex: 5,
                           child: _HeaderMetaCard(
-                            label: 'Reference',
-                            value: data.reference,
+                            label: data.formattedAgreedFee != null
+                                ? 'Agreed fee'
+                                : 'Reference',
+                            value: data.formattedAgreedFee ?? data.reference,
                           ),
                         ),
                       ],

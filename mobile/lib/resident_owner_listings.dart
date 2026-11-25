@@ -31,14 +31,19 @@ class ResidentOwnerListings extends StatefulWidget {
 class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   final _form = GlobalKey<FormState>();
   late Future<PostgrestList> _listings;
+  PostgrestList _categories = const [];
   int? _editingId;
   int? _incomingListingId;
+  int? _categoryId;
+  int? _originalCategoryId;
   Future<PostgrestList>? _blockedDates;
   String _name = '';
   String _description = '';
   num? _originalRate;
   String? _rateUnit;
   String? _rate;
+  String? _editingReviewOutcome;
+  String? _editingReviewNotes;
   String? _saveError;
   bool _saving = false;
   bool _removingBlock = false;
@@ -71,15 +76,52 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     }
     if (profile == null) throw const _ProfileUnavailable();
 
-    return await widget.client
+    final listings = await widget.client
         .from('equipment_listings')
         .select(
-          'listing_id, item_name, description, offer_type, listing_status, '
-          'rental_rate, rate_unit',
+          'listing_id, category_id, item_name, description, offer_type, '
+          'listing_status, rental_rate, rate_unit',
         )
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
         .order('listing_id');
+
+    final categories = await loadActiveEquipmentCategories(widget.client);
+    if (mounted && categories.isNotEmpty) {
+      _categories = categories;
+    }
+    final categoryNamesById = <int, String>{
+      for (final category in categories)
+        if (category['category_id'] case final int id)
+          if (category['category_name'] case final String name) id: name,
+    };
+
+    final reviewsByListing = <int, Map<String, dynamic>>{};
+    try {
+      final reviews = await widget.client.rpc<PostgrestList>(
+        'my_listing_review_statuses',
+      );
+      for (final review in reviews) {
+        final listingId = review['listing_id'];
+        if (listingId is int) {
+          reviewsByListing[listingId] = review;
+        }
+      }
+    } catch (_) {
+      // Graceful fallback when an environment or test mock omits the RPC.
+    }
+
+    return [
+      for (final row in listings)
+        {
+          ...Map<String, dynamic>.of(row),
+          'category_name': ?categoryNamesById[row['category_id']],
+          if (reviewsByListing[row['listing_id']] case final review?) ...{
+            'review_outcome': review['review_outcome'],
+            'review_notes': review['notes'],
+          },
+        },
+    ];
   }
 
   Future<void> _addListing() async {
@@ -114,9 +156,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _blockedDates = _loadBlockedDates(_editingId!);
       _name = listing['item_name'] as String;
       _description = listing['description'] as String;
+      _originalCategoryId = listing['category_id'] as int?;
+      _categoryId = _originalCategoryId;
       _originalRate = listing['rental_rate'] as num?;
       _rateUnit = listing['rate_unit'] as String?;
       _rate = _originalRate?.toString();
+      _editingReviewOutcome = listing['review_outcome'] as String?;
+      _editingReviewNotes = listing['review_notes'] as String?;
       _saveError = null;
       _blockError = null;
     });
@@ -239,6 +285,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           .update({
             'item_name': _name,
             'description': _description,
+            if (_categoryId != _originalCategoryId) 'category_id': _categoryId,
             if (rate != null && rate != _originalRate) 'rental_rate': rate,
           })
           .eq('listing_id', id)
@@ -508,11 +555,94 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   Widget _editor(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final status = HulamStatusColors.of(context);
+    final reviewNotes = _editingReviewNotes?.trim();
     return Form(
       key: _form,
       child: ListView(
         padding: const EdgeInsets.all(HulamSpace.lg),
         children: [
+          if (_editingReviewOutcome == 'rejected') ...[
+            Semantics(
+              liveRegion: true,
+              child: Container(
+                padding: const EdgeInsets.all(HulamSpace.md + 2),
+                decoration: BoxDecoration(
+                  color: status.background[HulamTone.danger],
+                  borderRadius: BorderRadius.circular(HulamRadius.lg),
+                  border: Border.all(
+                    color: status.foreground[HulamTone.danger]!.withValues(
+                      alpha: 0.35,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      size: 20,
+                      color: status.foreground[HulamTone.danger],
+                    ),
+                    const SizedBox(width: HulamSpace.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Listing rejected by admin',
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: status.foreground[HulamTone.danger],
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: HulamSpace.xs),
+                          Text(
+                            reviewNotes != null && reviewNotes.isNotEmpty
+                                ? reviewNotes
+                                : 'Update your details and photos, then let an administrator know for re-review.',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: status.foreground[HulamTone.danger],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: HulamSpace.md),
+          ] else if (_editingReviewOutcome == 'pending') ...[
+            Container(
+              padding: const EdgeInsets.all(HulamSpace.md + 2),
+              decoration: BoxDecoration(
+                color: status.background[HulamTone.attention],
+                borderRadius: BorderRadius.circular(HulamRadius.lg),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.schedule,
+                    size: 20,
+                    color: status.foreground[HulamTone.attention],
+                  ),
+                  const SizedBox(width: HulamSpace.md),
+                  Expanded(
+                    child: Text(
+                      'Waiting for admin review — this listing stays hidden from Explore until approved.',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: status.foreground[HulamTone.attention],
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: HulamSpace.md),
+          ],
           Container(
             padding: const EdgeInsets.all(HulamSpace.lg),
             decoration: BoxDecoration(
@@ -543,6 +673,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   onSaved: (value) => _name = value!.trim(),
                 ),
                 const SizedBox(height: HulamSpace.md),
+                if (_categories.isNotEmpty) ...[
+                  equipmentCategoryDropdownField(
+                    key: ValueKey('owner-category-$_editingId'),
+                    categories: _categories,
+                    categoryId: _categoryId,
+                    enabled: !_saving,
+                    onChanged: (value) => setState(() => _categoryId = value),
+                  ),
+                  const SizedBox(height: HulamSpace.md),
+                ],
                 TextFormField(
                   initialValue: _description,
                   enabled: !_saving,
@@ -890,8 +1030,26 @@ class _ListingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final status = HulamStatusColors.of(context);
     final name = listing['item_name'] as String;
+    final categoryName = (listing['category_name'] as String?)?.trim();
+    final metaLabel = categoryName != null && categoryName.isNotEmpty
+        ? '$categoryName · $_offerLabel'
+        : _offerLabel;
     final active = listing['listing_status'] != 'inactive';
+    final reviewOutcome = listing['review_outcome'] as String?;
+    final reviewNotes = (listing['review_notes'] as String?)?.trim();
+    final (chipLabel, chipTone, chipIcon) = !active
+        ? ('Hidden', HulamTone.neutral, Icons.visibility_off_outlined)
+        : switch (reviewOutcome) {
+            'rejected' => ('Rejected', HulamTone.danger, Icons.error_outline),
+            'pending' => (
+              'Pending review',
+              HulamTone.attention,
+              Icons.schedule,
+            ),
+            _ => ('Live', HulamTone.success, Icons.check_circle_outline),
+          };
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -922,17 +1080,15 @@ class _ListingCard extends StatelessWidget {
                       ),
                       const SizedBox(width: HulamSpace.sm),
                       HulamStatusChip(
-                        label: active ? 'Active' : 'Hidden',
-                        tone: active ? HulamTone.success : HulamTone.neutral,
-                        icon: active
-                            ? Icons.check_circle_outline
-                            : Icons.visibility_off_outlined,
+                        label: chipLabel,
+                        tone: chipTone,
+                        icon: chipIcon,
                       ),
                     ],
                   ),
                   const SizedBox(height: HulamSpace.xs),
                   Text(
-                    _offerLabel,
+                    metaLabel,
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: colors.primary,
                       fontWeight: FontWeight.w700,
@@ -947,6 +1103,37 @@ class _ListingCard extends StatelessWidget {
                       color: colors.onSurfaceVariant,
                     ),
                   ),
+                  if (active && reviewOutcome == 'rejected') ...[
+                    const SizedBox(height: HulamSpace.sm),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HulamSpace.md,
+                        vertical: HulamSpace.sm,
+                      ),
+                      decoration: BoxDecoration(
+                        color: status.background[HulamTone.danger],
+                        borderRadius: BorderRadius.circular(HulamRadius.sm),
+                      ),
+                      child: Text(
+                        reviewNotes != null && reviewNotes.isNotEmpty
+                            ? 'Admin note: $reviewNotes'
+                            : 'Rejected — tap Edit to review and update.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: status.foreground[HulamTone.danger],
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ] else if (active && reviewOutcome == 'pending') ...[
+                    const SizedBox(height: HulamSpace.xs + 2),
+                    Text(
+                      'Hidden from Explore until admin approves.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

@@ -29,6 +29,7 @@ class AuthScreen extends StatefulWidget {
 
 class _AuthScreenState extends State<AuthScreen> {
   final _form = GlobalKey<FormState>();
+  final _fullName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
@@ -65,6 +66,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   void dispose() {
+    _fullName.dispose();
     _email.dispose();
     _password.dispose();
     super.dispose();
@@ -101,11 +103,14 @@ class _AuthScreenState extends State<AuthScreen> {
           _notice = 'If this email matches an account, open the reset link in your inbox to choose a new password in your browser.';
         });
       } else if (signingUp) {
+        final fullName = _fullName.text.trim();
         final response = await auth.signUp(
           email: _email.text.trim(),
           password: _password.text,
+          data: fullName.isEmpty ? null : {'full_name': fullName},
         );
         if (!mounted) return;
+        _fullName.clear();
         _password.clear();
         setState(() {
           _step = null;
@@ -307,6 +312,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   ? null
                                   : () => setState(() {
                                       _resettingPassword = true;
+                                      _fullName.clear();
                                       _password.clear();
                                       _error = null;
                                       _notice = null;
@@ -411,6 +417,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                       } else {
                                         _creatingAccount = !_creatingAccount;
                                       }
+                                      _fullName.clear();
                                       _password.clear();
                                       _form.currentState?.reset();
                                       _error = null;
@@ -470,6 +477,27 @@ class _AuthScreenState extends State<AuthScreen> {
         autovalidateMode: AutovalidateMode.onUnfocus,
         child: Column(
           children: [
+            if (_creatingAccount && !_resettingPassword) ...[
+              TextFormField(
+                controller: _fullName,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: 'Full name',
+                  hintText: 'Name shown to Barangay 10 neighbors',
+                  prefixIcon: Icon(Icons.person_outline),
+                ),
+                textCapitalization: TextCapitalization.words,
+                textInputAction: TextInputAction.next,
+                autofillHints: const [AutofillHints.name],
+                validator: (value) {
+                  if ((value?.trim().length ?? 0) > 120) {
+                    return 'Keep your name under 120 characters.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
             TextFormField(
               controller: _email,
               enabled: !_busy,
