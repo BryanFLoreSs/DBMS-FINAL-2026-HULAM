@@ -46,9 +46,9 @@ function reviewOf(listing) {
 }
 
 const TONES = {
-  active: 'good', approved: 'good', returned: 'good', administrator: 'good', verified: 'good',
-  inactive: 'muted', resident: 'muted', pending: 'attention', pending_id: 'attention',
-  rejected: 'danger', rejected_id: 'danger',
+  active: 'good', approved: 'good', returned: 'good', administrator: 'good', verified: 'good', paid: 'good',
+  inactive: 'muted', resident: 'muted', waived: 'muted', pending: 'attention', pending_id: 'attention', unpaid: 'attention',
+  rejected: 'danger', rejected_id: 'danger', failed: 'danger',
   awaiting_release: 'attention', released: 'info', web_admin: 'info', overdue: 'danger',
 };
 const LABELS = {
@@ -57,6 +57,7 @@ const LABELS = {
   returned: 'Returned', overdue: 'Overdue',
   resident: 'Resident', web_admin: 'Web Admin', administrator: 'System Admin',
   verified: 'ID Verified', pending_id: 'ID Pending', rejected_id: 'ID Rejected',
+  paid: 'Paid (PayMongo)', unpaid: 'Unpaid', failed: 'Payment failed', waived: 'Free borrow',
 };
 
 function Badge({ value, children }) {
@@ -405,6 +406,7 @@ function App() {
   const [accountFilter, setAccountFilter] = useState(initialPrefs.accountFilter || 'all');
   const [txFilter, setTxFilter] = useState(initialPrefs.txFilter || 'all');
   const [categoryNames, setCategoryNames] = useState({});
+  const [feeSummary, setFeeSummary] = useState(null);
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -473,9 +475,14 @@ function App() {
         }, () => {});
     } else {
       query = client.from('equipment_transactions')
-        .select('transaction_id, transaction_status, deposit_confirmed_at, return_due_at, released_at, returned_at, agreed_rental_fee, equipment_requests(requested_start_date, requested_end_date, request_type, requester:user_accounts(full_name), equipment_listings(item_name, owner:user_accounts(full_name)))')
+        .select('transaction_id, transaction_status, deposit_confirmed_at, return_due_at, released_at, returned_at, agreed_rental_fee, service_fee, payment_method, payment_status, paid_at, equipment_requests(requested_start_date, requested_end_date, request_type, requester:user_accounts(full_name), equipment_listings(item_name, owner:user_accounts(full_name)))')
         .order('transaction_id', { ascending: false })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      client.rpc('admin_service_fee_summary').then(({ data }) => {
+        if (!active) return;
+        const row = Array.isArray(data) ? data[0] : data;
+        setFeeSummary(row || null);
+      }, () => {});
     }
     query.then(({ data, error }) => {
       if (!active) return;
@@ -885,15 +892,34 @@ function App() {
       </table>
     </div>}
 
+    {section === 'transactions' && feeSummary && <div className="kpi-strip" aria-label="Platform service fee summary">
+      <div className="kpi-box">
+        <div className="kpi-label">Maintainer fees collected</div>
+        <div className="kpi-value accent">{peso.format(Number(feeSummary.collected_service_fees || 0))}</div>
+      </div>
+      <div className="kpi-box">
+        <div className="kpi-label">Pending service fees</div>
+        <div className="kpi-value">{peso.format(Number(feeSummary.pending_service_fees || 0))}</div>
+      </div>
+      <div className="kpi-box">
+        <div className="kpi-label">Paid rental volume</div>
+        <div className="kpi-value">{peso.format(Number(feeSummary.paid_rental_volume || 0))}</div>
+      </div>
+      <div className="kpi-box">
+        <div className="kpi-label">Paid via PayMongo</div>
+        <div className="kpi-value">{feeSummary.paid_transaction_count || 0}</div>
+      </div>
+    </div>}
+
     {shown.length > 0 && section === 'transactions' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
       <table className="data-table">
         <thead>
           <tr>
             <th>Ref</th>
-            <th>Equipment</th>
+            <th>Equipment &amp; fees</th>
             <th>Borrower &amp; owner</th>
             <th>Schedule &amp; due</th>
-            <th>Milestones</th>
+            <th>PayMongo &amp; milestones</th>
             <th>Status</th>
           </tr>
         </thead>
@@ -904,13 +930,16 @@ function App() {
             const pastDue = new Date(row.return_due_at) < new Date();
             const overdue = row.transaction_status === 'released' && pastDue;
             const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
+            const serviceFee = Number(row.service_fee || 0);
+            const paymentStatus = row.payment_status || (request.request_type === 'rent' ? 'unpaid' : 'waived');
             return (
               <tr key={row.transaction_id}>
                 <td data-label="Ref" className="muted">#{row.transaction_id}</td>
                 <td data-label="Equipment">
                   <div className="cell-title">{listing.item_name || 'Equipment'}</div>
                   <div className="cell-sub">{request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</div>
-                  {row.agreed_rental_fee != null && <div className="fee">{peso.format(row.agreed_rental_fee)}</div>}
+                  {row.agreed_rental_fee != null && <div className="fee">Rent {peso.format(row.agreed_rental_fee)}</div>}
+                  {serviceFee > 0 && <div className="cell-sub">Maintainer fee: {peso.format(serviceFee)} (5%, min ₱10)</div>}
                 </td>
                 <td data-label="Parties">
                   <div className="cell-stack">
@@ -924,8 +953,10 @@ function App() {
                     <span className="muted">Due {manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</span>
                   </div>
                 </td>
-                <td data-label="Milestones">
+                <td data-label="Payment">
                   <div className="cell-stack muted">
+                    <div><Badge value={paymentStatus} /></div>
+                    {row.paid_at && <span>Paid: {manila(row.paid_at)}</span>}
                     <span>Deposit: {row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</span>
                     {row.released_at && <span>Picked up: {manila(row.released_at)}</span>}
                     {row.returned_at && <span>Returned: {manila(row.returned_at)}</span>}

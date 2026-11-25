@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'resident_theme.dart';
 import 'resident_ui.dart';
@@ -25,6 +26,9 @@ class HandoverPassData {
     required this.isOverdue,
     this.counterpartName,
     this.agreedRentalFee,
+    this.serviceFee,
+    this.paymentStatus,
+    this.paymongoCheckoutUrl,
   });
 
   factory HandoverPassData.fromRow(
@@ -82,6 +86,9 @@ class HandoverPassData {
       isOverdue: isOverdue,
       counterpartName: request['counterpart_name'] as String?,
       agreedRentalFee: transaction?['agreed_rental_fee'] as num?,
+      serviceFee: transaction?['service_fee'] as num?,
+      paymentStatus: transaction?['payment_status'] as String?,
+      paymongoCheckoutUrl: transaction?['paymongo_checkout_url'] as String?,
     );
   }
 
@@ -102,6 +109,9 @@ class HandoverPassData {
   final bool isOverdue;
   final String? counterpartName;
   final num? agreedRentalFee;
+  final num? serviceFee;
+  final String? paymentStatus;
+  final String? paymongoCheckoutUrl;
 
   String get displayTitle => itemName ?? reference;
   String get roleLabel => isOwner ? 'Lending' : 'Borrowing';
@@ -110,10 +120,45 @@ class HandoverPassData {
   bool get isReturned => statusLabel == 'Returned';
   bool get isHistory => isDeclined || isCancelled || isReturned;
 
+  num get computedServiceFee {
+    if (serviceFee != null) return serviceFee!;
+    final fee = agreedRentalFee;
+    if (offerType == 'Rental' && fee != null && fee > 0) {
+      final fivePercent = (fee * 0.05 * 100).round() / 100;
+      return fivePercent < 10 ? 10 : fivePercent;
+    }
+    return 0;
+  }
+
+  num? get totalPayable {
+    final fee = agreedRentalFee;
+    if (fee == null) return null;
+    return fee + computedServiceFee;
+  }
+
+  bool get canPayViaPaymongo =>
+      !isOwner &&
+      offerType == 'Rental' &&
+      transactionStatus == 'awaiting_release' &&
+      paymentStatus != 'paid' &&
+      agreedRentalFee != null &&
+      agreedRentalFee! > 0;
+
   String? get formattedAgreedFee {
     final fee = agreedRentalFee;
     if (fee == null) return null;
     return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
+  }
+
+  String get formattedServiceFee {
+    final fee = computedServiceFee;
+    return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
+  }
+
+  String? get formattedTotalPayable {
+    final total = totalPayable;
+    if (total == null) return null;
+    return '₱${total.toStringAsFixed(total % 1 == 0 ? 0 : 2)}';
   }
 
   String? get counterpartLabel {
@@ -354,7 +399,8 @@ class _ResidentHandoverPassScreenState
             'request_id, request_type, request_status, requested_start_date, '
             'requested_end_date, equipment_transactions(transaction_status, '
             'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-            'agreed_rental_fee), equipment_listings(item_name)',
+            'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
+            'equipment_listings(item_name)',
           )
           .eq('request_id', _data.requestId)
           .single();
@@ -370,6 +416,34 @@ class _ResidentHandoverPassScreenState
       if (!mounted) return;
       setState(() {
         _errorMessage = 'Could not refresh handover status. Check your connection and try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _payWithPaymongo() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _errorMessage = null;
+    });
+    try {
+      final response = await widget.client.functions.invoke(
+        'create-paymongo-checkout',
+        body: {'request_id': _data.requestId},
+      );
+      final payload = response.data;
+      final url = payload is Map ? payload['checkout_url'] as String? : null;
+      if (url == null || url.isEmpty) {
+        throw Exception('Missing checkout URL');
+      }
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      _changed = true;
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Could not open PayMongo checkout. Ensure PayMongo is configured and try again.';
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -394,7 +468,8 @@ class _ResidentHandoverPassScreenState
             'request_id, request_type, request_status, requested_start_date, '
             'requested_end_date, equipment_transactions(transaction_status, '
             'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-            'agreed_rental_fee), equipment_listings(item_name)',
+            'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
+            'equipment_listings(item_name)',
           )
           .eq('request_id', _data.requestId)
           .single();
@@ -802,6 +877,85 @@ class _ResidentHandoverPassScreenState
                                                             .danger],
                                                     fontWeight: FontWeight.w600,
                                                   ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (data.offerType == 'Rental' &&
+                                          data.agreedRentalFee != null) ...[
+                                        const SizedBox(height: HulamSpace.sm),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(
+                                            HulamSpace.sm + 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colors.surfaceContainerLow,
+                                            borderRadius: BorderRadius.circular(
+                                              HulamRadius.sm,
+                                            ),
+                                          ),
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                'Rental ${data.formattedAgreedFee!} + Platform fee ${data.formattedServiceFee} (5%, min ₱10)',
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: colors
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                              const Divider(height: 12),
+                                              Row(
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment
+                                                        .spaceBetween,
+                                                children: [
+                                                  Text(
+                                                    'Total (PayMongo GCash)',
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelMedium
+                                                        ?.copyWith(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                  Text(
+                                                    data.formattedTotalPayable!,
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelLarge
+                                                        ?.copyWith(
+                                                          color: colors.primary,
+                                                          fontWeight:
+                                                              FontWeight.w800,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                      if (data.canPayViaPaymongo) ...[
+                                        const SizedBox(height: HulamSpace.md),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 48,
+                                          child: FilledButton.icon(
+                                            onPressed: _busy
+                                                ? null
+                                                : _payWithPaymongo,
+                                            icon: const Icon(
+                                              Icons.payment_outlined,
+                                            ),
+                                            label: Text(
+                                              _busy
+                                                  ? 'Opening PayMongo GCash…'
+                                                  : 'Pay ${data.formattedTotalPayable ?? ''} via GCash (PayMongo)',
                                             ),
                                           ),
                                         ),

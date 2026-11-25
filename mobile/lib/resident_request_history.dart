@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'resident_dashboard.dart';
 import 'resident_handover_pass.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
@@ -96,7 +97,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
           'request_id, request_type, request_status, requested_start_date, '
           'requested_end_date, equipment_transactions(transaction_status, '
           'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-          'agreed_rental_fee), equipment_listings(item_name)',
+          'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
+          'equipment_listings(item_name)',
         );
     final filtered = ownerListingId != null
         ? query.eq('listing_id', ownerListingId)
@@ -251,6 +253,22 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     return Scaffold(
       appBar: ResidentAppBar(
         title: isOwner ? 'Incoming requests' : 'My requests',
+        titleWidget: widget.onBack == null
+            ? Row(
+                children: [
+                  const ResidentBrandMark(size: 28),
+                  const SizedBox(width: HulamSpace.sm),
+                  Expanded(
+                    child: Text(
+                      isOwner ? 'Incoming requests' : 'My requests',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                  ),
+                ],
+              )
+            : null,
         leading: widget.onBack == null
             ? null
             : IconButton(
@@ -315,6 +333,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 padding: const EdgeInsets.symmetric(vertical: HulamSpace.md),
                 children: [
                   if (allItems.isNotEmpty) ...[
+                    ResidentDashboardSummary(items: allItems, isOwner: isOwner),
+                    const SizedBox(height: HulamSpace.md),
                     _QueueFilterBar(
                       selected: _tab,
                       allCount: allItems.length,

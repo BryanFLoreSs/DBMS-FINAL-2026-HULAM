@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'mobile_admin_screen.dart';
 import 'resident_app_bar.dart';
 import 'resident_owner_listings.dart';
 import 'resident_theme.dart';
@@ -35,6 +36,9 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
   bool _loading = true;
   bool _uploading = false;
   String? _verificationStatus; // 'pending', 'verified', 'rejected', or null
+  String? _accountRole;
+  int? _accountUserId;
+  String? _accountFullName;
   String? _idDocumentPath;
   String? _verificationNotes;
   String? _message;
@@ -55,7 +59,7 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
       Future<Map<String, dynamic>?> fetchProfile() => widget.client
           .from('user_accounts')
           .select(
-            'user_id, account_role, account_status, '
+            'user_id, full_name, account_role, account_status, '
             'verification_status, id_document_path, verification_notes',
           )
           .eq('auth_user_id', widget.userId)
@@ -74,13 +78,15 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
       if (!mounted) return;
       final role = profile?['account_role'] as String?;
       final status = profile?['verification_status'] as String?;
+      final isAdmin =
+          (role == 'administrator' || role == 'web_admin') &&
+          profile?['account_status'] == 'active';
       final bypassGate =
-          profile == null ||
-          status == null ||
-          status == 'verified' ||
-          role == 'administrator' ||
-          role == 'web_admin';
+          profile == null || status == null || status == 'verified' || isAdmin;
       setState(() {
+        _accountRole = isAdmin ? role : null;
+        _accountUserId = profile?['user_id'] as int?;
+        _accountFullName = profile?['full_name'] as String?;
         _verificationStatus = bypassGate ? 'verified' : status;
         _idDocumentPath = profile?['id_document_path'] as String?;
         _verificationNotes = profile?['verification_notes'] as String?;
@@ -159,6 +165,17 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
             ],
           ),
         ),
+      );
+    }
+
+    if (_accountRole != null && _accountUserId != null) {
+      return MobileAdminScreen(
+        client: widget.client,
+        adminUserId: _accountUserId!,
+        adminName: _accountFullName ?? 'Administrator',
+        accountRole: _accountRole!,
+        signingOut: widget.signingOut,
+        onSignOut: widget.onSignOut,
       );
     }
 

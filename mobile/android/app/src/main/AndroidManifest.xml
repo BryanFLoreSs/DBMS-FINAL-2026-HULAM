@@ -32,6 +32,12 @@
                 <data
                     android:scheme="io.supabase.hulam"
                     android:host="login-callback" />
+                <data
+                    android:scheme="io.supabase.hulam"
+                    android:host="payment-success" />
+                <data
+                    android:scheme="io.supabase.hulam"
+                    android:host="payment-cancel" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

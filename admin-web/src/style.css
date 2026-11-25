@@ -166,6 +166,11 @@ p { line-height: 1.5; overflow-wrap: anywhere; margin: var(--space-2) 0; }
 }
 .row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
 .fee { margin: 2px 0 0; color: var(--primary); font-weight: 600; font-size: 13px; }
+.kpi-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-3); margin: var(--space-3) 0; }
+.kpi-box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); padding: 12px 16px; }
+.kpi-label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.kpi-value { font-size: 20px; font-weight: 700; color: var(--ink); margin-top: 4px; }
+.kpi-value.accent { color: var(--primary); }
 .timezone-note { font-size: 13px; color: var(--muted); margin-top: var(--space-2); }
 button.compact { min-height: 36px; padding: 6px 14px; font-size: 13px; }
 .empty { display: grid; justify-items: center; gap: var(--space-2); background: var(--surface); border: 1px dashed var(--outline); border-radius: var(--radius-lg); padding: var(--space-6) var(--space-5); text-align: center; color: var(--muted); }
