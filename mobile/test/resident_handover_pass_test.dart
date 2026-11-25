@@ -162,6 +162,72 @@ void main() {
     expect(find.text('Waiting on owner · Step 2 of 4'), findsOneWidget);
     expect(find.text('Refresh handover status'), findsOneWidget);
   });
+
+  testWidgets(
+    'Activity Queue and Handover Pass display neighbor name and agreed fee',
+    (tester) async {
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/equipment_requests':
+                return _jsonResponse(request, [
+                  {
+                    'request_id': 91,
+                    'request_type': 'rent',
+                    'request_status': 'approved',
+                    'requested_start_date': '2026-11-28',
+                    'requested_end_date': '2026-11-29',
+                    'equipment_transactions': [
+                      {
+                        'transaction_status': 'awaiting_release',
+                        'deposit_confirmed_at': null,
+                        'return_due_at': '2026-11-29T15:59:00Z',
+                        'agreed_rental_fee': 300,
+                      },
+                    ],
+                    'equipment_listings': {
+                      'item_name': 'Heavy-Duty Folding Table',
+                    },
+                  },
+                ]);
+              case '/rest/v1/rpc/booking_counterpart_names':
+                return _jsonResponse(request, [
+                  {'request_id': 91, 'counterpart_name': 'Marco Reyes'},
+                ]);
+              default:
+                throw StateError('Unexpected path: ${request.url.path}');
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentRequestHistory(
+            client: client,
+            authUserId: authUserId,
+            ownerListingId: 11,
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borrower: Marco Reyes · ₱300'), findsOneWidget);
+
+      await tester.tap(find.text('Heavy-Duty Folding Table'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Borrower: Marco Reyes'), findsOneWidget);
+      expect(find.text('Agreed fee'), findsOneWidget);
+      expect(find.text('₱300'), findsOneWidget);
+    },
+  );
 }
 
 http.Response _jsonResponse(
