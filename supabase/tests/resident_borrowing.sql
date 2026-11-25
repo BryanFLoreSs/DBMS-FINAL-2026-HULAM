@@ -28,10 +28,16 @@ $$;
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000001', true);
 SELECT public.activate_confirmed_resident();
 SELECT public.activate_confirmed_resident();
+RESET ROLE;
+UPDATE public.user_accounts SET verification_status = 'verified' WHERE email = 'signup-owner@example.invalid';
+SET LOCAL ROLE authenticated;
 SELECT public.create_borrow_listing('Sample ladder', 'Aluminum ladder');
 
 SELECT set_config('request.jwt.claim.sub', '10000000-0000-4000-8000-000000000002', true);
 SELECT public.activate_confirmed_resident();
+RESET ROLE;
+UPDATE public.user_accounts SET verification_status = 'verified' WHERE email = 'signup-borrower@example.invalid';
+SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
     IF EXISTS (SELECT FROM public.search_borrow_listings('', DATE '2030-01-10', DATE '2030-01-10')) THEN

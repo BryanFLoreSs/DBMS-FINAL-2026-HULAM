@@ -4,9 +4,11 @@ INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
 ('20000000-0000-4000-8000-000000000002','workflow-borrower@example.invalid',now());
 SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 SELECT public.activate_confirmed_resident();
+UPDATE public.user_accounts SET verification_status = 'verified';
 SELECT public.create_equipment_listing('Workflow drill','Test equipment','both',125.50);
 SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
 SELECT public.activate_confirmed_resident();
+UPDATE public.user_accounts SET verification_status = 'verified';
 INSERT INTO public.user_accounts(full_name,email,account_role) VALUES ('Reviewer','workflow-admin@example.invalid','administrator');
 INSERT INTO public.listing_reviews(listing_id,administrator_id,review_outcome)
 SELECT listing_id,user_id,'approved' FROM public.equipment_listings CROSS JOIN public.user_accounts

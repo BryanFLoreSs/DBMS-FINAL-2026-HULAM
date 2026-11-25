@@ -68,6 +68,7 @@ INSERT INTO public.equipment_availability (listing_id, blocked_start_date, block
 SELECT listing_id, DATE '2030-01-09', DATE '2030-01-09'
 FROM public.equipment_listings;
 
+UPDATE public.user_accounts SET verification_status = 'verified';
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', '453831b0-1580-4efe-bd04-c8c43171c930', true);
 DO $$

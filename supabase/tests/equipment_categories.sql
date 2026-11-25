@@ -13,6 +13,7 @@ SELECT public.activate_confirmed_resident();
 
 SELECT set_config('request.jwt.claim.sub', '70000000-0000-4000-8000-000000000002', true);
 SELECT public.activate_confirmed_resident();
+UPDATE public.user_accounts SET verification_status = 'verified';
 
 INSERT INTO public.user_accounts (full_name, email, account_role)
 VALUES ('Cat Admin', 'cat-admin@example.invalid', 'administrator');

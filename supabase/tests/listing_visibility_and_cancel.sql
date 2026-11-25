@@ -11,6 +11,7 @@ INSERT INTO auth.users (id, email, email_confirmed_at, raw_user_meta_data) VALUE
 
 SELECT set_config('request.jwt.claim.sub', '80000000-0000-4000-8000-000000000001', true);
 SELECT public.activate_confirmed_resident();
+UPDATE public.user_accounts SET verification_status = 'verified';
 SELECT public.create_equipment_listing('Visibility saw', 'Circular saw', 'borrow', NULL);
 
 SELECT set_config('request.jwt.claim.sub', '80000000-0000-4000-8000-000000000002', true);
@@ -18,6 +19,7 @@ SELECT public.activate_confirmed_resident();
 
 SELECT set_config('request.jwt.claim.sub', '80000000-0000-4000-8000-000000000003', true);
 SELECT public.activate_confirmed_resident();
+UPDATE public.user_accounts SET verification_status = 'verified';
 
 INSERT INTO public.user_accounts (full_name, email, account_role)
 VALUES ('Vis Admin', 'vis-admin@example.invalid', 'administrator');
