@@ -25,9 +25,11 @@ FOR SELECT
 TO authenticated
 USING (
     category_status = 'active'
-    AND (
-        public.active_resident_id() IS NOT NULL
-        OR public.is_active_hulam_administrator()
+    AND EXISTS (
+        SELECT 1
+        FROM public.user_accounts
+        WHERE auth_user_id = (SELECT auth.uid())
+          AND account_status = 'active'
     )
 );
 
