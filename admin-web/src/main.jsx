@@ -194,6 +194,70 @@ function ReviewForm({ listing, onSubmit, busy }) {
   );
 }
 
+function ListingPhotos({ client, listingId, itemName, refreshKey }) {
+  const [photos, setPhotos] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setFailed(false);
+      try {
+        const bucket = client.storage.from('equipment-photos');
+        const { data: files, error: listError } = await bucket.list(String(listingId));
+        if (listError) throw listError;
+        const paths = (files || [])
+          .filter(file => file.id)
+          .map(file => `${listingId}/${file.name}`);
+        if (!paths.length) {
+          if (active) setPhotos([]);
+          return;
+        }
+        const { data: signed, error: signError } = await bucket.createSignedUrls(paths, 3600);
+        if (signError) throw signError;
+        if (active) setPhotos((signed || []).filter(item => item?.signedUrl));
+      } catch {
+        if (active) setFailed(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, [client, listingId, refreshKey, retryCount]);
+
+  if (loading) return <p className="muted photo-note">Loading photos…</p>;
+  if (failed) {
+    return (
+      <div className="photo-error">
+        <p className="muted photo-note">Could not load photos.</p>
+        <button type="button" onClick={() => setRetryCount(value => value + 1)}>Retry photos</button>
+      </div>
+    );
+  }
+  if (!photos.length) return <p className="muted photo-note">No photos uploaded yet.</p>;
+
+  return (
+    <div className="photo-strip">
+      {photos.map((photo, index) => (
+        <a
+          key={photo.path || photo.signedUrl}
+          className="photo-link"
+          href={photo.signedUrl}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={`Open ${itemName} photo ${index + 1}`}
+        >
+          <img src={photo.signedUrl} alt={`${itemName} photo ${index + 1}`} loading="lazy" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
 function App() {
   const [requestReset, setRequestReset] = useState(false);
   const [recovering, setRecovering] = useState(false);
@@ -203,6 +267,7 @@ function App() {
   const [checking, setChecking] = useState(true);
   const [section, setSection] = useState('accounts');
   const [listingFilter, setListingFilter] = useState('pending');
+  const [categoryNames, setCategoryNames] = useState({});
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -247,12 +312,23 @@ function App() {
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
     } else if (section === 'listings') {
       query = client.from('equipment_listings')
-        .select('listing_id, item_name, description, offer_type, rental_rate, rate_unit, listing_status, owner:user_accounts(full_name), listing_reviews(review_outcome, notes)')
+        .select('listing_id, category_id, item_name, description, offer_type, rental_rate, rate_unit, listing_status, owner:user_accounts(full_name), listing_reviews(review_outcome, notes)')
         .order('listing_id', { ascending: false })
         .order('reviewed_at', { referencedTable: 'listing_reviews', ascending: false })
         .order('review_id', { referencedTable: 'listing_reviews', ascending: false })
         .limit(1, { referencedTable: 'listing_reviews' })
         .range(0, LISTING_BATCH - 1);
+      client.from('equipment_categories').select('category_id, category_name')
+        .then(({ data }) => {
+          if (!active || !Array.isArray(data)) return;
+          const names = {};
+          for (const item of data) {
+            if (item.category_id != null && item.category_name) {
+              names[item.category_id] = item.category_name;
+            }
+          }
+          setCategoryNames(names);
+        }, () => {});
     } else {
       query = client.from('equipment_transactions')
         .select('transaction_id, transaction_status, deposit_confirmed_at, return_due_at, released_at, returned_at, agreed_rental_fee, equipment_requests(requested_start_date, requested_end_date, request_type, requester:user_accounts(full_name), equipment_listings(item_name, owner:user_accounts(full_name)))')
@@ -433,9 +509,19 @@ function App() {
       if (section === 'listings') {
         const review = reviewOf(row);
         const notes = row.listing_reviews?.[0]?.notes;
+        const categoryName = categoryNames[row.category_id];
         return <article key={row.listing_id}>
           <div className="row"><h2>{row.item_name}</h2><Badge value={review} /></div>
-          <p className="muted">Owner · {row.owner?.full_name || 'Unknown'}</p>
+          <p className="muted">
+            Owner · {row.owner?.full_name || 'Unknown'}
+            {categoryName ? ` · ${categoryName}` : ''}
+          </p>
+          <ListingPhotos
+            client={client}
+            listingId={row.listing_id}
+            itemName={row.item_name}
+            refreshKey={refresh}
+          />
           <p>{row.description}</p>
           <p><strong>{offerLabel(row)}</strong> · Listing {row.listing_status === 'active' ? 'active' : 'hidden by owner'}</p>
           {notes && <p className="muted">Review note: {notes}</p>}

@@ -318,6 +318,7 @@ class BrowseBorrowListings extends StatefulWidget {
 
 class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   final _query = TextEditingController();
+  final Map<int, Future<String?>> _coverPhotoFutures = {};
   late DateTimeRange _dates;
   late Future<PostgrestList> _results;
   PostgrestList _categories = const [];
@@ -332,6 +333,12 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     _results = _search();
     _loadCategories();
   }
+
+  Future<String?> _coverPhotoFor(int listingId) =>
+      _coverPhotoFutures.putIfAbsent(
+        listingId,
+        () => loadListingCoverPhotoUrl(widget.client, listingId),
+      );
 
   Future<void> _loadCategories() async {
     final categories = await loadActiveEquipmentCategories(widget.client);
@@ -410,6 +417,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
           mode: _mode,
           dateLabel: _dateLabel(context),
           days: _days,
+          coverPhotoFuture: _coverPhotoFor(listing['listing_id'] as int),
           submit: () => _send(listing),
         ),
       ),
@@ -755,6 +763,9 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
               child: HulamPressScale(
                 child: _ProductCard(
                   item: items[index],
+                  photoFuture: _coverPhotoFor(
+                    items[index]['listing_id'] as int,
+                  ),
                   onOpen: () => _openProduct(items[index]),
                 ),
               ),
@@ -773,14 +784,20 @@ String _price(Map<String, dynamic> item) {
   return '₱${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)}';
 }
 
-/// A tile that stands in for a product photo: a tinted background with an
-/// icon guessed from the item name. Real photos show on the product page.
+/// A tile that renders the listing's cover photo when available, or falls back
+/// to a tinted background with an icon guessed from the item name.
 class _ProductThumb extends StatelessWidget {
-  const _ProductThumb({required this.name, required this.id, this.size = 34});
+  const _ProductThumb({
+    required this.name,
+    required this.id,
+    this.size = 34,
+    this.photoFuture,
+  });
 
   final String name;
   final int id;
   final double size;
+  final Future<String?>? photoFuture;
 
   static IconData iconFor(String name) {
     final text = name.toLowerCase();
@@ -807,30 +824,53 @@ class _ProductThumb extends StatelessWidget {
       (colors.tertiaryContainer, colors.onTertiaryContainer),
     ];
     final (background, foreground) = tones[id % tones.length];
-    return Hero(
-      tag: 'listing-$id',
-      child: ColoredBox(
-        color: background,
-        child: Center(
-          child: Container(
-            width: size * 1.9,
-            height: size * 1.9,
-            decoration: BoxDecoration(
-              color: colors.surface.withValues(alpha: 0.72),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(iconFor(name), size: size, color: foreground),
+    final placeholder = ColoredBox(
+      color: background,
+      child: Center(
+        child: Container(
+          width: size * 1.9,
+          height: size * 1.9,
+          decoration: BoxDecoration(
+            color: colors.surface.withValues(alpha: 0.72),
+            shape: BoxShape.circle,
           ),
+          child: Icon(iconFor(name), size: size, color: foreground),
         ),
       ),
+    );
+    return Hero(
+      tag: 'listing-$id',
+      child: photoFuture == null
+          ? placeholder
+          : FutureBuilder<String?>(
+              future: photoFuture,
+              builder: (context, snapshot) {
+                final url = snapshot.data;
+                if (url == null || url.isEmpty) return placeholder;
+                return Image.network(
+                  url,
+                  fit: BoxFit.cover,
+                  width: double.infinity,
+                  height: double.infinity,
+                  loadingBuilder: (context, child, progress) =>
+                      progress == null ? child : placeholder,
+                  errorBuilder: (context, error, stack) => placeholder,
+                );
+              },
+            ),
     );
   }
 }
 
 class _ProductCard extends StatelessWidget {
-  const _ProductCard({required this.item, required this.onOpen});
+  const _ProductCard({
+    required this.item,
+    this.photoFuture,
+    required this.onOpen,
+  });
 
   final Map<String, dynamic> item;
+  final Future<String?>? photoFuture;
   final VoidCallback? onOpen;
 
   @override
@@ -856,7 +896,11 @@ class _ProductCard extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  _ProductThumb(name: name, id: item['listing_id'] as int),
+                  _ProductThumb(
+                    name: name,
+                    id: item['listing_id'] as int,
+                    photoFuture: photoFuture,
+                  ),
                   Positioned(
                     left: HulamSpace.sm,
                     top: HulamSpace.sm,
@@ -985,6 +1029,7 @@ class _ProductPage extends StatefulWidget {
     required this.mode,
     required this.dateLabel,
     required this.days,
+    this.coverPhotoFuture,
     required this.submit,
   });
 
@@ -993,6 +1038,7 @@ class _ProductPage extends StatefulWidget {
   final String mode;
   final String dateLabel;
   final int days;
+  final Future<String?>? coverPhotoFuture;
   final Future<String?> Function() submit;
 
   @override
@@ -1133,7 +1179,27 @@ class _ProductPageState extends State<_ProductPage> {
                         background: Stack(
                           fit: StackFit.expand,
                           children: [
-                            _ProductThumb(name: _name, id: id, size: 54),
+                            _ProductThumb(
+                              name: _name,
+                              id: id,
+                              size: 54,
+                              photoFuture: widget.coverPhotoFuture,
+                            ),
+                            IgnorePointer(
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [
+                                      Colors.black.withValues(alpha: 0.36),
+                                      Colors.transparent,
+                                    ],
+                                    stops: const [0.0, 0.42],
+                                  ),
+                                ),
+                              ),
+                            ),
                             Positioned(
                               left: 0,
                               right: 0,
