@@ -171,37 +171,85 @@ function LoginForm({ client, onForgot }) {
   </form>;
 }
 
-function ReviewForm({ listing, onSubmit, busy }) {
-  const [outcome, setOutcome] = useState('');
-  const ctaClass = outcome === 'rejected' ? 'danger-solid' : 'primary';
-  const ctaLabel = outcome === 'approved'
-    ? 'Approve and publish'
-    : outcome === 'rejected'
-      ? 'Reject listing'
-      : 'Choose a decision';
-  return (
-    <form className="review" onSubmit={event => {
-      event.preventDefault();
-      const notes = new FormData(event.currentTarget).get('notes').trim();
-      onSubmit(listing, outcome, notes);
-    }}>
-      <fieldset>
-        <legend>Decision</legend>
-        <div className="decision-grid">
-          <label className={`choice${outcome === 'approved' ? ' selected' : ''}`}>
-            <input type="radio" name="outcome" value="approved" required
-              checked={outcome === 'approved'} onChange={() => setOutcome('approved')} /> Approve and publish
-          </label>
-          <label className={`choice${outcome === 'rejected' ? ' selected-danger' : ''}`}>
-            <input type="radio" name="outcome" value="rejected"
-              checked={outcome === 'rejected'} onChange={() => setOutcome('rejected')} /> Reject
-          </label>
+function ListingActions({ listing, review, onSubmit, busy }) {
+  const [mode, setMode] = useState('idle');
+  const [notes, setNotes] = useState('');
+  const [noteError, setNoteError] = useState('');
+
+  function reset() {
+    setMode('idle');
+    setNotes('');
+    setNoteError('');
+  }
+
+  function handleDecision(outcome) {
+    const trimmed = notes.trim();
+    if (outcome === 'rejected' && !trimmed) {
+      setNoteError('Enter a reason to reject.');
+      return;
+    }
+    setNoteError('');
+    onSubmit(listing, outcome, trimmed);
+    reset();
+  }
+
+  if (mode === 'idle') {
+    if (review === 'pending') {
+      return (
+        <div className="table-actions">
+          <button type="button" className="primary compact" disabled={busy} onClick={() => onSubmit(listing, 'approved', '')}>
+            Approve
+          </button>
+          <button type="button" className="danger compact" disabled={busy} onClick={() => { setMode('reject'); setNoteError(''); }}>
+            Reject
+          </button>
         </div>
-      </fieldset>
-      <label>Notes {outcome === 'rejected' ? <span className="hint">(required, say why it was rejected)</span> : <span className="hint">(optional)</span>}
-        <textarea name="notes" rows={2} required={outcome === 'rejected'} />
-      </label>
-      <button className={ctaClass} disabled={busy || !outcome}>{ctaLabel}</button>
+      );
+    }
+    return (
+      <div className="table-actions">
+        <button type="button" className="quiet compact" disabled={busy} onClick={() => { setMode('change'); setNoteError(''); }}>
+          Change
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form
+      className="inline-review"
+      onSubmit={event => {
+        event.preventDefault();
+        handleDecision('rejected');
+      }}
+    >
+      <input
+        type="text"
+        name="notes"
+        placeholder={mode === 'reject' ? 'Reason for rejection (required)' : 'Note (required to reject)'}
+        aria-label="Review note"
+        value={notes}
+        onChange={event => {
+          setNotes(event.target.value);
+          if (noteError && event.target.value.trim()) setNoteError('');
+        }}
+        disabled={busy}
+        autoFocus
+      />
+      {noteError && <span className="field-error">{noteError}</span>}
+      <div className="table-actions">
+        {mode === 'change' && (
+          <button type="button" className="primary compact" disabled={busy} onClick={() => handleDecision('approved')}>
+            Approve
+          </button>
+        )}
+        <button type="submit" className="danger-solid compact" disabled={busy}>
+          {mode === 'reject' ? 'Confirm reject' : 'Reject'}
+        </button>
+        <button type="button" className="quiet compact" disabled={busy} onClick={reset}>
+          Cancel
+        </button>
+      </div>
     </form>
   );
 }
@@ -662,45 +710,58 @@ function App() {
       </table>
     </div>}
 
-    {shown.length > 0 && section === 'listings' && <div className="list-surface" id="records" tabIndex={-1} aria-busy={busy || undefined}>
-      <ul className="listing-list">
-        {shown.map(row => {
-          const review = reviewOf(row);
-          const notes = row.listing_reviews?.[0]?.notes;
-          const categoryName = categoryNames[row.category_id];
-          return (
-            <li key={row.listing_id} className="listing-row">
-              <div className="listing-main">
-                <div className="row">
-                  <h2>{row.item_name}</h2>
-                  <Badge value={review} />
-                </div>
-                <p className="muted">
-                  Owner · {row.owner?.full_name || 'Unknown'}
-                  {categoryName ? ` · ${categoryName}` : ''}
-                  {' · '}
-                  <strong>{offerLabel(row)}</strong>
-                  {' · '}
-                  Listing {row.listing_status === 'active' ? 'active' : 'hidden by owner'}
-                </p>
-                {row.description && <p>{row.description}</p>}
-                <ListingPhotos
-                  client={client}
-                  listingId={row.listing_id}
-                  itemName={row.item_name}
-                  refreshKey={refresh}
-                />
-                {notes && <p className="muted">Review note: {notes}</p>}
-              </div>
-              <div className="listing-aside">
-                {review === 'pending'
-                  ? <ReviewForm listing={row} onSubmit={submitReview} busy={busy} />
-                  : <details><summary>Change decision</summary><ReviewForm listing={row} onSubmit={submitReview} busy={busy} /></details>}
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+    {shown.length > 0 && section === 'listings' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
+      <table className="data-table">
+        <thead>
+          <tr>
+            <th>Equipment</th>
+            <th>Owner &amp; category</th>
+            <th>Offer</th>
+            <th>Status</th>
+            <th className="num">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map(row => {
+            const review = reviewOf(row);
+            const notes = row.listing_reviews?.[0]?.notes;
+            const categoryName = categoryNames[row.category_id];
+            return (
+              <tr key={row.listing_id}>
+                <td>
+                  <div className="cell-title">{row.item_name}</div>
+                  {row.description && <div className="cell-sub">{row.description}</div>}
+                  <div className="listing-thumb-row">
+                    <ListingPhotos
+                      client={client}
+                      listingId={row.listing_id}
+                      itemName={row.item_name}
+                      refreshKey={refresh}
+                    />
+                  </div>
+                </td>
+                <td>
+                  <div className="cell-stack">
+                    <span>{row.owner?.full_name || 'Unknown'}</span>
+                    {categoryName && <span className="muted">{categoryName}</span>}
+                    <span className="muted">{row.listing_status === 'active' ? 'Listing active' : 'Hidden by owner'}</span>
+                  </div>
+                </td>
+                <td><strong>{offerLabel(row)}</strong></td>
+                <td>
+                  <div className="cell-stack">
+                    <div><Badge value={review} /></div>
+                    {notes && <span className="muted">Note: {notes}</span>}
+                  </div>
+                </td>
+                <td className="num">
+                  <ListingActions listing={row} review={review} onSubmit={submitReview} busy={busy} />
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>}
 
     {shown.length > 0 && section === 'transactions' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
