@@ -71,4 +71,35 @@ void main() {
     expect(find.text('Overdue'), findsOneWidget);
     expect(find.byIcon(Icons.error_outline), findsOneWidget);
   });
+
+  test('HulamMotion durations stay at or below 300ms', () {
+    expect(HulamMotion.quick.inMilliseconds, lessThanOrEqualTo(300));
+    expect(HulamMotion.medium.inMilliseconds, lessThanOrEqualTo(300));
+    expect(HulamMotion.slow.inMilliseconds, lessThanOrEqualTo(300));
+  });
+
+  testWidgets('HulamPressScale respects reduced motion', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: residentTheme(),
+        home: const MediaQuery(
+          data: MediaQueryData(disableAnimations: true),
+          child: Scaffold(
+            body: Center(
+              child: HulamPressScale(child: SizedBox(width: 80, height: 48)),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(HulamPressScale)),
+    );
+    await tester.pump();
+    final scaled = tester.widget<AnimatedScale>(find.byType(AnimatedScale));
+    expect(scaled.scale, 1.0);
+    expect(scaled.duration, Duration.zero);
+    await gesture.up();
+  });
 }

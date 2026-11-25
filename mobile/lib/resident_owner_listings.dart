@@ -30,7 +30,7 @@ class ResidentOwnerListings extends StatefulWidget {
 
 class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   final _form = GlobalKey<FormState>();
-  late Future<PostgrestList> _listings;
+  Future<PostgrestList>? _listings;
   PostgrestList _categories = const [];
   int? _editingId;
   int? _incomingListingId;
@@ -48,15 +48,28 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   bool _saving = false;
   bool _removingBlock = false;
   bool _togglingStatus = false;
-  bool _showRequests = false;
-  bool _showIncomingInbox = false;
+  int _tabIndex = 0; // 0 = Explore, 1 = Requests, 2 = Inbox, 3 = My listings
+  final Set<int> _visitedTabs = {0};
+  int _requestsRefresh = 0;
+  int _inboxRefresh = 0;
   String _editingStatus = 'active';
   String? _blockError;
 
-  @override
-  void initState() {
-    super.initState();
-    _listings = _load();
+  void _selectTab(int index, {bool forceRefresh = false}) {
+    setState(() {
+      final alreadyVisited = _visitedTabs.contains(index);
+      _visitedTabs.add(index);
+      _tabIndex = index;
+      if (index == 1 && (alreadyVisited || forceRefresh)) {
+        _requestsRefresh++;
+      } else if (index == 2 && (alreadyVisited || forceRefresh)) {
+        _inboxRefresh++;
+      } else if (index == 3) {
+        if (!alreadyVisited || forceRefresh || _listings == null) {
+          _listings = _load();
+        }
+      }
+    });
   }
 
   Future<PostgrestList> _load() async {
@@ -144,14 +157,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     );
   }
 
-  Future<void> _explore() async {
-    final requested = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => BrowseBorrowListings(client: widget.client),
-      ),
-    );
-    if (mounted && requested == true) setState(() => _showRequests = true);
-  }
+  Widget _signOutButton(BuildContext context) => TextButton(
+    onPressed: widget.signingOut || _saving || _removingBlock || _togglingStatus
+        ? null
+        : widget.onSignOut,
+    style: TextButton.styleFrom(
+      foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
+    ),
+    child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
+  );
 
   void _edit(Map<String, dynamic> listing) {
     setState(() {
@@ -376,215 +390,177 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
   @override
   Widget build(BuildContext context) {
-    if (_showRequests || _showIncomingInbox || _incomingListingId != null) {
+    if (_incomingListingId != null) {
       return ResidentRequestHistory(
         client: widget.client,
         authUserId: widget.userId,
         ownerListingId: _incomingListingId,
-        allIncoming: _showIncomingInbox,
-        onBack: () => setState(() {
-          _showRequests = false;
-          _showIncomingInbox = false;
-          _incomingListingId = null;
-        }),
+        onBack: () => setState(() => _incomingListingId = null),
       );
     }
-    final editing = _editingId != null;
-    return Scaffold(
-      appBar: ResidentAppBar(
-        title: editing ? 'Edit listing' : 'Home',
-        leading: editing
-            ? IconButton(
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: _saving || _removingBlock || _togglingStatus
-                    ? null
-                    : () => setState(() => _editingId = null),
-              )
-            : null,
-        actions: editing
-            ? null
-            : [
-                TextButton(
-                  onPressed:
-                      widget.signingOut ||
-                          _saving ||
-                          _removingBlock ||
-                          _togglingStatus
-                      ? null
-                      : widget.onSignOut,
-                  style: TextButton.styleFrom(
-                    foregroundColor: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant,
-                  ),
-                  child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
+    if (_editingId != null) {
+      return Scaffold(
+        appBar: ResidentAppBar(
+          title: 'Edit listing',
+          leading: IconButton(
+            icon: const BackButtonIcon(),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: _saving || _removingBlock || _togglingStatus
+                ? null
+                : () => setState(() => _editingId = null),
+          ),
+        ),
+        body: SafeArea(
+          child: Column(
+            children: [
+              if (widget.error case final error?)
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: _errorText(context, error),
                 ),
-              ],
-      ),
-      body: SafeArea(
-        child: Column(
-          children: [
-            if (widget.error case final error?)
-              Padding(
-                padding: const EdgeInsets.all(16),
+              Expanded(child: _editor(context)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final actions = [_signOutButton(context)];
+    return Scaffold(
+      body: Column(
+        children: [
+          if (widget.error case final error?)
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: _errorText(context, error),
               ),
-            Expanded(child: editing ? _editor(context) : _listingList()),
-          ],
-        ),
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _tabIndex,
+              children: [
+                BrowseBorrowListings(
+                  client: widget.client,
+                  showBrandHeader: true,
+                  appBarActions: actions,
+                  onRequestSent: () => _selectTab(1, forceRefresh: true),
+                ),
+                if (_visitedTabs.contains(1))
+                  ResidentRequestHistory(
+                    client: widget.client,
+                    authUserId: widget.userId,
+                    refreshToken: _requestsRefresh,
+                    appBarActions: actions,
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_visitedTabs.contains(2))
+                  ResidentRequestHistory(
+                    client: widget.client,
+                    authUserId: widget.userId,
+                    allIncoming: true,
+                    refreshToken: _inboxRefresh,
+                    appBarActions: actions,
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_visitedTabs.contains(3))
+                  Scaffold(
+                    appBar: ResidentAppBar(
+                      title: 'My listings',
+                      actions: actions,
+                    ),
+                    body: SafeArea(child: _listingList()),
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tabIndex,
+        onDestinationSelected: _selectTab,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.search_outlined),
+            selectedIcon: Icon(Icons.search),
+            label: 'Explore',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Requests',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inbox_outlined),
+            selectedIcon: Icon(Icons.inbox),
+            label: 'Inbox',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.handyman_outlined),
+            selectedIcon: Icon(Icons.handyman),
+            label: 'My listings',
+          ),
+        ],
       ),
     );
   }
 
-  Widget _homeHeader(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+  Widget _ownerSummaryHeader(BuildContext context, PostgrestList? listings) {
     final busy = widget.signingOut;
+    var liveCount = 0;
+    var pendingCount = 0;
+    var hiddenCount = 0;
+    if (listings != null) {
+      for (final row in listings) {
+        final active = row['listing_status'] != 'inactive';
+        final outcome = row['review_outcome'] as String?;
+        if (!active) {
+          hiddenCount++;
+        } else if (outcome == 'pending') {
+          pendingCount++;
+        } else if (outcome != 'rejected') {
+          liveCount++;
+        }
+      }
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: HulamSpace.lg,
-            vertical: HulamSpace.md + 2,
-          ),
-          decoration: BoxDecoration(
-            color: forest,
-            borderRadius: BorderRadius.circular(HulamRadius.lg),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+        if (listings != null && listings.isNotEmpty) ...[
+          Row(
             children: [
-              Row(
-                children: [
-                  const ResidentBrandMark(size: 32),
-                  const SizedBox(width: HulamSpace.sm + 2),
-                  Expanded(
-                    child: Text(
-                      'BARANGAY 10 · MALAYBALAY',
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        letterSpacing: 0.7,
-                        color: const Color(0xffcde2d6),
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: HulamSpace.sm + 2),
-              HulamFadeSlideIn(
-                child: Semantics(
-                  header: true,
-                  child: Text(
-                    'What do you need today?',
-                    style: theme.textTheme.headlineSmall?.copyWith(
-                      color: Colors.white,
-                    ),
-                  ),
+              Expanded(
+                child: _StatusCountTile(
+                  label: 'Live now',
+                  count: liveCount,
+                  tone: HulamTone.success,
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                'Borrow free from neighbors or rent for a day.',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: const Color(0xffd7e8df),
+              const SizedBox(width: HulamSpace.sm),
+              Expanded(
+                child: _StatusCountTile(
+                  label: 'In review',
+                  count: pendingCount,
+                  tone: HulamTone.attention,
+                ),
+              ),
+              const SizedBox(width: HulamSpace.sm),
+              Expanded(
+                child: _StatusCountTile(
+                  label: 'Hidden',
+                  count: hiddenCount,
+                  tone: HulamTone.neutral,
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: HulamSpace.md),
-        IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(
-                child: _QuickAction(
-                  icon: Icons.search,
-                  label: 'Explore',
-                  caption: 'Find tools near you',
-                  primary: true,
-                  onTap: busy ? null : _explore,
-                ),
-              ),
-              const SizedBox(width: HulamSpace.md),
-              Expanded(
-                child: _QuickAction(
-                  icon: Icons.receipt_long_outlined,
-                  label: 'My requests',
-                  caption: 'Active handovers & history',
-                  onTap: busy
-                      ? null
-                      : () => setState(() => _showRequests = true),
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: HulamSpace.sm + 2),
-        Material(
-          color: colors.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(HulamRadius.lg),
-            side: BorderSide(color: colors.outlineVariant),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: busy
-                ? null
-                : () => setState(() => _showIncomingInbox = true),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: HulamSpace.lg,
-                vertical: HulamSpace.md,
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: colors.primaryContainer,
-                      borderRadius: BorderRadius.circular(HulamRadius.sm),
-                    ),
-                    child: Icon(
-                      Icons.inbox_outlined,
-                      size: 20,
-                      color: colors.onPrimaryContainer,
-                    ),
-                  ),
-                  const SizedBox(width: HulamSpace.md),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Incoming inbox',
-                          style: theme.textTheme.titleSmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        const SizedBox(height: 1),
-                        Text(
-                          'Review neighbor requests across all your listings',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 16,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+          const SizedBox(height: HulamSpace.sm),
+        ],
         HulamSectionHeader(
           'Your listings',
           trailing: FilledButton.tonalIcon(
@@ -608,6 +584,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     return FutureBuilder<PostgrestList>(
       future: _listings,
       builder: (context, snapshot) {
+        final listings = snapshot.hasData ? snapshot.requireData : null;
         final header = Padding(
           padding: const EdgeInsets.fromLTRB(
             HulamSpace.lg,
@@ -615,7 +592,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             HulamSpace.lg,
             0,
           ),
-          child: _homeHeader(context),
+          child: _ownerSummaryHeader(context, listings),
         );
         Widget below(Widget child) => ListView(
           padding: const EdgeInsets.only(bottom: HulamSpace.xl),
@@ -648,8 +625,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           );
         }
 
-        final listings = snapshot.requireData;
-        if (listings.isEmpty) {
+        final items = listings!;
+        if (items.isEmpty) {
           return below(
             HulamStateMessage(
               icon: Icons.handyman_outlined,
@@ -662,10 +639,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         }
         return ListView.builder(
           padding: const EdgeInsets.only(bottom: HulamSpace.xl),
-          itemCount: listings.length + 1,
+          itemCount: items.length + 1,
           itemBuilder: (context, index) {
             if (index == 0) return header;
-            final listing = listings[index - 1];
+            final listing = items[index - 1];
             return Padding(
               padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
               child: HulamFadeSlideIn(
@@ -1143,64 +1120,54 @@ class _ProfileUnavailable implements Exception {
   const _ProfileUnavailable();
 }
 
-class _QuickAction extends StatelessWidget {
-  const _QuickAction({
-    required this.icon,
+class _StatusCountTile extends StatelessWidget {
+  const _StatusCountTile({
     required this.label,
-    required this.caption,
-    required this.onTap,
-    this.primary = false,
+    required this.count,
+    required this.tone,
   });
 
-  final IconData icon;
   final String label;
-  final String caption;
-  final VoidCallback? onTap;
-  final bool primary;
+  final int count;
+  final HulamTone tone;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final text = Theme.of(context).textTheme;
-    final background = primary ? colors.primary : colors.surface;
-    final foreground = primary ? colors.onPrimary : colors.onSurface;
-    return HulamPressScale(
-      enabled: onTap != null,
-      child: Material(
+    final theme = Theme.of(context);
+    final status = HulamStatusColors.of(context);
+    final foreground = status.foreground[tone]!;
+    final background = status.background[tone]!;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: HulamSpace.md,
+        vertical: HulamSpace.sm + 2,
+      ),
+      decoration: BoxDecoration(
         color: background,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(HulamRadius.lg),
-          side: primary
-              ? BorderSide.none
-              : BorderSide(color: colors.outlineVariant),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(HulamSpace.md),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(icon, size: 22, color: foreground),
-                const SizedBox(height: HulamSpace.sm + 2),
-                Text(
-                  label,
-                  style: text.titleMedium?.copyWith(color: foreground),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  caption,
-                  style: text.bodySmall?.copyWith(
-                    color: primary
-                        ? colors.onPrimary.withValues(alpha: 0.85)
-                        : colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '$count',
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
             ),
           ),
-        ),
+          const SizedBox(height: 2),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
       ),
     );
   }

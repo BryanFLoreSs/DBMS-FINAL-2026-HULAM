@@ -159,7 +159,7 @@ class HulamSectionHeader extends StatelessWidget {
 }
 
 /// Fades and slides a child up once when it first appears. [index] staggers
-/// list items by 40 ms each, capped so long lists don't wait.
+/// list items by 30 ms each, capped so long lists don't wait.
 class HulamFadeSlideIn extends StatelessWidget {
   const HulamFadeSlideIn({super.key, required this.child, this.index = 0});
 
@@ -170,10 +170,10 @@ class HulamFadeSlideIn extends StatelessWidget {
   Widget build(BuildContext context) {
     final duration = HulamMotion.of(
       context,
-      HulamMotion.slow + Duration(milliseconds: 40 * index.clamp(0, 8)),
+      HulamMotion.slow + Duration(milliseconds: 30 * index.clamp(0, 5)),
     );
     if (duration == Duration.zero) return child;
-    final start = (40 * index.clamp(0, 8)) / duration.inMilliseconds;
+    final start = (30 * index.clamp(0, 5)) / duration.inMilliseconds;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
       duration: duration,
@@ -182,7 +182,7 @@ class HulamFadeSlideIn extends StatelessWidget {
       builder: (context, value, child) => Opacity(
         opacity: value,
         child: Transform.translate(
-          offset: Offset(0, 16 * (1 - value)),
+          offset: Offset(0, 14 * (1 - value)),
           child: child,
         ),
       ),
@@ -211,17 +211,20 @@ class _HulamPressScaleState extends State<HulamPressScale> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    onPointerDown: (_) => _set(true),
-    onPointerUp: (_) => _set(false),
-    onPointerCancel: (_) => _set(false),
-    child: AnimatedScale(
-      scale: _pressed ? 0.97 : 1,
-      duration: HulamMotion.of(context, HulamMotion.quick),
-      curve: _pressed ? HulamMotion.exit : HulamMotion.enter,
-      child: widget.child,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final duration = HulamMotion.of(context, HulamMotion.quick);
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: (_pressed && duration != Duration.zero) ? 0.97 : 1,
+        duration: duration,
+        curve: _pressed ? HulamMotion.exit : HulamMotion.enter,
+        child: widget.child,
+      ),
+    );
+  }
 }
 
 /// One step in a [HulamStepProgress].

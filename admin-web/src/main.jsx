@@ -258,15 +258,61 @@ function ListingPhotos({ client, listingId, itemName, refreshKey }) {
   );
 }
 
+const ADMIN_PREFS_KEY = 'hulam_admin_prefs_v1';
+
+function readAdminPrefs() {
+  try {
+    const raw = window.localStorage.getItem(ADMIN_PREFS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return {
+      section: ['accounts', 'listings', 'transactions'].includes(parsed.section)
+        ? parsed.section
+        : 'accounts',
+      listingFilter: ['pending', 'all'].includes(parsed.listingFilter)
+        ? parsed.listingFilter
+        : 'pending',
+    };
+  } catch {
+    return {};
+  }
+}
+
+function writeAdminPrefs(next) {
+  try {
+    window.localStorage.setItem(ADMIN_PREFS_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage quota / private-mode restrictions.
+  }
+}
+
+function StatusAlert({ kind, children }) {
+  return (
+    <p className={kind} role={kind === 'error' ? 'alert' : 'status'}>
+      {kind === 'error' ? (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" />
+        </svg>
+      ) : (
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />
+        </svg>
+      )}
+      <span>{children}</span>
+    </p>
+  );
+}
+
 function App() {
+  const initialPrefs = readAdminPrefs();
   const [requestReset, setRequestReset] = useState(false);
   const [recovering, setRecovering] = useState(false);
   const [notice, setNotice] = useState('');
   const [session, setSession] = useState(null);
   const [administrator, setAdministrator] = useState(null);
   const [checking, setChecking] = useState(true);
-  const [section, setSection] = useState('accounts');
-  const [listingFilter, setListingFilter] = useState('pending');
+  const [section, setSection] = useState(initialPrefs.section || 'accounts');
+  const [listingFilter, setListingFilter] = useState(initialPrefs.listingFilter || 'pending');
   const [categoryNames, setCategoryNames] = useState({});
   const [rows, setRows] = useState([]);
   const [page, setPage] = useState(0);
@@ -363,6 +409,10 @@ function App() {
     }
   }
 
+  useEffect(() => {
+    writeAdminPrefs({ section, listingFilter });
+  }, [section, listingFilter]);
+
   function changeSection(name) {
     if (name === section) return;
     setRows([]);
@@ -415,8 +465,8 @@ function App() {
   }
 
   const messages = <>
-    {notice && <p className="flash" role="status">{notice}</p>}
-    {error && <p className="error" role="alert">{error}</p>}
+    {notice && <StatusAlert kind="flash">{notice}</StatusAlert>}
+    {error && <StatusAlert kind="error">{error}</StatusAlert>}
   </>;
 
   if (!client) return <main className="login"><BrandMark /><h1>HULAM administration</h1><p>Configure the Supabase URL and publishable key to start the dashboard.</p></main>;
@@ -498,7 +548,7 @@ function App() {
       <p>{emptyText}</p>
     </div>}
 
-    <div className="records" id="records" tabIndex={-1}>{shown.map(row => {
+    <div className="records" id="records" tabIndex={-1} aria-busy={busy || undefined}>{shown.map(row => {
       if (section === 'accounts') return <article key={row.user_id}>
         <div className="row"><h2>{row.full_name}</h2><Badge value={row.account_status} /></div>
         <p className="muted">Resident</p>

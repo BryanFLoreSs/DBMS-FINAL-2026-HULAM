@@ -95,8 +95,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Incoming inbox'));
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('Inbox'),
+        ),
+      );
       await tester.pumpAndSettle();
 
       expect(requestsUri, isNotNull);
@@ -104,6 +108,7 @@ void main() {
         requestsUri!.queryParameters,
         containsPair('requester_id', 'neq.42'),
       );
+      expect(find.byType(NavigationBar), findsOneWidget);
       expect(find.text('Incoming requests'), findsOneWidget);
       expect(find.text('Cordless drill'), findsOneWidget);
       expect(find.text('Folding table'), findsOneWidget);
@@ -293,6 +298,13 @@ void main() {
           signingOut: false,
           onSignOut: () {},
         ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.text('My listings'),
       ),
     );
     await tester.pumpAndSettle();

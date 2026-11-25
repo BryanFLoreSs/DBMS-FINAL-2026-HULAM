@@ -308,9 +308,21 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
 }
 
 class BrowseBorrowListings extends StatefulWidget {
-  const BrowseBorrowListings({super.key, required this.client});
+  const BrowseBorrowListings({
+    super.key,
+    required this.client,
+    this.onRequestSent,
+    this.appBarActions,
+    this.showBrandHeader = false,
+  });
 
   final SupabaseClient client;
+
+  /// When set, Explore is embedded as a home tab: after a request is sent this
+  /// is called instead of closing the screen.
+  final VoidCallback? onRequestSent;
+  final List<Widget>? appBarActions;
+  final bool showBrandHeader;
 
   @override
   State<BrowseBorrowListings> createState() => _BrowseBorrowListingsState();
@@ -424,6 +436,10 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     );
     if (!mounted) return;
     if (requested == true) {
+      if (widget.onRequestSent case final onRequestSent?) {
+        onRequestSent();
+        return;
+      }
       Navigator.pop(context, true);
     } else {
       // The item may have been booked meanwhile; show fresh availability.
@@ -493,7 +509,8 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final today = DateUtils.dateOnly(DateTime.now());
     final tomorrow = today.add(const Duration(days: 1));
     final todayRange = DateTimeRange(start: today, end: today);
@@ -504,7 +521,39 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         DateUtils.isSameDay(a.end, b.end);
 
     return Scaffold(
-      appBar: const ResidentAppBar(title: 'Explore'),
+      appBar: ResidentAppBar(
+        title: 'Explore',
+        titleWidget: widget.showBrandHeader
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const ResidentBrandMark(size: 30),
+                  const SizedBox(width: HulamSpace.sm + 2),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'HULAM',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                        ),
+                      ),
+                      Text(
+                        'Barangay 10',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              )
+            : null,
+        actions: widget.appBarActions,
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -623,26 +672,30 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                               ),
                             ),
                       ],
-                      child: Chip(
-                        avatar: Icon(
-                          Icons.category_outlined,
-                          size: 17,
-                          color: _categoryId != null ? colors.primary : null,
+                      child: Semantics(
+                        button: true,
+                        label: 'Category filter: $_selectedCategoryLabel',
+                        child: Chip(
+                          avatar: Icon(
+                            Icons.category_outlined,
+                            size: 17,
+                            color: _categoryId != null ? colors.primary : null,
+                          ),
+                          label: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_selectedCategoryLabel),
+                              const SizedBox(width: 2),
+                              const Icon(Icons.arrow_drop_down, size: 18),
+                            ],
+                          ),
+                          backgroundColor: _categoryId != null
+                              ? colors.primaryContainer.withValues(alpha: 0.45)
+                              : null,
+                          side: _categoryId != null
+                              ? BorderSide(color: colors.primary)
+                              : null,
                         ),
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(_selectedCategoryLabel),
-                            const SizedBox(width: 2),
-                            const Icon(Icons.arrow_drop_down, size: 18),
-                          ],
-                        ),
-                        backgroundColor: _categoryId != null
-                            ? colors.primaryContainer.withValues(alpha: 0.45)
-                            : null,
-                        side: _categoryId != null
-                            ? BorderSide(color: colors.primary)
-                            : null,
                       ),
                     ),
                     const SizedBox(width: HulamSpace.sm),
