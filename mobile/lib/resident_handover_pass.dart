@@ -46,6 +46,7 @@ class HandoverPassData {
       _ => switch (reqStatus) {
         'approved' => 'Approved',
         'declined' => 'Declined',
+        'cancelled' => 'Cancelled',
         _ => 'Pending',
       },
     };
@@ -105,8 +106,9 @@ class HandoverPassData {
   String get displayTitle => itemName ?? reference;
   String get roleLabel => isOwner ? 'Lending' : 'Borrowing';
   bool get isDeclined => statusLabel == 'Declined';
+  bool get isCancelled => statusLabel == 'Cancelled';
   bool get isReturned => statusLabel == 'Returned';
-  bool get isHistory => isDeclined || isReturned;
+  bool get isHistory => isDeclined || isCancelled || isReturned;
 
   String? get formattedAgreedFee {
     final fee = agreedRentalFee;
@@ -123,7 +125,7 @@ class HandoverPassData {
   /// Current handover step (1..4). 5 means completed (all 4 notches done).
   int get currentStep {
     if (isReturned) return 5;
-    if (isDeclined) return 1;
+    if (isDeclined || isCancelled) return 1;
     if (transactionStatus == 'released') return 4;
     if (transactionStatus == 'awaiting_release') {
       return depositConfirmedAt == null ? 2 : 3;
@@ -146,6 +148,7 @@ class HandoverPassData {
           transactionStatus == 'released');
 
   bool get canDecline => isOwner && statusLabel == 'Pending';
+  bool get canCancel => !isOwner && statusLabel == 'Pending';
 
   (String label, String rpcAction)? get ownerPrimaryAction {
     if (!isOwner) return null;
@@ -162,6 +165,7 @@ class HandoverPassData {
 
   HulamTone get statusTone {
     if (isOverdue || isDeclined) return HulamTone.danger;
+    if (isCancelled) return HulamTone.neutral;
     if (isReturned) return HulamTone.success;
     if (isYourTurn) return HulamTone.attention;
     return HulamTone.info;
@@ -171,6 +175,7 @@ class HandoverPassData {
     if (isOverdue) return 'Overdue · Past return deadline';
     if (isReturned) return 'Completed · Returned';
     if (isDeclined) return 'Closed · Request declined';
+    if (isCancelled) return 'Closed · Request cancelled';
     if (isOwner) return 'Your turn · Step $currentStep of 4';
     return 'Waiting on owner · Step $currentStep of 4';
   }
@@ -181,6 +186,7 @@ class HandoverPassData {
     }
     if (isReturned) return 'Handover completed';
     if (isDeclined) return 'Request declined';
+    if (isCancelled) return 'Request cancelled';
     return switch (currentStep) {
       1 =>
         isOwner ? 'Approve or decline request' : 'Waiting for owner approval',
@@ -201,6 +207,9 @@ class HandoverPassData {
     }
     if (isDeclined) {
       return 'This request was declined. You can browse other available Barangay 10 listings anytime.';
+    }
+    if (isCancelled) {
+      return 'This request was cancelled before approval. You can submit a new request anytime.';
     }
     return switch (currentStep) {
       1 =>
@@ -230,6 +239,7 @@ class HulamNotchMeter extends StatelessWidget {
     required this.currentStep,
     this.isOverdue = false,
     this.isDeclined = false,
+    this.isCancelled = false,
     this.onDarkHeader = false,
     this.height = 6,
   });
@@ -237,6 +247,7 @@ class HulamNotchMeter extends StatelessWidget {
   final int currentStep;
   final bool isOverdue;
   final bool isDeclined;
+  final bool isCancelled;
   final bool onDarkHeader;
   final double height;
 
@@ -245,6 +256,8 @@ class HulamNotchMeter extends StatelessWidget {
     final status = HulamStatusColors.of(context);
     final semanticLabel = isDeclined
         ? 'Request declined'
+        : isCancelled
+        ? 'Request cancelled'
         : isOverdue
         ? 'Step 4 of 4, overdue'
         : currentStep >= 5
@@ -257,11 +270,15 @@ class HulamNotchMeter extends StatelessWidget {
         children: List.generate(4, (index) {
           final stepNum = index + 1;
           Color color;
-          if (isDeclined) {
+          if (isDeclined || isCancelled) {
             color = stepNum == 1
                 ? (onDarkHeader
-                      ? const Color(0xfff4b3a7)
-                      : status.foreground[HulamTone.danger]!)
+                      ? (isCancelled
+                            ? const Color(0xffd7e8df)
+                            : const Color(0xfff4b3a7))
+                      : (isCancelled
+                            ? status.foreground[HulamTone.neutral]!
+                            : status.foreground[HulamTone.danger]!))
                 : (onDarkHeader
                       ? Colors.white.withValues(alpha: 0.22)
                       : const Color(0xffe3e8e4));
@@ -399,23 +416,27 @@ class _ResidentHandoverPassScreenState
     }
   }
 
-  Future<void> _decline() async {
+  Future<void> _confirmTerminalAction({
+    required String title,
+    required String content,
+    required String confirmLabel,
+    required String rpcName,
+    required String errorMessage,
+  }) async {
     if (_busy) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Decline this request?'),
-        content: const Text(
-          'Your neighbor will see that this request was declined.',
-        ),
+        title: Text(title),
+        content: Text(content),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const Text('Keep request'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Decline'),
+            child: Text(confirmLabel),
           ),
         ],
       ),
@@ -427,7 +448,7 @@ class _ResidentHandoverPassScreenState
     });
     try {
       await widget.client.rpc(
-        'decline_equipment_request',
+        rpcName,
         params: {'target_request_id': _data.requestId},
       );
       _changed = true;
@@ -437,11 +458,27 @@ class _ResidentHandoverPassScreenState
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Could not decline the request. Please try again.';
+        _errorMessage = errorMessage;
         _busy = false;
       });
     }
   }
+
+  Future<void> _decline() => _confirmTerminalAction(
+    title: 'Decline this request?',
+    content: 'Your neighbor will see that this request was declined.',
+    confirmLabel: 'Decline',
+    rpcName: 'decline_equipment_request',
+    errorMessage: 'Could not decline the request. Please try again.',
+  );
+
+  Future<void> _cancel() => _confirmTerminalAction(
+    title: 'Cancel this request?',
+    content: 'Your pending request will be cancelled before owner approval.',
+    confirmLabel: 'Cancel request',
+    rpcName: 'cancel_equipment_request',
+    errorMessage: 'Could not cancel the request. Please try again.',
+  );
 
   String _formatDate(BuildContext context, String value) =>
       MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(value));
@@ -467,16 +504,16 @@ class _ResidentHandoverPassScreenState
     final topBg = status.background[tone]!;
     final topFg = status.foreground[tone]!;
     final completedSteps = <(String, String)>[
-      if (!data.isDeclined && data.currentStep > 1)
+      if (!data.isDeclined && !data.isCancelled && data.currentStep > 1)
         ('1. Request approved', 'Approved'),
-      if (!data.isDeclined && data.currentStep > 2)
+      if (!data.isDeclined && !data.isCancelled && data.currentStep > 2)
         (
           '2. In-person deposit confirmed',
           data.depositConfirmedAt != null
               ? _formatTimestamp(context, data.depositConfirmedAt!)
               : 'Confirmed',
         ),
-      if (!data.isDeclined && data.currentStep > 3)
+      if (!data.isDeclined && !data.isCancelled && data.currentStep > 3)
         (
           '3. Item released',
           data.releasedAt != null
@@ -557,6 +594,7 @@ class _ResidentHandoverPassScreenState
                       currentStep: data.currentStep,
                       isOverdue: data.isOverdue,
                       isDeclined: data.isDeclined,
+                      isCancelled: data.isCancelled,
                       onDarkHeader: true,
                     ),
                     const SizedBox(height: HulamSpace.md),
@@ -818,6 +856,21 @@ class _ResidentHandoverPassScreenState
                                             child: const Text(
                                               'Decline request',
                                             ),
+                                          ),
+                                        ),
+                                      ],
+                                      if (data.canCancel) ...[
+                                        const SizedBox(height: HulamSpace.sm),
+                                        SizedBox(
+                                          width: double.infinity,
+                                          height: 48,
+                                          child: OutlinedButton(
+                                            onPressed: _busy ? null : _cancel,
+                                            style: OutlinedButton.styleFrom(
+                                              foregroundColor: status
+                                                  .foreground[HulamTone.danger],
+                                            ),
+                                            child: const Text('Cancel request'),
                                           ),
                                         ),
                                       ],
