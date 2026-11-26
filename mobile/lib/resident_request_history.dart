@@ -19,6 +19,9 @@ class ResidentRequestHistory extends StatefulWidget {
     this.allIncoming = false,
     this.appBarActions,
     this.refreshToken = 0,
+    this.isVerified = true,
+    this.hasIdDocument = true,
+    this.onVerifyId,
   });
 
   final SupabaseClient client;
@@ -28,6 +31,9 @@ class ResidentRequestHistory extends StatefulWidget {
   final bool allIncoming;
   final List<Widget>? appBarActions;
   final int refreshToken;
+  final bool isVerified;
+  final bool hasIdDocument;
+  final VoidCallback? onVerifyId;
 
   @override
   State<ResidentRequestHistory> createState() => _ResidentRequestHistoryState();
@@ -332,9 +338,17 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.symmetric(vertical: HulamSpace.md),
                 children: [
-                  if (allItems.isNotEmpty) ...[
-                    ResidentDashboardSummary(items: allItems, isOwner: isOwner),
+                  if (allItems.isNotEmpty || !widget.isVerified) ...[
+                    ResidentDashboardSummary(
+                      items: allItems,
+                      isOwner: isOwner,
+                      isVerified: widget.isVerified,
+                      hasIdDocument: widget.hasIdDocument,
+                      onVerifyId: widget.onVerifyId,
+                    ),
                     const SizedBox(height: HulamSpace.md),
+                  ],
+                  if (allItems.isNotEmpty) ...[
                     _QueueFilterBar(
                       selected: _tab,
                       allCount: allItems.length,

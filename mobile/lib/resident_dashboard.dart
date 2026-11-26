@@ -11,10 +11,16 @@ class ResidentDashboardSummary extends StatelessWidget {
     super.key,
     required this.items,
     required this.isOwner,
+    this.isVerified = true,
+    this.hasIdDocument = true,
+    this.onVerifyId,
   });
 
   final List<HandoverPassData> items;
   final bool isOwner;
+  final bool isVerified;
+  final bool hasIdDocument;
+  final VoidCallback? onVerifyId;
 
   static String _peso(num value) =>
       '₱${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)}';
@@ -74,7 +80,13 @@ class ResidentDashboardSummary extends StatelessWidget {
                     ),
                   ),
                 ),
-                if (overdueCount > 0) ...[
+                if (!isVerified) ...[
+                  const SizedBox(width: HulamSpace.xs),
+                  const HulamStatusChip(
+                    label: 'Not verified',
+                    tone: HulamTone.attention,
+                  ),
+                ] else if (overdueCount > 0) ...[
                   const SizedBox(width: HulamSpace.xs),
                   HulamStatusChip(
                     label: '$overdueCount overdue',
@@ -83,6 +95,31 @@ class ResidentDashboardSummary extends StatelessWidget {
                 ],
               ],
             ),
+            if (!isVerified) ...[
+              const SizedBox(height: HulamSpace.xs + 2),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      hasIdDocument
+                          ? 'Barangay 10 ID submitted — waiting for admin approval.'
+                          : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  if (onVerifyId != null)
+                    TextButton(
+                      onPressed: onVerifyId,
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
+                    ),
+                ],
+              ),
+            ],
             const SizedBox(height: HulamSpace.sm + 2),
             Row(
               children: [

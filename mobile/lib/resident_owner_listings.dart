@@ -16,6 +16,11 @@ class ResidentOwnerListings extends StatefulWidget {
     required this.signingOut,
     required this.onSignOut,
     this.error,
+    this.verificationStatus = 'verified',
+    this.hasIdDocument = true,
+    this.verificationNotes,
+    this.onOpenVerification,
+    this.onRefreshVerification,
   });
 
   final SupabaseClient client;
@@ -23,6 +28,11 @@ class ResidentOwnerListings extends StatefulWidget {
   final bool signingOut;
   final VoidCallback onSignOut;
   final String? error;
+  final String verificationStatus;
+  final bool hasIdDocument;
+  final String? verificationNotes;
+  final VoidCallback? onOpenVerification;
+  final VoidCallback? onRefreshVerification;
 
   @override
   State<ResidentOwnerListings> createState() => _ResidentOwnerListingsState();
@@ -429,6 +439,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     return Scaffold(
       body: Column(
         children: [
+          if (widget.verificationStatus != 'verified')
+            SafeArea(bottom: false, child: _verificationBanner(context)),
           if (widget.error case final error?)
             SafeArea(
               bottom: false,
@@ -453,6 +465,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     authUserId: widget.userId,
                     refreshToken: _requestsRefresh,
                     appBarActions: actions,
+                    isVerified: widget.verificationStatus == 'verified',
+                    hasIdDocument: widget.hasIdDocument,
+                    onVerifyId: widget.onOpenVerification,
                   )
                 else
                   const SizedBox.shrink(),
@@ -463,6 +478,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     allIncoming: true,
                     refreshToken: _inboxRefresh,
                     appBarActions: actions,
+                    isVerified: widget.verificationStatus == 'verified',
+                    hasIdDocument: widget.hasIdDocument,
+                    onVerifyId: widget.onOpenVerification,
                   )
                 else
                   const SizedBox.shrink(),
@@ -505,6 +523,74 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             selectedIcon: Icon(Icons.handyman),
             label: 'My listings',
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _verificationBanner(BuildContext context) {
+    final theme = Theme.of(context);
+    final status = HulamStatusColors.of(context);
+    final rejected = widget.verificationStatus == 'rejected';
+    final tone = rejected ? HulamTone.danger : HulamTone.attention;
+    final bg = status.background[tone]!;
+    final fg = status.foreground[tone]!;
+    final title = rejected
+        ? 'Not verified · Barangay ID rejected'
+        : (widget.hasIdDocument
+              ? 'Not verified · Pending admin review'
+              : 'Not verified');
+    final subtitle = rejected && widget.verificationNotes != null
+        ? 'Reason: ${widget.verificationNotes}'
+        : (widget.hasIdDocument
+              ? 'Your Barangay 10 ID is under review.'
+              : 'Upload your Barangay 10 ID photo to borrow or list items.');
+
+    return Container(
+      width: double.infinity,
+      color: bg,
+      padding: const EdgeInsets.symmetric(
+        horizontal: HulamSpace.md,
+        vertical: HulamSpace.sm,
+      ),
+      child: Row(
+        children: [
+          Icon(
+            rejected ? Icons.error_outline : Icons.verified_user_outlined,
+            size: 18,
+            color: fg,
+          ),
+          const SizedBox(width: HulamSpace.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  title,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: fg,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                ),
+              ],
+            ),
+          ),
+          if (widget.onOpenVerification != null)
+            TextButton(
+              onPressed: widget.onOpenVerification,
+              style: TextButton.styleFrom(
+                foregroundColor: fg,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(widget.hasIdDocument ? 'Update ID' : 'Upload ID'),
+            ),
         ],
       ),
     );

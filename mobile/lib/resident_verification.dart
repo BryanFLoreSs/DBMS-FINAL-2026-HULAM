@@ -8,8 +8,10 @@ import 'resident_owner_listings.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
-/// Checks whether a signed-in resident has completed Barangay 10 ID
-/// verification before opening the main resident experience.
+/// Routes admins to [MobileAdminScreen] and residents straight into
+/// [ResidentOwnerListings] without blocking sign-in on ID upload.
+/// If a resident has not uploaded or verified their Barangay 10 ID yet,
+/// their dashboard shows a "Not verified" status with an optional upload flow.
 class ResidentVerificationGate extends StatefulWidget {
   const ResidentVerificationGate({
     super.key,
@@ -32,17 +34,13 @@ class ResidentVerificationGate extends StatefulWidget {
 }
 
 class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
-  final _picker = ImagePicker();
   bool _loading = true;
-  bool _uploading = false;
-  String? _verificationStatus; // 'pending', 'verified', 'rejected', or null
+  String _verificationStatus = 'verified';
   String? _accountRole;
   int? _accountUserId;
   String? _accountFullName;
   String? _idDocumentPath;
   String? _verificationNotes;
-  String? _message;
-  String? _uploadError;
 
   @override
   void initState() {
@@ -51,10 +49,6 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
   }
 
   Future<void> _checkStatus() async {
-    setState(() {
-      _loading = true;
-      _uploadError = null;
-    });
     try {
       Future<Map<String, dynamic>?> fetchProfile() => widget.client
           .from('user_accounts')
@@ -81,26 +75,118 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
       final isAdmin =
           (role == 'administrator' || role == 'web_admin') &&
           profile?['account_status'] == 'active';
-      final bypassGate =
-          profile == null || status == null || status == 'verified' || isAdmin;
       setState(() {
         _accountRole = isAdmin ? role : null;
         _accountUserId = profile?['user_id'] as int?;
         _accountFullName = profile?['full_name'] as String?;
-        _verificationStatus = bypassGate ? 'verified' : status;
+        _verificationStatus = (profile == null || status == null || isAdmin)
+            ? 'verified'
+            : status;
         _idDocumentPath = profile?['id_document_path'] as String?;
         _verificationNotes = profile?['verification_notes'] as String?;
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
-      // Graceful fallback when older environments or test mocks lack the column.
       setState(() {
         _verificationStatus = 'verified';
         _loading = false;
       });
     }
   }
+
+  Future<void> _openVerificationScreen() async {
+    final updated = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => BarangayIdUploadScreen(
+          client: widget.client,
+          userId: widget.userId,
+          verificationStatus: _verificationStatus,
+          hasIdDocument:
+              _idDocumentPath != null && _idDocumentPath!.trim().isNotEmpty,
+          verificationNotes: _verificationNotes,
+        ),
+      ),
+    );
+    if (mounted && updated == true) {
+      await _checkStatus();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) {
+      return const Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ResidentBrandMark(size: 56),
+              SizedBox(height: HulamSpace.lg),
+              CircularProgressIndicator(),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_accountRole != null && _accountUserId != null) {
+      return MobileAdminScreen(
+        client: widget.client,
+        adminUserId: _accountUserId!,
+        adminName: _accountFullName ?? 'Administrator',
+        accountRole: _accountRole!,
+        signingOut: widget.signingOut,
+        onSignOut: widget.onSignOut,
+      );
+    }
+
+    final hasIdDocument =
+        _idDocumentPath != null && _idDocumentPath!.trim().isNotEmpty;
+
+    return ResidentOwnerListings(
+      client: widget.client,
+      userId: widget.userId,
+      signingOut: widget.signingOut,
+      onSignOut: widget.onSignOut,
+      error: widget.error,
+      verificationStatus: _verificationStatus,
+      hasIdDocument: hasIdDocument,
+      verificationNotes: _verificationNotes,
+      onOpenVerification: _openVerificationScreen,
+      onRefreshVerification: _checkStatus,
+    );
+  }
+}
+
+/// Optional on-demand screen where a signed-in resident can upload or update
+/// their Barangay 10 ID photo to become verified.
+class BarangayIdUploadScreen extends StatefulWidget {
+  const BarangayIdUploadScreen({
+    super.key,
+    required this.client,
+    required this.userId,
+    required this.verificationStatus,
+    required this.hasIdDocument,
+    this.verificationNotes,
+  });
+
+  final SupabaseClient client;
+  final String userId;
+  final String verificationStatus;
+  final bool hasIdDocument;
+  final String? verificationNotes;
+
+  @override
+  State<BarangayIdUploadScreen> createState() => _BarangayIdUploadScreenState();
+}
+
+class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
+  final _picker = ImagePicker();
+  bool _uploading = false;
+  late bool _hasUploaded = widget.hasIdDocument;
+  String? _message;
+  String? _uploadError;
 
   Future<void> _pickAndUpload(ImageSource source) async {
     if (_uploading) return;
@@ -136,9 +222,7 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
       );
       if (!mounted) return;
       setState(() {
-        _idDocumentPath = path;
-        _verificationStatus = 'pending';
-        _verificationNotes = null;
+        _hasUploaded = true;
         _message = 'Barangay ID uploaded. An administrator will verify your residency shortly.';
       });
     } catch (_) {
@@ -153,182 +237,146 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) {
-      return const Scaffold(
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ResidentBrandMark(size: 56),
-              SizedBox(height: HulamSpace.lg),
-              CircularProgressIndicator(),
-            ],
-          ),
-        ),
-      );
-    }
-
-    if (_accountRole != null && _accountUserId != null) {
-      return MobileAdminScreen(
-        client: widget.client,
-        adminUserId: _accountUserId!,
-        adminName: _accountFullName ?? 'Administrator',
-        accountRole: _accountRole!,
-        signingOut: widget.signingOut,
-        onSignOut: widget.onSignOut,
-      );
-    }
-
-    if (_verificationStatus == 'verified') {
-      return ResidentOwnerListings(
-        client: widget.client,
-        userId: widget.userId,
-        signingOut: widget.signingOut,
-        onSignOut: widget.onSignOut,
-        error: widget.error,
-      );
-    }
-
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final hasUploaded =
-        _idDocumentPath != null && _idDocumentPath!.trim().isNotEmpty;
-    final rejected = _verificationStatus == 'rejected';
+    final rejected = widget.verificationStatus == 'rejected';
 
-    return Scaffold(
-      appBar: ResidentAppBar(
-        title: 'Barangay Verification',
-        leading: const Padding(
-          padding: EdgeInsets.only(left: HulamSpace.md),
-          child: Center(child: ResidentBrandMark(size: 32)),
-        ),
-        actions: [
-          TextButton(
-            onPressed: widget.signingOut ? null : widget.onSignOut,
-            child: const Text('Sign out'),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_uploading) {
+          Navigator.pop(context, _hasUploaded != widget.hasIdDocument);
+        }
+      },
+      child: Scaffold(
+        appBar: ResidentAppBar(
+          title: 'Barangay Verification',
+          leading: IconButton(
+            icon: const BackButtonIcon(),
+            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+            onPressed: _uploading
+                ? null
+                : () => Navigator.pop(
+                    context,
+                    _hasUploaded != widget.hasIdDocument,
+                  ),
           ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(HulamSpace.lg),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 440),
-              child: Container(
-                padding: const EdgeInsets.all(HulamSpace.xl),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(HulamRadius.lg),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const ResidentBrandMark(size: 44),
-                        const SizedBox(width: HulamSpace.md),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Verify Barangay 10 Residency',
-                                style: theme.textTheme.titleLarge,
-                              ),
-                              const SizedBox(height: 4),
-                              HulamStatusChip(
-                                label: rejected
-                                    ? 'ID Rejected'
-                                    : (hasUploaded
-                                          ? 'Pending Admin Review'
-                                          : 'ID Required'),
-                                tone: rejected
-                                    ? HulamTone.danger
-                                    : HulamTone.attention,
-                              ),
-                            ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(HulamSpace.lg),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Container(
+                  padding: const EdgeInsets.all(HulamSpace.xl),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(HulamRadius.lg),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          const ResidentBrandMark(size: 44),
+                          const SizedBox(width: HulamSpace.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Verify Barangay 10 Residency',
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 4),
+                                HulamStatusChip(
+                                  label: rejected
+                                      ? 'Not verified · Rejected'
+                                      : (_hasUploaded
+                                            ? 'Not verified · Pending review'
+                                            : 'Not verified'),
+                                  tone: rejected
+                                      ? HulamTone.danger
+                                      : HulamTone.attention,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: HulamSpace.lg),
+                      Text(
+                        'Upload a clear photo of your Barangay 10 ID or a valid government ID showing your Barangay 10 address to unlock borrowing and listing equipment.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      if (rejected && widget.verificationNotes != null) ...[
+                        const SizedBox(height: HulamSpace.md),
+                        HulamStatusChip(
+                          label: 'Reason: ${widget.verificationNotes}',
+                          tone: HulamTone.danger,
+                        ),
+                      ],
+                      if (_message != null) ...[
+                        const SizedBox(height: HulamSpace.md),
+                        Text(
+                          _message!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                       ],
-                    ),
-                    const SizedBox(height: HulamSpace.lg),
-                    Text(
-                      'HULAM is exclusively for Barangay 10 residents. Upload a clear photo of your Barangay ID or a valid government ID showing your Barangay 10 address.',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      if (_uploadError != null) ...[
+                        const SizedBox(height: HulamSpace.md),
+                        Text(
+                          _uploadError!,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: colors.error,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: HulamSpace.xl),
+                      SizedBox(
+                        height: 48,
+                        child: FilledButton.icon(
+                          onPressed: _uploading
+                              ? null
+                              : () => _pickAndUpload(ImageSource.camera),
+                          icon: _uploading
+                              ? const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.photo_camera_outlined),
+                          label: Text(
+                            _uploading
+                                ? 'Uploading ID…'
+                                : (_hasUploaded
+                                      ? 'Retake Barangay ID photo'
+                                      : 'Take Barangay ID photo'),
+                          ),
+                        ),
                       ),
-                    ),
-                    if (rejected && _verificationNotes != null) ...[
-                      const SizedBox(height: HulamSpace.md),
-                      HulamStatusChip(
-                        label: 'Reason: $_verificationNotes',
-                        tone: HulamTone.danger,
-                      ),
-                    ],
-                    if (_message != null) ...[
-                      const SizedBox(height: HulamSpace.md),
-                      Text(
-                        _message!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w600,
+                      const SizedBox(height: HulamSpace.sm),
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton.icon(
+                          onPressed: _uploading
+                              ? null
+                              : () => _pickAndUpload(ImageSource.gallery),
+                          icon: const Icon(Icons.photo_library_outlined),
+                          label: const Text('Choose ID from gallery'),
                         ),
                       ),
                     ],
-                    if (_uploadError != null) ...[
-                      const SizedBox(height: HulamSpace.md),
-                      Text(
-                        _uploadError!,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.error,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: HulamSpace.xl),
-                    SizedBox(
-                      height: 48,
-                      child: FilledButton.icon(
-                        onPressed: _uploading
-                            ? null
-                            : () => _pickAndUpload(ImageSource.camera),
-                        icon: _uploading
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.photo_camera_outlined),
-                        label: Text(
-                          _uploading
-                              ? 'Uploading ID…'
-                              : (hasUploaded
-                                    ? 'Retake Barangay ID photo'
-                                    : 'Take Barangay ID photo'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: HulamSpace.sm),
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        onPressed: _uploading
-                            ? null
-                            : () => _pickAndUpload(ImageSource.gallery),
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: const Text('Choose ID from gallery'),
-                      ),
-                    ),
-                    const SizedBox(height: HulamSpace.md),
-                    TextButton.icon(
-                      onPressed: _uploading ? null : _checkStatus,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Check verification status'),
-                    ),
-                  ],
+                  ),
                 ),
               ),
             ),
