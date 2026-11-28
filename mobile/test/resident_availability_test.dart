@@ -23,9 +23,12 @@ void main() {
     await tap(find.text('Filter by dates'));
     final today = DateTime.now();
     final blockedDay = DateTime(today.year, today.month, today.day + 4);
-    final day = find.text(blockedDay.day.toString());
-    await tap(day);
-    await tap(day);
+    final day = find.text(blockedDay.day.toString()).hitTestable();
+    final targetDay = blockedDay.month == today.month ? day.first : day.at(1);
+    await tester.tap(targetDay);
+    await tester.pumpAndSettle();
+    await tester.tap(targetDay);
+    await tester.pumpAndSettle();
     await tap(find.text('Save'));
 
     expect(drill, findsNothing);
