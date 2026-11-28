@@ -228,6 +228,119 @@ void main() {
       expect(find.text('₱300'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Handover Pass shows GCash settlement badge and isolates busy labels per button',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(412, 915);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final paidPass = HandoverPassData.fromRow({
+        'request_id': 92,
+        'request_type': 'rent',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'deposit_confirmed_at': '2026-11-28T10:00:00Z',
+            'return_due_at': '2026-11-29T15:59:00Z',
+            'agreed_rental_fee': 400,
+            'service_fee': 20,
+            'payment_status': 'paid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Portable Speaker'},
+      }, isOwner: false);
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+              return _jsonResponse(request, {
+                'request_id': 93,
+                'request_type': 'rent',
+                'request_status': 'approved',
+                'requested_start_date': '2026-11-28',
+                'requested_end_date': '2026-11-29',
+                'equipment_transactions': [
+                  {
+                    'transaction_status': 'awaiting_release',
+                    'deposit_confirmed_at': null,
+                    'return_due_at': '2026-11-29T15:59:00Z',
+                    'agreed_rental_fee': 400,
+                    'service_fee': 20,
+                    'payment_status': 'pending',
+                  },
+                ],
+                'equipment_listings': {'item_name': 'Portable Speaker'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: paidPass,
+          ),
+        ),
+      );
+
+      expect(find.text('GCash payment settled'), findsOneWidget);
+
+      final unpaidPass = HandoverPassData.fromRow({
+        'request_id': 93,
+        'request_type': 'rent',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'deposit_confirmed_at': null,
+            'return_due_at': '2026-11-29T15:59:00Z',
+            'agreed_rental_fee': 400,
+            'service_fee': 20,
+            'payment_status': 'unpaid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Portable Speaker'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            key: const ValueKey('unpaid'),
+            client: client,
+            initialData: unpaidPass,
+          ),
+        ),
+      );
+
+      await tester.ensureVisible(find.text('Refresh handover status'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Refresh handover status'));
+      await tester.pump();
+
+      expect(find.text('Refreshing…'), findsOneWidget);
+      expect(find.text('Opening PayMongo GCash…'), findsNothing);
+      expect(find.text('Pay ₱420 via GCash (PayMongo)'), findsOneWidget);
+
+      await tester.pumpAndSettle();
+      expect(find.text('GCash payment pending'), findsOneWidget);
+    },
+  );
 }
 
 http.Response _jsonResponse(
