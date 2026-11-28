@@ -199,11 +199,19 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
         source: source,
         imageQuality: 80,
         maxWidth: 1600,
+        maxHeight: 1600,
       );
       if (picked == null) return;
       setState(() => _uploading = true);
 
       final bytes = await picked.readAsBytes();
+      if (bytes.length > 5 * 1024 * 1024) {
+        if (!mounted) return;
+        setState(() {
+          _uploadError = 'Choose a Barangay ID photo smaller than 5 MB.';
+        });
+        return;
+      }
       final path =
           '${widget.userId}/barangay_id_${DateTime.now().millisecondsSinceEpoch}.jpg';
       await widget.client.storage

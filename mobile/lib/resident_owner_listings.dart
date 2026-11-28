@@ -488,6 +488,20 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   Scaffold(
                     appBar: ResidentAppBar(
                       title: 'My listings',
+                      titleWidget: Row(
+                        children: [
+                          const ResidentBrandMark(size: 28),
+                          const SizedBox(width: HulamSpace.sm),
+                          Expanded(
+                            child: Text(
+                              'My listings',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                      ),
                       actions: actions,
                     ),
                     body: SafeArea(child: _listingList()),
