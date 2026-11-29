@@ -198,6 +198,80 @@ void main() {
   );
 
   testWidgets(
+    'ResidentDashboardSummary keeps 48dp Upload ID target on 320px at 1.6x, shows No rental dues, and triggers onTapOverdue',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final freeOverdueBorrow = HandoverPassData.fromRow({
+        'request_id': 12,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-01',
+        'requested_end_date': '2026-11-02',
+        'equipment_listings': {'item_name': 'Rake'},
+        'equipment_transactions': [
+          {
+            'transaction_status': 'released',
+            'return_due_at': '2020-01-01T15:59:00Z',
+          },
+        ],
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ResidentDashboardSummary(
+                items: [freeOverdueBorrow],
+                isOwner: false,
+                isVerified: false,
+                hasIdDocument: false,
+                onVerifyId: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('No rental dues'), findsOneWidget);
+      expect(
+        tester.getSize(find.widgetWithText(TextButton, 'Upload ID')).height,
+        greaterThanOrEqualTo(48),
+      );
+
+      var tappedOverdue = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: Scaffold(
+            body: ResidentDashboardSummary(
+              items: [freeOverdueBorrow],
+              isOwner: false,
+              isVerified: true,
+              onTapOverdue: () => tappedOverdue = true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('1 overdue'));
+      await tester.pump();
+      expect(tappedOverdue, isTrue);
+    },
+  );
+
+  testWidgets(
     'ResidentVerificationGate enters app with non-blocking Not verified banner for unverified resident',
     (tester) async {
       final client = (await tester.runAsync(

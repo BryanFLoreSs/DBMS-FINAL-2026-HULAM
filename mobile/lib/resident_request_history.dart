@@ -7,7 +7,7 @@ import 'resident_handover_pass.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
-enum _ActivityQueueTab { all, yourTurn, waiting, history }
+enum _ActivityQueueTab { all, yourTurn, waiting, overdue, unpaid, history }
 
 class ResidentRequestHistory extends StatefulWidget {
   const ResidentRequestHistory({
@@ -43,10 +43,18 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   late Future<PostgrestList> _requests = _load();
   static const _pageSize = 50;
   final List<int?> _pageStarts = [null];
+  final TextEditingController _search = TextEditingController();
+  String _searchQuery = '';
   bool _declining = false;
   _ActivityQueueTab _tab = _ActivityQueueTab.all;
 
   bool get _isOwnerView => widget.allIncoming || widget.ownerListingId != null;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant ResidentRequestHistory oldWidget) {
@@ -163,9 +171,45 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     }
   }
 
+  String _formatDateRange(
+    MaterialLocalizations localizations,
+    String startDate,
+    String endDate,
+  ) {
+    final start = localizations.formatMediumDate(DateTime.parse(startDate));
+    if (startDate == endDate) return start;
+    final end = localizations.formatMediumDate(DateTime.parse(endDate));
+    return '$start – $end';
+  }
+
+  bool _matchesSearch(HandoverPassData item, String query) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    final title = item.displayTitle.toLowerCase();
+    final ref = item.reference.toLowerCase();
+    final id = '${item.requestId}';
+    final counterpart = (item.counterpartName ?? '').toLowerCase();
+    final status = item.statusLabel.toLowerCase();
+    final overdueToken = item.isOverdue ? 'overdue' : '';
+    final paymentToken = item.paymentStatus == 'paid'
+        ? 'paid paymongo'
+        : item.canPayViaPaymongo
+        ? 'unpaid paymongo due'
+        : '';
+    return title.contains(q) ||
+        ref.contains(q) ||
+        id == q ||
+        '#$id' == q ||
+        counterpart.contains(q) ||
+        status.contains(q) ||
+        overdueToken.contains(q) ||
+        paymentToken.contains(q);
+  }
+
   Future<void> _confirmRequestRpc({
     required int requestId,
     required String title,
+    required String content,
     required String confirmLabel,
     required String rpcName,
     required String successMessage,
@@ -178,6 +222,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(title),
+          content: Text(content),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -209,23 +254,38 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     }
   }
 
-  Future<void> _decline(int requestId) => _confirmRequestRpc(
-    requestId: requestId,
-    title: 'Decline this request?',
-    confirmLabel: 'Decline',
-    rpcName: 'decline_equipment_request',
-    successMessage: 'Request declined.',
-    errorMessage: 'Could not decline the request.',
-  );
+  Future<void> _decline(HandoverPassData item) {
+    final loc = MaterialLocalizations.of(context);
+    final range = _formatDateRange(loc, item.startDate, item.endDate);
+    final requester = item.counterpartName?.trim();
+    final requesterPart = (requester != null && requester.isNotEmpty)
+        ? "$requester's request for "
+        : 'this request for ';
+    return _confirmRequestRpc(
+      requestId: item.requestId,
+      title: 'Decline this request?',
+      content: 'Decline $requesterPart${item.displayTitle} ($range)?',
+      confirmLabel: 'Decline',
+      rpcName: 'decline_equipment_request',
+      successMessage: 'Request declined.',
+      errorMessage: 'Could not decline the request.',
+    );
+  }
 
-  Future<void> _cancel(int requestId) => _confirmRequestRpc(
-    requestId: requestId,
-    title: 'Cancel this request?',
-    confirmLabel: 'Cancel request',
-    rpcName: 'cancel_equipment_request',
-    successMessage: 'Request cancelled.',
-    errorMessage: 'Could not cancel the request.',
-  );
+  Future<void> _cancel(HandoverPassData item) {
+    final loc = MaterialLocalizations.of(context);
+    final range = _formatDateRange(loc, item.startDate, item.endDate);
+    return _confirmRequestRpc(
+      requestId: item.requestId,
+      title: 'Cancel this request?',
+      content:
+          'Cancel your request for ${item.displayTitle} ($range)? This frees the dates immediately.',
+      confirmLabel: 'Cancel request',
+      rpcName: 'cancel_equipment_request',
+      successMessage: 'Request cancelled.',
+      errorMessage: 'Could not cancel the request.',
+    );
+  }
 
   Future<void> _advance(int requestId, String action) async {
     if (_declining) return;
@@ -336,17 +396,33 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
             final waitingCount = allItems
                 .where((i) => !i.isHistory && !i.isYourTurn)
                 .length;
+            final overdueCount = allItems
+                .where((i) => !i.isHistory && i.isOverdue)
+                .length;
+            final unpaidCount = isOwner
+                ? 0
+                : allItems.where((i) => i.canPayViaPaymongo).length;
             final historyCount = allItems.where((i) => i.isHistory).length;
 
-            final visibleItems = switch (_tab) {
+            final tabFiltered = switch (_tab) {
               _ActivityQueueTab.all => allItems,
               _ActivityQueueTab.yourTurn =>
                 allItems.where((i) => i.isYourTurn).toList(),
               _ActivityQueueTab.waiting =>
                 allItems.where((i) => !i.isHistory && !i.isYourTurn).toList(),
+              _ActivityQueueTab.overdue =>
+                allItems.where((i) => !i.isHistory && i.isOverdue).toList(),
+              _ActivityQueueTab.unpaid =>
+                allItems.where((i) => i.canPayViaPaymongo).toList(),
               _ActivityQueueTab.history =>
                 allItems.where((i) => i.isHistory).toList(),
             };
+            final visibleItems = _searchQuery.trim().isEmpty
+                ? tabFiltered
+                : tabFiltered
+                      .where((item) => _matchesSearch(item, _searchQuery))
+                      .toList();
+            final hasSearch = _searchQuery.trim().isNotEmpty;
 
             return RefreshIndicator(
               onRefresh: _reload,
@@ -361,15 +437,75 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       isVerified: widget.isVerified,
                       hasIdDocument: widget.hasIdDocument,
                       onVerifyId: widget.onVerifyId,
+                      onTapOverdue: overdueCount > 0
+                          ? () =>
+                                setState(() => _tab = _ActivityQueueTab.overdue)
+                          : null,
+                      onTapUnpaid: !isOwner && unpaidCount > 0
+                          ? () =>
+                                setState(() => _tab = _ActivityQueueTab.unpaid)
+                          : null,
                     ),
                     const SizedBox(height: HulamSpace.md),
                   ],
                   if (allItems.isNotEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HulamSpace.lg,
+                      ),
+                      child: TextField(
+                        controller: _search,
+                        textInputAction: TextInputAction.search,
+                        onChanged: (value) =>
+                            setState(() => _searchQuery = value),
+                        decoration: InputDecoration(
+                          labelText: 'Search requests',
+                          hintText: isOwner
+                              ? 'Search item, borrower, or #id…'
+                              : 'Search item, owner, or #id…',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchQuery.isEmpty
+                              ? null
+                              : IconButton(
+                                  tooltip: 'Clear search',
+                                  onPressed: () {
+                                    _search.clear();
+                                    setState(() => _searchQuery = '');
+                                  },
+                                  icon: const Icon(Icons.close),
+                                ),
+                        ),
+                      ),
+                    ),
+                    if (hasSearch) ...[
+                      const SizedBox(height: HulamSpace.xs),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.lg,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${visibleItems.length} ${visibleItems.length == 1 ? 'result' : 'results'}',
+                            style: Theme.of(context).textTheme.labelSmall
+                                ?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: HulamSpace.sm),
                     _QueueFilterBar(
                       selected: _tab,
                       allCount: allItems.length,
                       yourTurnCount: yourTurnCount,
                       waitingCount: waitingCount,
+                      overdueCount: overdueCount,
+                      unpaidCount: unpaidCount,
+                      showUnpaid: !isOwner,
                       historyCount: historyCount,
                       onChanged: (next) => setState(() => _tab = next),
                     ),
@@ -383,6 +519,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       child: HulamStateMessage(
                         icon: allItems.isEmpty
                             ? Icons.event_note_outlined
+                            : hasSearch
+                            ? Icons.search_off
                             : Icons.filter_list_off,
                         title: allItems.isEmpty
                             ? 'No bookings yet'
@@ -391,12 +529,23 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                             ? (_pageStarts.length == 1
                                   ? 'No requests yet.'
                                   : 'No older requests found.')
+                            : hasSearch
+                            ? 'No requests match "${_searchQuery.trim()}".'
                             : 'No requests in this view.',
-                        actionLabel: allItems.isEmpty ? null : 'Show all',
+                        actionLabel: allItems.isEmpty
+                            ? null
+                            : (hasSearch
+                                  ? 'Clear search and filters'
+                                  : 'Show all'),
                         onAction: allItems.isEmpty
                             ? null
-                            : () =>
-                                  setState(() => _tab = _ActivityQueueTab.all),
+                            : () {
+                                _search.clear();
+                                setState(() {
+                                  _searchQuery = '';
+                                  _tab = _ActivityQueueTab.all;
+                                });
+                              },
                       ),
                     )
                   else
@@ -415,20 +564,29 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                     ),
                     child: Wrap(
                       alignment: WrapAlignment.center,
+                      spacing: HulamSpace.sm,
                       children: [
                         if (_pageStarts.length > 1)
-                          TextButton(
-                            onPressed: _declining ? null : () => _changePage(),
-                            child: const Text('Newer requests'),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: TextButton(
+                              onPressed: _declining
+                                  ? null
+                                  : () => _changePage(),
+                              child: const Text('Newer requests'),
+                            ),
                           ),
                         if (hasNext)
-                          TextButton(
-                            onPressed: _declining
-                                ? null
-                                : () => _changePage(
-                                    after: pageRows.last['request_id'] as int,
-                                  ),
-                            child: const Text('Older requests'),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: TextButton(
+                              onPressed: _declining
+                                  ? null
+                                  : () => _changePage(
+                                      after: pageRows.last['request_id'] as int,
+                                    ),
+                              child: const Text('Older requests'),
+                            ),
                           ),
                       ],
                     ),
@@ -444,8 +602,6 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
 
   Widget _passCard(HandoverPassData item) {
     final localizations = MaterialLocalizations.of(context);
-    String formatDate(String value) =>
-        localizations.formatMediumDate(DateTime.parse(value));
     String formatTimestamp(String value) {
       final localTime = DateTime.parse(value).toLocal();
       final time = localizations.formatTimeOfDay(
@@ -465,6 +621,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     final stripBg = status.background[tone]!;
     final stripFg = status.foreground[tone]!;
     final dangerFg = status.foreground[HulamTone.danger]!;
+    final successFg = status.foreground[HulamTone.success]!;
+    final attentionFg = status.foreground[HulamTone.attention]!;
     final borderColor = item.isOverdue
         ? dangerFg
         : item.isYourTurn
@@ -472,6 +630,23 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         : colors.outlineVariant;
 
     final primaryAction = item.ownerPrimaryAction;
+    final dateRangeText = _formatDateRange(
+      localizations,
+      item.startDate,
+      item.endDate,
+    );
+    final hasRentalTotal =
+        item.offerType == 'Rental' &&
+        item.agreedRentalFee != null &&
+        item.agreedRentalFee! > 0 &&
+        item.formattedTotalPayable != null;
+    final paymentSummary = !hasRentalTotal
+        ? null
+        : item.paymentStatus == 'paid'
+        ? 'Paid via PayMongo · Total ${item.formattedTotalPayable} (incl. ${item.formattedServiceFee} fee)'
+        : item.transactionStatus == 'awaiting_release'
+        ? 'PayMongo due · Total ${item.formattedTotalPayable} (incl. ${item.formattedServiceFee} fee)'
+        : 'Total ${item.formattedTotalPayable} (incl. ${item.formattedServiceFee} fee)';
 
     return Card(
       margin: EdgeInsets.zero,
@@ -496,33 +671,58 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 horizontal: HulamSpace.lg,
                 vertical: HulamSpace.sm,
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    item.isOverdue
-                        ? Icons.warning_amber_rounded
-                        : HulamStatusChip.defaultIcon(tone),
-                    size: 16,
-                    color: stripFg,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      item.turnBannerTitle,
-                      style: theme.textTheme.labelMedium?.copyWith(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1);
+                  final stackStrip =
+                      textScale >= 1.35 || constraints.maxWidth < 300;
+                  final bannerRow = Row(
+                    children: [
+                      Icon(
+                        item.isOverdue
+                            ? Icons.warning_amber_rounded
+                            : HulamStatusChip.defaultIcon(tone),
+                        size: 16,
                         color: stripFg,
-                        fontWeight: FontWeight.w600,
                       ),
-                    ),
-                  ),
-                  Text(
-                    item.roleLabel,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: stripFg,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          item.turnBannerTitle,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: stripFg,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (!stackStrip) ...[
+                        const SizedBox(width: HulamSpace.xs),
+                        Text(
+                          item.roleLabel,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: stripFg,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                  if (!stackStrip) return bannerRow;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      bannerRow,
+                      const SizedBox(height: 2),
+                      Text(
+                        item.roleLabel,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: stripFg,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  );
+                },
               ),
             ),
             Padding(
@@ -560,6 +760,20 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       ),
                     ),
                   ],
+                  if (paymentSummary != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      paymentSummary,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: item.paymentStatus == 'paid'
+                            ? successFg
+                            : item.transactionStatus == 'awaiting_release'
+                            ? attentionFg
+                            : colors.onSurfaceVariant,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: HulamSpace.sm),
                   Row(
                     children: [
@@ -571,8 +785,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       const SizedBox(width: HulamSpace.sm),
                       Expanded(
                         child: Text(
-                          '${formatDate(item.startDate)} – '
-                          '${formatDate(item.endDate)}',
+                          dateRangeText,
                           style: theme.textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -646,33 +859,46 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
 
                         Widget? primaryButton;
                         if (primaryAction case (final label, final action)) {
-                          primaryButton = FilledButton(
-                            onPressed: _declining
-                                ? null
-                                : () => _advance(item.requestId, action),
-                            child: Text(label),
+                          primaryButton = ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: FilledButton(
+                              onPressed: _declining
+                                  ? null
+                                  : () => _advance(item.requestId, action),
+                              child: Text(label),
+                            ),
                           );
                         }
                         final declineButton = item.canDecline
-                            ? OutlinedButton(
-                                onPressed: _declining
-                                    ? null
-                                    : () => _decline(item.requestId),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: colors.error,
+                            ? ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
                                 ),
-                                child: const Text('Decline'),
+                                child: OutlinedButton(
+                                  onPressed: _declining
+                                      ? null
+                                      : () => _decline(item),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: colors.error,
+                                  ),
+                                  child: const Text('Decline'),
+                                ),
                               )
                             : null;
                         final cancelButton = item.canCancel
-                            ? OutlinedButton(
-                                onPressed: _declining
-                                    ? null
-                                    : () => _cancel(item.requestId),
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: colors.error,
+                            ? ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
                                 ),
-                                child: const Text('Cancel request'),
+                                child: OutlinedButton(
+                                  onPressed: _declining
+                                      ? null
+                                      : () => _cancel(item),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: colors.error,
+                                  ),
+                                  child: const Text('Cancel request'),
+                                ),
                               )
                             : null;
 
@@ -697,7 +923,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                               Expanded(child: primaryButton),
                             if (primaryButton != null && declineButton != null)
                               const SizedBox(width: HulamSpace.sm),
-                            ?declineButton,
+                            if (declineButton != null)
+                              Flexible(child: declineButton),
                             if (cancelButton != null)
                               Expanded(child: cancelButton),
                           ],
@@ -753,6 +980,9 @@ class _QueueFilterBar extends StatelessWidget {
     required this.allCount,
     required this.yourTurnCount,
     required this.waitingCount,
+    required this.overdueCount,
+    required this.unpaidCount,
+    required this.showUnpaid,
     required this.historyCount,
     required this.onChanged,
   });
@@ -761,6 +991,9 @@ class _QueueFilterBar extends StatelessWidget {
   final int allCount;
   final int yourTurnCount;
   final int waitingCount;
+  final int overdueCount;
+  final int unpaidCount;
+  final bool showUnpaid;
   final int historyCount;
   final ValueChanged<_ActivityQueueTab> onChanged;
 
@@ -774,6 +1007,7 @@ class _QueueFilterBar extends StatelessWidget {
         label: Text(label),
         selected: active,
         showCheckmark: false,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
         onSelected: (_) => onChanged(tab),
         selectedColor: colors.primary,
         side: BorderSide(
@@ -796,6 +1030,15 @@ class _QueueFilterBar extends StatelessWidget {
           chip(_ActivityQueueTab.yourTurn, 'Your turn ($yourTurnCount)'),
           const SizedBox(width: HulamSpace.sm),
           chip(_ActivityQueueTab.waiting, 'Waiting ($waitingCount)'),
+          if (overdueCount > 0 || selected == _ActivityQueueTab.overdue) ...[
+            const SizedBox(width: HulamSpace.sm),
+            chip(_ActivityQueueTab.overdue, 'Overdue ($overdueCount)'),
+          ],
+          if ((showUnpaid && unpaidCount > 0) ||
+              selected == _ActivityQueueTab.unpaid) ...[
+            const SizedBox(width: HulamSpace.sm),
+            chip(_ActivityQueueTab.unpaid, 'Pay due ($unpaidCount)'),
+          ],
           const SizedBox(width: HulamSpace.sm),
           chip(_ActivityQueueTab.history, 'History ($historyCount)'),
         ],

@@ -204,6 +204,228 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Activity Queue supports search, same-day formatting, PayMongo totals, and quick Pay due / Overdue filters',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_requests':
+                return _jsonResponse(request, [
+                  {
+                    'request_id': 75,
+                    'request_type': 'rent',
+                    'request_status': 'approved',
+                    'requested_start_date': '2026-11-28',
+                    'requested_end_date': '2026-11-29',
+                    'equipment_transactions': [
+                      {
+                        'transaction_status': 'awaiting_release',
+                        'agreed_rental_fee': 200,
+                        'service_fee': 10,
+                        'payment_status': 'unpaid',
+                      },
+                    ],
+                    'equipment_listings': {'item_name': 'Grass Cutter'},
+                  },
+                  {
+                    'request_id': 76,
+                    'request_type': 'rent',
+                    'request_status': 'approved',
+                    'requested_start_date': '2026-11-25',
+                    'requested_end_date': '2026-11-25',
+                    'equipment_transactions': [
+                      {
+                        'transaction_status': 'released',
+                        'agreed_rental_fee': 300,
+                        'service_fee': 15,
+                        'payment_status': 'paid',
+                        'return_due_at': '2020-01-01T15:59:00Z',
+                      },
+                    ],
+                    'equipment_listings': {'item_name': 'Cordless Drill'},
+                  },
+                ]);
+              case '/rest/v1/rpc/booking_counterpart_names':
+                return _jsonResponse(request, [
+                  {'request_id': 75, 'counterpart_name': 'Marco Reyes'},
+                  {'request_id': 76, 'counterpart_name': 'Elena Cruz'},
+                ]);
+              default:
+                throw StateError('Unexpected path: ${request.url.path}');
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentRequestHistory(
+            client: client,
+            authUserId: authUserId,
+            onBack: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Same-day booking renders a single date, not a duplicated range.
+      expect(find.text('Wed, Nov 25'), findsOneWidget);
+      expect(find.text('Wed, Nov 25 – Wed, Nov 25'), findsNothing);
+
+      // PayMongo payment breakdown appears cleanly below counterpart/fee.
+      expect(
+        find.text('Paid via PayMongo · Total ₱315 (incl. ₱15 fee)'),
+        findsOneWidget,
+      );
+
+      // Dashboard quick-filter tap jumps straight to unpaid rentals.
+      await tester.tap(find.text('Tap to view due rentals'));
+      await tester.pumpAndSettle();
+      expect(find.text('Grass Cutter'), findsOneWidget);
+      expect(find.text('Cordless Drill'), findsNothing);
+      expect(
+        find.text('PayMongo due · Total ₱210 (incl. ₱10 fee)'),
+        findsOneWidget,
+      );
+
+      // Overdue chip filters to overdue item.
+      await tester.ensureVisible(find.text('Overdue (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Overdue (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cordless Drill'), findsOneWidget);
+      expect(find.text('Grass Cutter'), findsNothing);
+
+      // Search filters and recovers cleanly via Clear search and filters.
+      await tester.ensureVisible(find.text('All (2)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('All (2)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '#75');
+      await tester.pumpAndSettle();
+      expect(find.text('1 result'), findsOneWidget);
+      expect(find.text('Grass Cutter'), findsOneWidget);
+      expect(find.text('Cordless Drill'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'Nonexistent');
+      await tester.pumpAndSettle();
+      expect(find.text('0 results'), findsOneWidget);
+      expect(find.text('Clear search and filters'), findsOneWidget);
+      await tester.tap(find.text('Clear search and filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cordless Drill'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Grass Cutter'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Grass Cutter'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Owner Decline confirmation includes item, requester, and dates, and buttons stay >= 48dp',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      final declinedCalls = <Map<String, dynamic>>[];
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_requests':
+                return _jsonResponse(request, [
+                  {
+                    'request_id': 81,
+                    'request_type': 'borrow',
+                    'request_status': 'pending',
+                    'requested_start_date': '2026-11-30',
+                    'requested_end_date': '2026-11-30',
+                    'equipment_transactions': [],
+                    'equipment_listings': {'item_name': 'Extension Ladder'},
+                  },
+                ]);
+              case '/rest/v1/rpc/booking_counterpart_names':
+                return _jsonResponse(request, [
+                  {'request_id': 81, 'counterpart_name': 'Ana Reyes'},
+                ]);
+              case '/rest/v1/rpc/decline_equipment_request':
+                declinedCalls.add(
+                  jsonDecode(request.body) as Map<String, dynamic>,
+                );
+                return _jsonResponse(request, {});
+              default:
+                throw StateError('Unexpected path: ${request.url.path}');
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: ResidentRequestHistory(
+            client: client,
+            authUserId: authUserId,
+            allIncoming: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final declineFinder = find.widgetWithText(OutlinedButton, 'Decline');
+      await tester.ensureVisible(declineFinder);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(declineFinder).height, greaterThanOrEqualTo(48));
+
+      await tester.tap(declineFinder);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Decline this request?'), findsOneWidget);
+      expect(
+        find.text(
+          "Decline Ana Reyes's request for Extension Ladder (Mon, Nov 30)?",
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Decline'));
+      await tester.pumpAndSettle();
+
+      expect(declinedCalls, [
+        {'target_request_id': 81},
+      ]);
+      expect(find.text('Request declined.'), findsOneWidget);
+    },
+  );
 }
 
 http.Response _jsonResponse(
