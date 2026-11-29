@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:hulam/resident_dashboard.dart';
 import 'package:hulam/resident_handover_pass.dart';
 import 'package:hulam/resident_theme.dart';
 import 'package:hulam/resident_verification.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 http.Response _json(http.Request request, Object body, [int status = 200]) =>
@@ -279,6 +281,267 @@ void main() {
       expect(find.text('HULAM Admin'), findsOneWidget);
       expect(find.text('Bryan Admin · System Admin'), findsOneWidget);
       expect(find.text('Accounts'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'BarangayIdUploadScreen uploads ID, calls submit_resident_id_document, and returns true on pop',
+    (tester) async {
+      final paths = <String>[];
+      String? submittedDocPath;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            paths.add(request.url.path);
+            if (request.url.path.startsWith(
+              '/storage/v1/object/resident-ids/',
+            )) {
+              return _json(request, {'Key': 'resident-ids/user-55/id.jpg'});
+            }
+            if (request.url.path ==
+                '/rest/v1/rpc/submit_resident_id_document') {
+              final body = jsonDecode(request.body) as Map<String, dynamic>;
+              submittedDocPath = body['document_path'] as String?;
+              return _json(request, {});
+            }
+            return _json(request, []);
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      bool? popResult;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    popResult = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => BarangayIdUploadScreen(
+                          client: client,
+                          userId: 'user-55',
+                          verificationStatus: 'pending',
+                          hasIdDocument: false,
+                          pickImage: (_) async => XFile.fromData(
+                            Uint8List.fromList([1, 2, 3, 4]),
+                            name: 'id.jpg',
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open verification'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open verification'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Not verified'), findsOneWidget);
+      expect(find.text('Take Barangay ID photo'), findsOneWidget);
+
+      await tester.tap(find.text('Take Barangay ID photo'));
+      await tester.pumpAndSettle();
+
+      expect(submittedDocPath, startsWith('user-55/barangay_id_'));
+      expect(
+        paths,
+        contains(startsWith('/storage/v1/object/resident-ids/user-55/')),
+      );
+      expect(
+        find.text(
+          'Barangay ID uploaded. An administrator will verify your residency shortly.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Not verified · Pending review'), findsOneWidget);
+      expect(find.text('Retake Barangay ID photo'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Back to HULAM'));
+      await tester.tap(find.text('Back to HULAM'));
+      await tester.pumpAndSettle();
+
+      expect(popResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'BarangayIdUploadScreen clears rejected state after re-upload and still returns true on pop',
+    (tester) async {
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path.startsWith(
+              '/storage/v1/object/resident-ids/',
+            )) {
+              return _json(request, {'Key': 'resident-ids/user-55/id.jpg'});
+            }
+            if (request.url.path ==
+                '/rest/v1/rpc/submit_resident_id_document') {
+              return _json(request, {});
+            }
+            return _json(request, []);
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      bool? popResult;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    popResult = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => BarangayIdUploadScreen(
+                          client: client,
+                          userId: 'user-55',
+                          verificationStatus: 'rejected',
+                          hasIdDocument: true,
+                          verificationNotes: 'Blurry Barangay ID photo',
+                          pickImage: (_) async => XFile.fromData(
+                            Uint8List.fromList([5, 6, 7, 8]),
+                            name: 'id_clear.jpg',
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open verification'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open verification'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Not verified · Rejected'), findsOneWidget);
+      expect(find.text('Reason: Blurry Barangay ID photo'), findsOneWidget);
+
+      await tester.tap(find.text('Choose ID from gallery'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Not verified · Rejected'), findsNothing);
+      expect(find.text('Reason: Blurry Barangay ID photo'), findsNothing);
+      expect(find.text('Not verified · Pending review'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(popResult, isTrue);
+    },
+  );
+
+  testWidgets(
+    'BarangayIdUploadScreen rejects >5 MB files, handles upload failures, and scales at 1.6x text',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var attempts = 0;
+      var returnOversized = true;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            attempts++;
+            return _json(request, {'message': 'Storage unavailable'}, 500);
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      bool? popResult;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    popResult = await Navigator.of(context).push<bool>(
+                      MaterialPageRoute(
+                        builder: (_) => BarangayIdUploadScreen(
+                          client: client,
+                          userId: 'user-55',
+                          verificationStatus: 'pending',
+                          hasIdDocument: false,
+                          pickImage: (_) async => XFile.fromData(
+                            Uint8List(
+                              returnOversized ? 5 * 1024 * 1024 + 1 : 16,
+                            ),
+                            name: 'id.jpg',
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                  child: const Text('Open verification'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Open verification'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Take Barangay ID photo'));
+      await tester.tap(find.text('Take Barangay ID photo'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Choose a Barangay ID photo smaller than 5 MB.'),
+        findsOneWidget,
+      );
+      expect(attempts, 0);
+
+      returnOversized = false;
+      await tester.ensureVisible(find.text('Take Barangay ID photo'));
+      await tester.tap(find.text('Take Barangay ID photo'));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 1);
+      expect(
+        find.text(
+          'Could not upload your Barangay ID. Check your connection and try again.',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+
+      expect(popResult, isFalse);
     },
   );
 }

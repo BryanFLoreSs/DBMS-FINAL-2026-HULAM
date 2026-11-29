@@ -169,6 +169,7 @@ class BarangayIdUploadScreen extends StatefulWidget {
     required this.verificationStatus,
     required this.hasIdDocument,
     this.verificationNotes,
+    this.pickImage,
   });
 
   final SupabaseClient client;
@@ -176,6 +177,7 @@ class BarangayIdUploadScreen extends StatefulWidget {
   final String verificationStatus;
   final bool hasIdDocument;
   final String? verificationNotes;
+  final Future<XFile?> Function(ImageSource source)? pickImage;
 
   @override
   State<BarangayIdUploadScreen> createState() => _BarangayIdUploadScreenState();
@@ -185,6 +187,7 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
   final _picker = ImagePicker();
   bool _uploading = false;
   late bool _hasUploaded = widget.hasIdDocument;
+  bool _uploadedThisSession = false;
   String? _message;
   String? _uploadError;
 
@@ -195,12 +198,15 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
       _message = null;
     });
     try {
-      final picked = await _picker.pickImage(
-        source: source,
-        imageQuality: 80,
-        maxWidth: 1600,
-        maxHeight: 1600,
-      );
+      final pick =
+          widget.pickImage ??
+          (src) => _picker.pickImage(
+            source: src,
+            imageQuality: 80,
+            maxWidth: 1600,
+            maxHeight: 1600,
+          );
+      final picked = await pick(source);
       if (picked == null) return;
       setState(() => _uploading = true);
 
@@ -231,6 +237,7 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
       if (!mounted) return;
       setState(() {
         _hasUploaded = true;
+        _uploadedThisSession = true;
         _message = 'Barangay ID uploaded. An administrator will verify your residency shortly.';
       });
     } catch (_) {
@@ -247,13 +254,33 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final rejected = widget.verificationStatus == 'rejected';
+    final statusColors = HulamStatusColors.of(context);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final rejected =
+        widget.verificationStatus == 'rejected' && !_uploadedThisSession;
+    final rejectionNotes = widget.verificationNotes?.trim();
+
+    final statusChip = HulamStatusChip(
+      label: rejected
+          ? 'Not verified · Rejected'
+          : (_hasUploaded ? 'Not verified · Pending review' : 'Not verified'),
+      tone: rejected ? HulamTone.danger : HulamTone.attention,
+    );
+
+    final titleBlock = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('Verify Barangay 10 Residency', style: theme.textTheme.titleLarge),
+        const SizedBox(height: 4),
+        statusChip,
+      ],
+    );
 
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && !_uploading) {
-          Navigator.pop(context, _hasUploaded != widget.hasIdDocument);
+          Navigator.pop(context, _uploadedThisSession);
         }
       },
       child: Scaffold(
@@ -264,10 +291,7 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
             onPressed: _uploading
                 ? null
-                : () => Navigator.pop(
-                    context,
-                    _hasUploaded != widget.hasIdDocument,
-                  ),
+                : () => Navigator.pop(context, _uploadedThisSession),
           ),
         ),
         body: SafeArea(
@@ -286,34 +310,21 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          const ResidentBrandMark(size: 44),
-                          const SizedBox(width: HulamSpace.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Verify Barangay 10 Residency',
-                                  style: theme.textTheme.titleLarge,
-                                ),
-                                const SizedBox(height: 4),
-                                HulamStatusChip(
-                                  label: rejected
-                                      ? 'Not verified · Rejected'
-                                      : (_hasUploaded
-                                            ? 'Not verified · Pending review'
-                                            : 'Not verified'),
-                                  tone: rejected
-                                      ? HulamTone.danger
-                                      : HulamTone.attention,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
+                      if (textScale >= 1.35) ...[
+                        const Align(
+                          alignment: Alignment.centerLeft,
+                          child: ResidentBrandMark(size: 44),
+                        ),
+                        const SizedBox(height: HulamSpace.sm),
+                        titleBlock,
+                      ] else
+                        Row(
+                          children: [
+                            const ResidentBrandMark(size: 44),
+                            const SizedBox(width: HulamSpace.md),
+                            Expanded(child: titleBlock),
+                          ],
+                        ),
                       const SizedBox(height: HulamSpace.lg),
                       Text(
                         'Upload a clear photo of your Barangay 10 ID or a valid government ID showing your Barangay 10 address to unlock borrowing and listing equipment.',
@@ -321,31 +332,30 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                           color: colors.onSurfaceVariant,
                         ),
                       ),
-                      if (rejected && widget.verificationNotes != null) ...[
+                      if (rejected &&
+                          rejectionNotes != null &&
+                          rejectionNotes.isNotEmpty) ...[
                         const SizedBox(height: HulamSpace.md),
-                        HulamStatusChip(
-                          label: 'Reason: ${widget.verificationNotes}',
+                        _VerificationNotice(
                           tone: HulamTone.danger,
+                          statusColors: statusColors,
+                          message: 'Reason: $rejectionNotes',
                         ),
                       ],
-                      if (_message != null) ...[
+                      if (_message case final message?) ...[
                         const SizedBox(height: HulamSpace.md),
-                        Text(
-                          _message!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        _VerificationNotice(
+                          tone: HulamTone.success,
+                          statusColors: statusColors,
+                          message: message,
                         ),
                       ],
-                      if (_uploadError != null) ...[
+                      if (_uploadError case final uploadError?) ...[
                         const SizedBox(height: HulamSpace.md),
-                        Text(
-                          _uploadError!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.error,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        _VerificationNotice(
+                          tone: HulamTone.danger,
+                          statusColors: statusColors,
+                          message: uploadError,
                         ),
                       ],
                       const SizedBox(height: HulamSpace.xl),
@@ -383,12 +393,64 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                           label: const Text('Choose ID from gallery'),
                         ),
                       ),
+                      if (_uploadedThisSession && !_uploading) ...[
+                        const SizedBox(height: HulamSpace.sm),
+                        SizedBox(
+                          height: 48,
+                          child: TextButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: const Text('Back to HULAM'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+class _VerificationNotice extends StatelessWidget {
+  const _VerificationNotice({
+    required this.tone,
+    required this.statusColors,
+    required this.message,
+  });
+
+  final HulamTone tone;
+  final HulamStatusColors statusColors;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = statusColors.foreground[tone]!;
+    final bg = statusColors.background[tone]!;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(HulamSpace.md),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(HulamStatusChip.defaultIcon(tone), size: 20, color: fg),
+            const SizedBox(width: HulamSpace.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: fg, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
       ),
     );
