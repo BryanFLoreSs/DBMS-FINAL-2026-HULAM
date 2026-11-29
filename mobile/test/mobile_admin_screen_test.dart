@@ -9,14 +9,42 @@ import 'package:hulam/resident_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
-  Future<SupabaseClient> buildMockClient(WidgetTester tester) async {
+  Future<SupabaseClient> buildMockClient(
+    WidgetTester tester, {
+    List<({String method, String path, Object? body})>? recordedRequests,
+    bool failListingsOnce = false,
+  }) async {
+    var listingAttempts = 0;
     final client = (await tester.runAsync(
       () async => SupabaseClient(
         'https://hulam.example.invalid',
         'sb_publishable_test',
         httpClient: MockClient((request) async {
           final path = request.url.path;
+          Object? decodedBody;
+          if (request.body.isNotEmpty) {
+            try {
+              decodedBody = jsonDecode(request.body);
+            } catch (_) {
+              decodedBody = request.body;
+            }
+          }
+          recordedRequests?.add((
+            method: request.method,
+            path: path,
+            body: decodedBody,
+          ));
+
           if (path.endsWith('/equipment_listings')) {
+            listingAttempts++;
+            if (failListingsOnce && listingAttempts == 1) {
+              return http.Response(
+                jsonEncode({'message': 'Transient network error'}),
+                500,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
             return http.Response(
               jsonEncode([
                 {
@@ -40,7 +68,10 @@ void main() {
                   'listing_status': 'active',
                   'owner': {'full_name': 'Elena Cruz'},
                   'listing_reviews': [
-                    {'review_outcome': 'approved', 'notes': null},
+                    {
+                      'review_outcome': 'approved',
+                      'notes': 'Verified in person',
+                    },
                   ],
                 },
               ]),
@@ -49,6 +80,18 @@ void main() {
               request: request,
             );
           }
+
+          if (path.endsWith('/listing_reviews') && request.method == 'POST') {
+            return http.Response(
+              jsonEncode([
+                {'review_id': 99},
+              ]),
+              201,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+
           if (path.endsWith('/equipment_transactions')) {
             return http.Response(
               jsonEncode([
@@ -59,10 +102,35 @@ void main() {
                   'service_fee': 15,
                   'payment_status': 'paid',
                   'return_due_at': '2020-01-01T15:59:00Z',
+                  'paid_at': '2026-11-18T02:00:00Z',
                   'equipment_requests': {
+                    'requested_start_date': '2026-11-18',
+                    'requested_end_date': '2026-11-19',
                     'request_type': 'rent',
                     'requester': {'full_name': 'Ana Santos'},
-                    'equipment_listings': {'item_name': 'Pressure Washer'},
+                    'equipment_listings': {
+                      'item_name': 'Pressure Washer',
+                      'owner': {'full_name': 'Marco Reyes'},
+                    },
+                  },
+                },
+                {
+                  'transaction_id': 8,
+                  'transaction_status': 'returned',
+                  'agreed_rental_fee': null,
+                  'service_fee': 0,
+                  'payment_status': 'waived',
+                  'return_due_at': '2026-11-20T15:59:00Z',
+                  'returned_at': '2026-11-20T09:00:00Z',
+                  'equipment_requests': {
+                    'requested_start_date': '2026-11-20',
+                    'requested_end_date': '2026-11-20',
+                    'request_type': 'borrow',
+                    'requester': {'full_name': 'Lito Gomez'},
+                    'equipment_listings': {
+                      'item_name': 'Step Ladder',
+                      'owner': {'full_name': 'Elena Cruz'},
+                    },
                   },
                 },
               ]),
@@ -71,6 +139,7 @@ void main() {
               request: request,
             );
           }
+
           if (path.endsWith('/rpc/admin_service_fee_summary')) {
             return http.Response(
               jsonEncode([
@@ -86,6 +155,53 @@ void main() {
               request: request,
             );
           }
+
+          if (path.endsWith('/user_accounts')) {
+            return http.Response(
+              jsonEncode([
+                {
+                  'user_id': 11,
+                  'full_name': 'Carlos Mendoza',
+                  'account_role': 'resident',
+                  'account_status': 'active',
+                  'verification_status': 'pending',
+                  'id_document_path': '11/id.jpg',
+                  'verification_notes': null,
+                },
+                {
+                  'user_id': 12,
+                  'full_name': 'Web Mod',
+                  'account_role': 'web_admin',
+                  'account_status': 'active',
+                  'verification_status': 'verified',
+                  'id_document_path': null,
+                  'verification_notes': null,
+                },
+                {
+                  'user_id': 13,
+                  'full_name': 'Rosa Villanueva',
+                  'account_role': 'resident',
+                  'account_status': 'inactive',
+                  'verification_status': 'rejected',
+                  'id_document_path': '13/id.jpg',
+                  'verification_notes': 'Blurry ID photo',
+                },
+              ]),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+
+          if (path.endsWith('/rpc/review_resident_verification')) {
+            return http.Response(
+              'null',
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+
           return http.Response(
             '[]',
             200,
@@ -129,25 +245,117 @@ void main() {
       expect(find.text('Owner: Marco Reyes · ₱200/day · Rent'), findsOneWidget);
       expect(find.text('Folding Table'), findsNothing);
 
-      // Switching to All listings reveals approved items too.
+      // Switching to All listings reveals approved items and existing review note.
       await tester.tap(find.text('All listings (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Folding Table'), findsOneWidget);
       expect(find.text('Approved'), findsOneWidget);
+      expect(find.text('Note: Verified in person'), findsOneWidget);
 
-      // Transactions tab shows Overdue and Paid (PayMongo) human-readable labels.
+      // Search filters results and Clear filters recovers from an unmatched query.
+      await tester.enterText(find.byType(TextField), 'Nonexistent');
+      await tester.pumpAndSettle();
+      expect(find.text('No records match "Nonexistent".'), findsOneWidget);
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Cordless Drill'), findsOneWidget);
+
+      // Transactions tab shows 4 KPI metrics, filter chips, and overdue labels.
       await tester.tap(find.text('Transactions'));
       await tester.pumpAndSettle();
+      expect(find.text('Paid rental volume'), findsOneWidget);
+      expect(find.text('₱300'), findsOneWidget);
+      expect(find.text('Paid via PayMongo'), findsOneWidget);
       expect(find.text('Pressure Washer'), findsOneWidget);
+      expect(
+        find.text('Borrower: Ana Santos · Owner: Marco Reyes'),
+        findsOneWidget,
+      );
       expect(find.text('Overdue'), findsOneWidget);
       expect(find.textContaining('Paid (PayMongo)'), findsOneWidget);
+
+      await tester.tap(find.text('Completed (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Step Ladder'), findsOneWidget);
+      expect(find.text('Pressure Washer'), findsNothing);
+
+      await tester.tap(find.text('Needs attention (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pressure Washer'), findsOneWidget);
+      expect(find.text('Step Ladder'), findsNothing);
     },
   );
 
-  testWidgets('System Admin sees Accounts tab in MobileAdminScreen', (
+  testWidgets(
+    'System Admin sees Accounts tab, filters statuses, and validates ID rejection',
+    (tester) async {
+      final recorded = <({String method, String path, Object? body})>[];
+      final client = await buildMockClient(tester, recordedRequests: recorded);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 1,
+            adminName: 'Bryan Admin',
+            accountRole: 'administrator',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Accounts'), findsOneWidget);
+      expect(find.text('Bryan Admin · System Admin'), findsOneWidget);
+
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Carlos Mendoza'), findsOneWidget);
+
+      // Filter to Inactive shows only Rosa Villanueva and her rejection note.
+      await tester.tap(find.text('Inactive (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rosa Villanueva'), findsOneWidget);
+      expect(find.text('Note: Blurry ID photo'), findsOneWidget);
+      expect(find.text('Carlos Mendoza'), findsNothing);
+
+      // Filter to ID Pending shows Carlos Mendoza and Reject ID validates blank input.
+      await tester.tap(find.text('ID Pending (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Carlos Mendoza'), findsOneWidget);
+
+      await tester.tap(find.text('Reject ID'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a reason to reject.'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField).last, 'Expired ID');
+      await tester.tap(find.text('Submit'));
+      await tester.pumpAndSettle();
+
+      final rejectionCall = recorded.lastWhere(
+        (entry) => entry.path.endsWith('/rpc/review_resident_verification'),
+      );
+      expect(rejectionCall.body, {
+        'target_user_id': 11,
+        'decision': 'rejected',
+        'notes': 'Expired ID',
+      });
+    },
+  );
+
+  testWidgets('Listing load failure shows Retry and submits Approve review', (
     tester,
   ) async {
-    final client = await buildMockClient(tester);
+    final recorded = <({String method, String path, Object? body})>[];
+    final client = await buildMockClient(
+      tester,
+      recordedRequests: recorded,
+      failListingsOnce: true,
+    );
     await tester.pumpWidget(
       MaterialApp(
         theme: residentTheme(),
@@ -163,7 +371,26 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Accounts'), findsOneWidget);
-    expect(find.text('Bryan Admin · System Admin'), findsOneWidget);
+    expect(
+      find.text('Could not load records. Pull down or tap Refresh.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cordless Drill'), findsOneWidget);
+    await tester.tap(find.text('Approve'));
+    await tester.pumpAndSettle();
+
+    final reviewInsert = recorded.lastWhere(
+      (entry) =>
+          entry.method == 'POST' && entry.path.endsWith('/listing_reviews'),
+    );
+    expect(reviewInsert.body, {
+      'listing_id': 1,
+      'administrator_id': 1,
+      'review_outcome': 'approved',
+      'notes': null,
+    });
   });
 }
