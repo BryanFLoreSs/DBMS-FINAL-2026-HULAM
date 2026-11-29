@@ -388,6 +388,25 @@ class _ResidentHandoverPassScreenState
 
   bool get _busy => _activeAction != null;
 
+  Future<HandoverPassData> _fetchPassData() async {
+    final row = await widget.client
+        .from('equipment_requests')
+        .select(
+          'request_id, request_type, request_status, requested_start_date, '
+          'requested_end_date, equipment_transactions(transaction_status, '
+          'released_at, return_due_at, returned_at, deposit_confirmed_at, '
+          'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
+          'equipment_listings(item_name)',
+        )
+        .eq('request_id', _data.requestId)
+        .single();
+    return HandoverPassData.fromRow({
+      ...row,
+      if (row['counterpart_name'] == null && _data.counterpartName != null)
+        'counterpart_name': _data.counterpartName,
+    }, isOwner: _data.isOwner);
+  }
+
   Future<void> _refresh() async {
     if (_busy) return;
     setState(() {
@@ -395,24 +414,10 @@ class _ResidentHandoverPassScreenState
       _errorMessage = null;
     });
     try {
-      final row = await widget.client
-          .from('equipment_requests')
-          .select(
-            'request_id, request_type, request_status, requested_start_date, '
-            'requested_end_date, equipment_transactions(transaction_status, '
-            'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-            'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
-            'equipment_listings(item_name)',
-          )
-          .eq('request_id', _data.requestId)
-          .single();
+      final refreshed = await _fetchPassData();
       if (!mounted) return;
       setState(() {
-        _data = HandoverPassData.fromRow({
-          ...row,
-          if (row['counterpart_name'] == null && _data.counterpartName != null)
-            'counterpart_name': _data.counterpartName,
-        }, isOwner: _data.isOwner);
+        _data = refreshed;
       });
     } catch (_) {
       if (!mounted) return;
@@ -464,25 +469,20 @@ class _ResidentHandoverPassScreenState
         params: {'target_request_id': _data.requestId, 'action': action},
       );
       _changed = true;
-      final row = await widget.client
-          .from('equipment_requests')
-          .select(
-            'request_id, request_type, request_status, requested_start_date, '
-            'requested_end_date, equipment_transactions(transaction_status, '
-            'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-            'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
-            'equipment_listings(item_name)',
-          )
-          .eq('request_id', _data.requestId)
-          .single();
+      final refreshed = await _fetchPassData();
       if (!mounted) return;
       setState(() {
-        _data = HandoverPassData.fromRow({
-          ...row,
-          if (row['counterpart_name'] == null && _data.counterpartName != null)
-            'counterpart_name': _data.counterpartName,
-        }, isOwner: _data.isOwner);
+        _data = refreshed;
       });
+      final successMessage = switch (action) {
+        'approve' => 'Request approved. Awaiting deposit before pickup.',
+        'confirm_deposit' => 'Deposit confirmed. Ready to release.',
+        'release' => 'Item marked released.',
+        'return' => 'Return recorded.',
+        _ => 'Action saved.',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(successMessage)));
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -1220,9 +1220,12 @@ class _CompletedStepsCard extends StatelessWidget {
                 horizontal: HulamSpace.md + 2,
                 vertical: HulamSpace.sm + 2,
               ),
-              child: Row(
-                children: [
-                  Container(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final stackSubtitle =
+                      MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                      constraints.maxWidth < 320;
+                  final checkBadge = Container(
                     width: 26,
                     height: 26,
                     decoration: BoxDecoration(
@@ -1234,24 +1237,48 @@ class _CompletedStepsCard extends StatelessWidget {
                       size: 16,
                       color: status.foreground[HulamTone.success],
                     ),
-                  ),
-                  const SizedBox(width: HulamSpace.sm + 2),
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                  );
+                  final titleText = Text(
+                    title,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                  ),
-                  const SizedBox(width: HulamSpace.sm),
-                  Text(
+                  );
+                  final subtitleText = Text(
                     subtitle,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
-                  ),
-                ],
+                  );
+                  if (stackSubtitle) {
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        checkBadge,
+                        const SizedBox(width: HulamSpace.sm + 2),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              titleText,
+                              const SizedBox(height: 2),
+                              subtitleText,
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      checkBadge,
+                      const SizedBox(width: HulamSpace.sm + 2),
+                      Expanded(child: titleText),
+                      const SizedBox(width: HulamSpace.sm),
+                      subtitleText,
+                    ],
+                  );
+                },
               ),
             ),
           ],

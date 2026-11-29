@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hulam/resident_borrowing.dart';
 import 'package:hulam/resident_owner_listings.dart';
+import 'package:hulam/resident_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -327,6 +329,204 @@ void main() {
       await tester.tap(find.text('Verify ID'));
       await tester.pumpAndSettle();
       expect(verifyCalls, 2);
+    },
+  );
+
+  testWidgets(
+    'Edit listing scales cleanly at 1.6x text, shows blocked dates and save confirmation',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      String? patchedName;
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_categories':
+                return _jsonResponse(request, []);
+              case '/rest/v1/rpc/search_equipment_listings':
+                return _jsonResponse(request, []);
+              case '/rest/v1/equipment_listings':
+                if (request.method == 'PATCH') {
+                  final body = jsonDecode(request.body) as Map<String, dynamic>;
+                  patchedName = body['item_name'] as String?;
+                  return _jsonResponse(request, {'listing_id': 51});
+                }
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 51,
+                    'category_id': null,
+                    'item_name': patchedName ?? 'Aluminum Extension Ladder',
+                    'description': '20ft heavy-duty ladder for roof repairs.',
+                    'offer_type': 'borrow',
+                    'listing_status': 'active',
+                    'rental_rate': null,
+                    'rate_unit': null,
+                  },
+                ]);
+              case '/rest/v1/rpc/my_listing_review_statuses':
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 51,
+                    'review_outcome': 'approved',
+                    'notes': null,
+                  },
+                ]);
+              case '/rest/v1/equipment_availability':
+                return _jsonResponse(request, [
+                  {
+                    'availability_id': 801,
+                    'blocked_start_date': '2026-12-01',
+                    'blocked_end_date': '2026-12-03',
+                  },
+                ]);
+              case '/storage/v1/object/list/equipment-photos':
+                return _jsonResponse(request, []);
+              default:
+                throw StateError('Unexpected path: ${request.url.path}');
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: ResidentOwnerListings(
+            client: client,
+            userId: authUserId,
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('My listings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Edit'), 200);
+      await tester.drag(find.byType(ListView), const Offset(0, -160));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Edit listing'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Listing visibility'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Listing visibility'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Listing photos'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Listing photos'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Blocked dates'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Blocked dates'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Remove block'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Remove block'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.text('Equipment name'),
+        -300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Aluminum Extension Ladder'),
+        'Aluminum Ladder 20ft',
+      );
+      await tester.scrollUntilVisible(
+        find.text('Save changes'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+
+      expect(patchedName, 'Aluminum Ladder 20ft');
+      expect(find.text('Listing changes saved.'), findsOneWidget);
+      expect(find.text('Aluminum Ladder 20ft'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'CreateBorrowListing shows accessible error banner on save failure',
+    (tester) async {
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_categories') {
+              return _jsonResponse(request, []);
+            }
+            if (request.url.path == '/rest/v1/rpc/create_equipment_listing') {
+              return _jsonResponse(request, {'message': 'boom'}, 500);
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(home: CreateBorrowListing(client: client)),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Equipment name'),
+        'Power Washer',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Description'),
+        'Works well for driveways.',
+      );
+      await tester.scrollUntilVisible(
+        find.text('Create listing'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Create listing'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HulamErrorBanner), findsOneWidget);
+      expect(
+        find.text('Could not create the listing. Try again.'),
+        findsOneWidget,
+      );
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
     },
   );
 }

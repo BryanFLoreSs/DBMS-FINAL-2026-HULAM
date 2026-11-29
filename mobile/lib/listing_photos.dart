@@ -3,6 +3,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_theme.dart';
+import 'resident_ui.dart';
 
 /// Returns a short-lived signed URL for the first uploaded listing photo,
 /// or `null` if none are available or storage cannot be read.
@@ -123,39 +124,38 @@ class _ListingPhotosState extends State<ListingPhotos> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final status = HulamStatusColors.of(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (widget.editable) ...[
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Listing photos',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final stackHeader =
+                  MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                  constraints.maxWidth < 320;
+              final heading = Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Listing photos',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Clear photos help neighbors verify condition.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    'Clear photos help neighbors verify condition.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: HulamSpace.sm),
-              OutlinedButton.icon(
+                  ),
+                ],
+              );
+              final addButton = OutlinedButton.icon(
                 onPressed: _busy ? null : _upload,
                 style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 40),
+                  minimumSize: const Size(0, 44),
                   padding: const EdgeInsets.symmetric(
                     horizontal: HulamSpace.md,
                     vertical: HulamSpace.sm,
@@ -163,26 +163,30 @@ class _ListingPhotosState extends State<ListingPhotos> {
                 ),
                 icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
                 label: Text(_busy ? 'Updating…' : 'Add photo'),
-              ),
-            ],
+              );
+              if (stackHeader) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    heading,
+                    const SizedBox(height: HulamSpace.sm),
+                    addButton,
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: heading),
+                  const SizedBox(width: HulamSpace.sm),
+                  addButton,
+                ],
+              );
+            },
           ),
           const SizedBox(height: HulamSpace.md),
         ],
         if (_error case final error?) ...[
-          Container(
-            padding: const EdgeInsets.all(HulamSpace.md),
-            decoration: BoxDecoration(
-              color: status.background[HulamTone.danger],
-              borderRadius: BorderRadius.circular(HulamRadius.sm),
-            ),
-            child: Text(
-              error,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: status.foreground[HulamTone.danger],
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
+          HulamErrorBanner(message: error),
           const SizedBox(height: HulamSpace.md),
         ],
         FutureBuilder<List<MapEntry<String, String>>>(
@@ -248,7 +252,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
               spacing: HulamSpace.sm,
               runSpacing: HulamSpace.sm,
               children: [
-                for (final photo in photos)
+                for (final (index, photo) in photos.indexed)
                   SizedBox(
                     width: 140,
                     child: Column(
@@ -261,6 +265,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                             width: 140,
                             height: 112,
                             fit: BoxFit.cover,
+                            semanticLabel: 'Equipment photo ${index + 1}',
                             errorBuilder: (_, error, stack) => Container(
                               width: 140,
                               height: 112,
@@ -281,7 +286,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                             onPressed: _busy ? null : () => _remove(photo.key),
                             style: TextButton.styleFrom(
                               foregroundColor: colors.error,
-                              minimumSize: const Size(48, 40),
+                              minimumSize: const Size(48, 44),
                             ),
                             child: const Text('Remove photo'),
                           ),

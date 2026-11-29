@@ -286,7 +286,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       ],
                       if (_error case final error?) ...[
                         const SizedBox(height: HulamSpace.md),
-                        Text(error, style: TextStyle(color: colors.error)),
+                        HulamErrorBanner(message: error),
                       ],
                       const SizedBox(height: HulamSpace.lg),
                       SizedBox(
