@@ -14,6 +14,8 @@ class ResidentDashboardSummary extends StatelessWidget {
     this.isVerified = true,
     this.hasIdDocument = true,
     this.onVerifyId,
+    this.onTapOverdue,
+    this.onTapUnpaid,
   });
 
   final List<HandoverPassData> items;
@@ -21,6 +23,8 @@ class ResidentDashboardSummary extends StatelessWidget {
   final bool isVerified;
   final bool hasIdDocument;
   final VoidCallback? onVerifyId;
+  final VoidCallback? onTapOverdue;
+  final VoidCallback? onTapUnpaid;
 
   static String _peso(num value) =>
       '₱${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)}';
@@ -37,6 +41,9 @@ class ResidentDashboardSummary extends StatelessWidget {
         .length;
     final borrowCount = activeItems.length - rentalCount;
     final overdueCount = activeItems.where((item) => item.isOverdue).length;
+    final totalRentalItems = items
+        .where((item) => item.offerType == 'Rental')
+        .length;
     final unpaidRentals = activeItems
         .where(
           (item) =>
@@ -62,11 +69,65 @@ class ResidentDashboardSummary extends StatelessWidget {
       value: isOwner ? _peso(totalFees) : '$unpaidRentals',
       detail: isOwner
           ? '${items.where((i) => i.isReturned).length} completed'
-          : (unpaidRentals == 0 ? 'All rentals settled' : 'Tap a pass to pay'),
+          : (unpaidRentals > 0
+                ? (onTapUnpaid != null
+                      ? 'Tap to view due rentals'
+                      : 'Tap a pass to pay')
+                : (totalRentalItems == 0
+                      ? 'No rental dues'
+                      : 'All rentals settled')),
       highlightColor: !isOwner && unpaidRentals > 0
           ? status.foreground[HulamTone.attention]
           : colors.primary,
+      onTap: !isOwner && unpaidRentals > 0 ? onTapUnpaid : null,
+      semanticHint: !isOwner && unpaidRentals > 0 && onTapUnpaid != null
+          ? 'Filter to unpaid PayMongo rentals'
+          : null,
     );
+
+    Widget? headerBadge;
+    if (!isVerified) {
+      headerBadge = const HulamStatusChip(
+        label: 'Not verified',
+        tone: HulamTone.attention,
+      );
+    } else if (overdueCount > 0) {
+      final chip = HulamStatusChip(
+        label: '$overdueCount overdue',
+        tone: HulamTone.danger,
+      );
+      headerBadge = onTapOverdue == null
+          ? chip
+          : Semantics(
+              button: true,
+              label: '$overdueCount overdue, filter overdue requests',
+              child: InkWell(
+                onTap: onTapOverdue,
+                borderRadius: BorderRadius.circular(999),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  child: Center(widthFactor: 1, child: chip),
+                ),
+              ),
+            );
+    }
+
+    final verifyButton = onVerifyId == null
+        ? null
+        : TextButton(
+            onPressed: onVerifyId,
+            style: TextButton.styleFrom(
+              minimumSize: const Size(48, 48),
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.md,
+                vertical: HulamSpace.sm,
+              ),
+            ),
+            child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
+          );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
@@ -77,10 +138,10 @@ class ResidentDashboardSummary extends StatelessWidget {
           borderRadius: BorderRadius.circular(HulamRadius.md),
           border: Border.all(color: colors.outlineVariant),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stackHeader = textScale >= 1.35 || constraints.maxWidth < 340;
+            final titleRow = Row(
               children: [
                 Icon(
                   isOwner ? Icons.insights_outlined : Icons.dashboard_outlined,
@@ -91,96 +152,89 @@ class ResidentDashboardSummary extends StatelessWidget {
                 Expanded(
                   child: Text(
                     isOwner ? 'Lending dashboard' : 'Borrow & rental dashboard',
-                    maxLines: 2,
+                    maxLines: stackHeader ? 3 : 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-                if (!isVerified) ...[
+                if (!stackHeader && headerBadge != null) ...[
                   const SizedBox(width: HulamSpace.xs),
-                  const HulamStatusChip(
-                    label: 'Not verified',
-                    tone: HulamTone.attention,
-                  ),
-                ] else if (overdueCount > 0) ...[
-                  const SizedBox(width: HulamSpace.xs),
-                  HulamStatusChip(
-                    label: '$overdueCount overdue',
-                    tone: HulamTone.danger,
-                  ),
+                  headerBadge,
                 ],
               ],
-            ),
-            if (!isVerified) ...[
-              const SizedBox(height: HulamSpace.xs + 2),
-              if (textScale >= 1.35)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      hasIdDocument
-                          ? 'Barangay 10 ID submitted — waiting for admin approval.'
-                          : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    if (onVerifyId != null)
-                      TextButton(
-                        onPressed: onVerifyId,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                        ),
-                        child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
-                      ),
-                  ],
-                )
-              else
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        hasIdDocument
-                            ? 'Barangay 10 ID submitted — waiting for admin approval.'
-                            : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                    if (onVerifyId != null)
-                      TextButton(
-                        onPressed: onVerifyId,
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
-                      ),
-                  ],
-                ),
-            ],
-            const SizedBox(height: HulamSpace.sm + 2),
-            if (stackTiles)
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  activeTile,
-                  const SizedBox(height: HulamSpace.sm),
-                  secondaryTile,
+            );
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                titleRow,
+                if (stackHeader && headerBadge != null) ...[
+                  const SizedBox(height: HulamSpace.xs + 2),
+                  headerBadge,
                 ],
-              )
-            else
-              Row(
-                children: [
-                  Expanded(child: activeTile),
-                  const SizedBox(width: HulamSpace.sm),
-                  Expanded(child: secondaryTile),
+                if (!isVerified) ...[
+                  const SizedBox(height: HulamSpace.xs + 2),
+                  if (stackHeader)
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          hasIdDocument
+                              ? 'Barangay 10 ID submitted — waiting for admin approval.'
+                              : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        if (verifyButton != null) ...[
+                          const SizedBox(height: HulamSpace.xs),
+                          verifyButton,
+                        ],
+                      ],
+                    )
+                  else
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            hasIdDocument
+                                ? 'Barangay 10 ID submitted — waiting for admin approval.'
+                                : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                        if (verifyButton != null) ...[
+                          const SizedBox(width: HulamSpace.xs),
+                          verifyButton,
+                        ],
+                      ],
+                    ),
                 ],
-              ),
-          ],
+                const SizedBox(height: HulamSpace.sm + 2),
+                if (stackTiles)
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      activeTile,
+                      const SizedBox(height: HulamSpace.sm),
+                      secondaryTile,
+                    ],
+                  )
+                else
+                  Row(
+                    children: [
+                      Expanded(child: activeTile),
+                      const SizedBox(width: HulamSpace.sm),
+                      Expanded(child: secondaryTile),
+                    ],
+                  ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -193,23 +247,23 @@ class _MetricTile extends StatelessWidget {
     required this.value,
     required this.detail,
     this.highlightColor,
+    this.onTap,
+    this.semanticHint,
   });
 
   final String label;
   final String value;
   final String detail;
   final Color? highlightColor;
+  final VoidCallback? onTap;
+  final String? semanticHint;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Container(
+    final content = Padding(
       padding: const EdgeInsets.all(HulamSpace.sm + 2),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(HulamRadius.sm),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -237,6 +291,30 @@ class _MetricTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+
+    if (onTap == null) {
+      return Container(
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(HulamRadius.sm),
+        ),
+        child: content,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      hint: semanticHint,
+      child: Material(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(HulamRadius.sm),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(HulamRadius.sm),
+          child: content,
+        ),
       ),
     );
   }
