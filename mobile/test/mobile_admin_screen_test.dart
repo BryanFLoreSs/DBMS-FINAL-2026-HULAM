@@ -13,6 +13,7 @@ void main() {
     WidgetTester tester, {
     List<({String method, String path, Object? body})>? recordedRequests,
     bool failListingsOnce = false,
+    List<Map<String, dynamic>> extraTransactions = const [],
   }) async {
     var listingAttempts = 0;
     final client = (await tester.runAsync(
@@ -133,6 +134,7 @@ void main() {
                     },
                   },
                 },
+                ...extraTransactions,
               ]),
               200,
               headers: {'content-type': 'application/json'},
@@ -393,4 +395,185 @@ void main() {
       'notes': null,
     });
   });
+
+  testWidgets(
+    'Transactions filters Overdue and Unpaid rows and searches by status and listing #id',
+    (tester) async {
+      final client = await buildMockClient(
+        tester,
+        extraTransactions: [
+          {
+            'transaction_id': 9,
+            'transaction_status': 'awaiting_release',
+            'agreed_rental_fee': 150,
+            'service_fee': 10,
+            'payment_status': 'unpaid',
+            'return_due_at': '2029-12-01T15:59:00Z',
+            'equipment_requests': {
+              'requested_start_date': '2029-11-30',
+              'requested_end_date': '2029-12-01',
+              'request_type': 'rent',
+              'requester': {'full_name': 'Bea Flores'},
+              'equipment_listings': {
+                'item_name': 'Circular Saw',
+                'owner': {'full_name': 'Marco Reyes'},
+              },
+            },
+          },
+        ],
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 9,
+            adminName: 'Web Mod',
+            accountRole: 'web_admin',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Listings tab supports searching by #id and displays result count.
+      await tester.tap(find.text('All listings (2)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '#2');
+      await tester.pumpAndSettle();
+      expect(find.text('1 result'), findsOneWidget);
+      expect(find.text('Folding Table'), findsOneWidget);
+      expect(find.text('Cordless Drill'), findsNothing);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+
+      // Transactions tab exposes Overdue and Unpaid filters.
+      await tester.tap(find.text('Transactions'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Overdue (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pressure Washer'), findsOneWidget);
+      expect(find.text('Circular Saw'), findsNothing);
+      expect(find.text('Step Ladder'), findsNothing);
+
+      await tester.tap(find.text('Unpaid (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Circular Saw'), findsOneWidget);
+      expect(find.text('Pressure Washer'), findsNothing);
+      expect(find.text('Step Ladder'), findsNothing);
+
+      await tester.tap(find.text('All (3)'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'overdue');
+      await tester.pumpAndSettle();
+      expect(find.text('Pressure Washer'), findsOneWidget);
+      expect(find.text('Circular Saw'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Verify ID requires confirmation before submitting verification',
+    (tester) async {
+      final recorded = <({String method, String path, Object? body})>[];
+      final client = await buildMockClient(tester, recordedRequests: recorded);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 1,
+            adminName: 'Bryan Admin',
+            accountRole: 'administrator',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
+
+      // Tapping Verify ID opens a confirmation dialog; Cancel submits nothing.
+      await tester.tap(find.text('Verify ID'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify Carlos Mendoza?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(
+        recorded.where(
+          (entry) => entry.path.endsWith('/rpc/review_resident_verification'),
+        ),
+        isEmpty,
+      );
+
+      // Confirming submits decision: 'verified'.
+      await tester.tap(find.text('Verify ID'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Verify ID').last);
+      await tester.pumpAndSettle();
+
+      final verifyCall = recorded.lastWhere(
+        (entry) => entry.path.endsWith('/rpc/review_resident_verification'),
+      );
+      expect(verifyCall.body, {'target_user_id': 11, 'decision': 'verified'});
+    },
+  );
+
+  testWidgets(
+    'MobileAdminScreen lays out cleanly at 360x720 with 1.6x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(360, 720);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final client = await buildMockClient(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 1,
+            adminName: 'Bryan Administrator Long Name',
+            accountRole: 'administrator',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Cordless Drill'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Transactions'));
+      await tester.pumpAndSettle();
+      expect(find.text('Maintainer fees collected'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.scrollUntilVisible(
+        find.text('Pressure Washer'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Pressure Washer'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Carlos Mendoza'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Carlos Mendoza'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
