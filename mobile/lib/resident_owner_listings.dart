@@ -151,6 +151,20 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   }
 
   Future<void> _addListing() async {
+    if (widget.verificationStatus != 'verified') {
+      if (widget.onOpenVerification case final openVerification?) {
+        openVerification();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Verify your Barangay 10 ID before adding an equipment listing.',
+            ),
+          ),
+        );
+      }
+      return;
+    }
     final created = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => CreateBorrowListing(client: widget.client),
@@ -457,6 +471,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   client: widget.client,
                   showBrandHeader: true,
                   appBarActions: actions,
+                  isVerified: widget.verificationStatus == 'verified',
+                  hasIdDocument: widget.hasIdDocument,
+                  onVerifyId: widget.onOpenVerification,
                   onRequestSent: () => _selectTab(1, forceRefresh: true),
                 ),
                 if (_visitedTabs.contains(1))
@@ -682,8 +699,17 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 vertical: HulamSpace.sm,
               ),
             ),
-            icon: const Icon(Icons.add, size: 18),
-            label: const Text('Add listing'),
+            icon: Icon(
+              widget.verificationStatus == 'verified'
+                  ? Icons.add
+                  : Icons.verified_user_outlined,
+              size: 18,
+            ),
+            label: Text(
+              widget.verificationStatus == 'verified'
+                  ? 'Add listing'
+                  : (widget.hasIdDocument ? 'Update ID' : 'Verify ID'),
+            ),
           ),
         ),
       ],
@@ -760,14 +786,30 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
         final items = listings!;
         if (items.isEmpty) {
+          final isVerified = widget.verificationStatus == 'verified';
           return below(
-            HulamStateMessage(
-              icon: Icons.handyman_outlined,
-              title: 'No listings yet',
-              message: 'You have no equipment listings yet. Add a tool your neighbors can borrow or rent.',
-              actionLabel: 'Add listing',
-              onAction: widget.signingOut ? null : _addListing,
-            ),
+            isVerified
+                ? HulamStateMessage(
+                    icon: Icons.handyman_outlined,
+                    title: 'No listings yet',
+                    message: 'You have no equipment listings yet. Add a tool your neighbors can borrow or rent.',
+                    actionLabel: 'Add listing',
+                    onAction: widget.signingOut ? null : _addListing,
+                  )
+                : HulamStateMessage(
+                    icon: Icons.verified_user_outlined,
+                    tone: HulamTone.attention,
+                    title: 'Verify your Barangay 10 ID first',
+                    message: widget.hasIdDocument
+                        ? 'Your Barangay 10 ID is under admin review. Once approved, you can list equipment for neighbors.'
+                        : 'Upload a clear photo of your Barangay 10 ID before listing equipment for neighbors.',
+                    actionLabel: widget.onOpenVerification != null
+                        ? (widget.hasIdDocument ? 'Update ID' : 'Upload ID')
+                        : null,
+                    onAction: widget.signingOut
+                        ? null
+                        : widget.onOpenVerification,
+                  ),
           );
         }
         return RefreshIndicator(

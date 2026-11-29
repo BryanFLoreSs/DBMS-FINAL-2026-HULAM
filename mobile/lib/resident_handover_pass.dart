@@ -694,29 +694,48 @@ class _ResidentHandoverPassScreenState
                       ),
                     ],
                     const SizedBox(height: HulamSpace.md),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          flex: 6,
-                          child: _HeaderMetaCard(
+                    if (MediaQuery.textScalerOf(context).scale(1) >= 1.5)
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          _HeaderMetaCard(
                             label: 'Booked dates',
                             value:
                                 '${_formatDate(context, data.startDate)} – ${_formatDate(context, data.endDate)}',
                           ),
-                        ),
-                        const SizedBox(width: HulamSpace.sm),
-                        Expanded(
-                          flex: 5,
-                          child: _HeaderMetaCard(
+                          const SizedBox(height: HulamSpace.sm),
+                          _HeaderMetaCard(
                             label: data.formattedAgreedFee != null
                                 ? 'Agreed fee'
                                 : 'Reference',
                             value: data.formattedAgreedFee ?? data.reference,
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      )
+                    else
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            flex: 6,
+                            child: _HeaderMetaCard(
+                              label: 'Booked dates',
+                              value:
+                                  '${_formatDate(context, data.startDate)} – ${_formatDate(context, data.endDate)}',
+                            ),
+                          ),
+                          const SizedBox(width: HulamSpace.sm),
+                          Expanded(
+                            flex: 5,
+                            child: _HeaderMetaCard(
+                              label: data.formattedAgreedFee != null
+                                  ? 'Agreed fee'
+                                  : 'Reference',
+                              value: data.formattedAgreedFee ?? data.reference,
+                            ),
+                          ),
+                        ],
+                      ),
                   ],
                 ),
               ),
@@ -946,21 +965,28 @@ class _ResidentHandoverPassScreenState
                                               if (data.paymentStatus ==
                                                       'paid' ||
                                                   data.paymentStatus ==
-                                                      'pending') ...[
+                                                      'pending' ||
+                                                  data.paymentStatus ==
+                                                      'failed') ...[
                                                 const SizedBox(
                                                   height: HulamSpace.xs + 2,
                                                 ),
                                                 HulamStatusChip(
-                                                  label:
-                                                      data.paymentStatus ==
-                                                          'paid'
-                                                      ? 'GCash payment settled'
-                                                      : 'GCash payment pending',
-                                                  tone:
-                                                      data.paymentStatus ==
-                                                          'paid'
-                                                      ? HulamTone.success
-                                                      : HulamTone.attention,
+                                                  label: switch (data
+                                                      .paymentStatus) {
+                                                    'paid' =>
+                                                      'GCash payment settled',
+                                                    'failed' => 'GCash payment failed — try again',
+                                                    _ =>
+                                                      'GCash payment pending',
+                                                  },
+                                                  tone: switch (data
+                                                      .paymentStatus) {
+                                                    'paid' => HulamTone.success,
+                                                    'failed' =>
+                                                      HulamTone.danger,
+                                                    _ => HulamTone.attention,
+                                                  },
                                                 ),
                                               ],
                                             ],
@@ -1103,7 +1129,9 @@ class _ResidentHandoverPassScreenState
                           ),
 
                           // Upcoming steps below the active card
-                          if (!data.isDeclined && data.currentStep < 4) ...[
+                          if (!data.isDeclined &&
+                              !data.isCancelled &&
+                              data.currentStep < 4) ...[
                             const SizedBox(height: HulamSpace.md),
                             const _UpcomingStepTile(
                               stepNumber: 4,

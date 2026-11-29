@@ -238,6 +238,97 @@ void main() {
       expect(find.text('Live'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'unverified resident sees ID verification CTA on product details and empty My listings',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(412, 915);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      var verifyCalls = 0;
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_categories':
+                return _jsonResponse(request, []);
+              case '/rest/v1/rpc/search_equipment_listings':
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 31,
+                    'item_name': 'Cordless Jigsaw',
+                    'description': 'Clean wood-cutting saw.',
+                    'rental_rate': null,
+                    'rate_unit': null,
+                  },
+                ]);
+              case '/rest/v1/equipment_listings':
+                return _jsonResponse(request, []);
+              case '/rest/v1/rpc/my_listing_review_statuses':
+                return _jsonResponse(request, []);
+              case '/storage/v1/object/list/equipment-photos':
+                return _jsonResponse(request, []);
+              default:
+                throw StateError(
+                  'Unexpected request path: ${request.url.path}',
+                );
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentOwnerListings(
+            client: client,
+            userId: authUserId,
+            signingOut: false,
+            onSignOut: () {},
+            verificationStatus: 'pending',
+            hasIdDocument: false,
+            onOpenVerification: () => verifyCalls++,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Open listing in Explore: shows verification prompt instead of Request.
+      await tester.tap(find.text('Cordless Jigsaw'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Verify your Barangay 10 ID before requesting equipment.'),
+        findsOneWidget,
+      );
+      expect(find.text('Request to borrow'), findsNothing);
+      await tester.tap(find.text('Upload Barangay ID'));
+      await tester.pumpAndSettle();
+      expect(verifyCalls, 1);
+
+      // Switch to My listings when empty: shows verification empty state.
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('My listings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Verify your Barangay 10 ID first'), findsOneWidget);
+      await tester.tap(find.text('Verify ID'));
+      await tester.pumpAndSettle();
+      expect(verifyCalls, 2);
+    },
+  );
 }
 
 http.Response _jsonResponse(
