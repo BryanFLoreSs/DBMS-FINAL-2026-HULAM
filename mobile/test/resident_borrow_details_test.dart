@@ -217,7 +217,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Aluminum Step Ladder 8ft Heavy Duty'), findsOneWidget);
 
-      await tester.tap(find.text('Rent'));
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Rent'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('View details'));
       await tester.pumpAndSettle();
@@ -230,7 +230,111 @@ void main() {
       );
       await tester.tap(find.text('Request · ₱250'));
       await tester.pumpAndSettle();
+      expect(find.text('Rental fee'), findsOneWidget);
+      expect(find.text('₱250'), findsWidgets);
+      expect(find.text('Platform fee'), findsOneWidget);
+      expect(find.text('₱12.50'), findsOneWidget);
+      expect(find.text('Total (PayMongo GCash)'), findsOneWidget);
+      expect(find.text('₱262.50'), findsOneWidget);
       expect(find.textContaining('5% platform fee, min ₱10'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Product details handles null description, keeps >=48dp back/category touch targets at 320px/1.6x text, and enforces ₱10 min fee',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_categories') {
+              return http.Response(
+                jsonEncode([
+                  {
+                    'category_id': 1,
+                    'category_name': 'Ladders',
+                    'description': 'Step ladders',
+                  },
+                ]),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path ==
+                '/storage/v1/object/list/equipment-photos') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/search_equipment_listings') {
+              return http.Response(
+                jsonEncode([
+                  {
+                    'listing_id': 21,
+                    'item_name': 'Compact Folding Stool',
+                    'description': null,
+                    'rental_rate': 100,
+                    'rate_unit': 'day',
+                  },
+                ]),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: BrowseBorrowListings(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Category chip touch target stays >= 48dp tall.
+      final categorySize = tester.getSize(
+        find.bySemanticsLabel(RegExp('Category filter:')),
+      );
+      expect(categorySize.height, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Rent'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('View details'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View details'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Compact Folding Stool'), findsWidgets);
+      final backSize = tester.getSize(find.byTooltip('Back'));
+      expect(backSize.width, greaterThanOrEqualTo(48));
+      expect(backSize.height, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.text('Request · ₱100'));
+      await tester.pumpAndSettle();
+      expect(find.text('Platform fee'), findsOneWidget);
+      expect(find.text('₱10'), findsOneWidget);
+      expect(find.text('Total (PayMongo GCash)'), findsOneWidget);
+      expect(find.text('₱110'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     },
   );
 }

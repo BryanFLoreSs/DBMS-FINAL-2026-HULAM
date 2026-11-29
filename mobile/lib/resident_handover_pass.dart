@@ -5,6 +5,17 @@ import 'package:url_launcher/url_launcher.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
+/// Formats a peso amount with up to two decimal places when fractional.
+String formatPeso(num value) =>
+    '₱${value.toStringAsFixed(value % 1 == 0 ? 0 : 2)}';
+
+/// Computes the HULAM platform service fee (5% of [rentalFee], minimum ₱10).
+num computeRentalServiceFee(num rentalFee) {
+  if (rentalFee <= 0) return 0;
+  final fivePercent = (rentalFee * 0.05 * 100).round() / 100;
+  return fivePercent < 10 ? 10 : fivePercent;
+}
+
 /// Parsed view model for a HULAM booking handover, derived purely from the
 /// existing `equipment_requests` and `equipment_transactions` rows.
 class HandoverPassData {
@@ -124,8 +135,7 @@ class HandoverPassData {
     if (serviceFee != null) return serviceFee!;
     final fee = agreedRentalFee;
     if (offerType == 'Rental' && fee != null && fee > 0) {
-      final fivePercent = (fee * 0.05 * 100).round() / 100;
-      return fivePercent < 10 ? 10 : fivePercent;
+      return computeRentalServiceFee(fee);
     }
     return 0;
   }
@@ -147,18 +157,15 @@ class HandoverPassData {
   String? get formattedAgreedFee {
     final fee = agreedRentalFee;
     if (fee == null) return null;
-    return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
+    return formatPeso(fee);
   }
 
-  String get formattedServiceFee {
-    final fee = computedServiceFee;
-    return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
-  }
+  String get formattedServiceFee => formatPeso(computedServiceFee);
 
   String? get formattedTotalPayable {
     final total = totalPayable;
     if (total == null) return null;
-    return '₱${total.toStringAsFixed(total % 1 == 0 ? 0 : 2)}';
+    return formatPeso(total);
   }
 
   String? get counterpartLabel {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'resident_handover_pass.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 import 'listing_photos.dart';
@@ -557,7 +558,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final chipBarHeight =
-        44.0 + (textScale > 1.0 ? (textScale - 1.0) * 16.0 : 0.0);
+        48.0 + (textScale > 1.0 ? (textScale - 1.0) * 24.0 : 0.0);
     final today = DateUtils.dateOnly(DateTime.now());
     final tomorrow = today.add(const Duration(days: 1));
     final todayRange = DateTimeRange(start: today, end: today);
@@ -727,26 +728,36 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                       child: Semantics(
                         button: true,
                         label: 'Category filter: $_selectedCategoryLabel',
-                        child: Chip(
-                          avatar: Icon(
-                            Icons.category_outlined,
-                            size: 17,
-                            color: _categoryId != null ? colors.primary : null,
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: Center(
+                            widthFactor: 1,
+                            child: Chip(
+                              avatar: Icon(
+                                Icons.category_outlined,
+                                size: 17,
+                                color: _categoryId != null
+                                    ? colors.primary
+                                    : null,
+                              ),
+                              label: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(_selectedCategoryLabel),
+                                  const SizedBox(width: 2),
+                                  const Icon(Icons.arrow_drop_down, size: 18),
+                                ],
+                              ),
+                              backgroundColor: _categoryId != null
+                                  ? colors.primaryContainer.withValues(
+                                      alpha: 0.45,
+                                    )
+                                  : null,
+                              side: _categoryId != null
+                                  ? BorderSide(color: colors.primary)
+                                  : null,
+                            ),
                           ),
-                          label: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_selectedCategoryLabel),
-                              const SizedBox(width: 2),
-                              const Icon(Icons.arrow_drop_down, size: 18),
-                            ],
-                          ),
-                          backgroundColor: _categoryId != null
-                              ? colors.primaryContainer.withValues(alpha: 0.45)
-                              : null,
-                          side: _categoryId != null
-                              ? BorderSide(color: colors.primary)
-                              : null,
                         ),
                       ),
                     ),
@@ -842,7 +853,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        276.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        276.0 + (textScale > 1.0 ? (textScale - 1.0) * 140.0 : 0.0);
     return RefreshIndicator(
       key: ValueKey(
         'results-$_mode-$_categoryId-${_dates.start}-${_dates.end}',
@@ -1143,7 +1154,7 @@ class _GridSkeleton extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        276.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        276.0 + (textScale > 1.0 ? (textScale - 1.0) * 140.0 : 0.0);
     return Semantics(
       label: 'Loading equipment',
       child: GridView.builder(
@@ -1229,11 +1240,16 @@ class _ProductPageState extends State<_ProductPage> {
   bool get _rent => widget.mode == 'rent';
   String get _name => widget.listing['item_name'] as String;
 
-  String? get _total {
+  num? get _rentalSubtotal {
     final rate = widget.listing['rental_rate'];
     if (!_rent || rate == null) return null;
-    final total = (rate as num) * widget.days;
-    return '₱${total.toStringAsFixed(total % 1 == 0 ? 0 : 2)}';
+    return (rate as num) * widget.days;
+  }
+
+  String? get _total {
+    final total = _rentalSubtotal;
+    if (total == null) return null;
+    return formatPeso(total);
   }
 
   Future<void> _review() async {
@@ -1247,7 +1263,7 @@ class _ProductPageState extends State<_ProductPage> {
         days: widget.days,
         rent: _rent,
         price: _rent ? '${_price(widget.listing)} per day' : null,
-        total: _total,
+        rentalFeeAmount: _rentalSubtotal,
       ),
     );
     if (!mounted || confirm != true) return;
@@ -1301,35 +1317,48 @@ class _ProductPageState extends State<_ProductPage> {
                                   ? null
                                   : () => Navigator.of(context).maybePop(),
                               customBorder: const CircleBorder(),
-                              child: Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.36),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.28),
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Center(
+                                  child: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.36,
+                                      ),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.arrow_back_rounded,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
                                   ),
-                                ),
-                                child: const Icon(
-                                  Icons.arrow_back_rounded,
-                                  color: Colors.white,
-                                  size: 20,
                                 ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                      title: AnimatedOpacity(
-                        opacity: _showBarTitle ? 1 : 0,
-                        duration: HulamMotion.of(context, HulamMotion.quick),
-                        child: Text(
-                          _name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: Colors.white,
+                      title: ExcludeSemantics(
+                        excluding: !_showBarTitle,
+                        child: AnimatedOpacity(
+                          opacity: _showBarTitle ? 1 : 0,
+                          duration: HulamMotion.of(context, HulamMotion.quick),
+                          child: Text(
+                            _name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
@@ -1454,16 +1483,20 @@ class _ProductPageState extends State<_ProductPage> {
                             ),
                             const SizedBox(height: HulamSpace.md),
                             ListingPhotos(client: widget.client, listingId: id),
-                            HulamFadeSlideIn(
-                              index: 2,
-                              child: Text(
-                                widget.listing['description'] as String,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  height: 1.55,
-                                  color: colors.onSurfaceVariant,
+                            if ((widget.listing['description'] as String?)
+                                    ?.trim()
+                                case final String description
+                                when description.isNotEmpty)
+                              HulamFadeSlideIn(
+                                index: 2,
+                                child: Text(
+                                  description,
+                                  style: theme.textTheme.bodyLarge?.copyWith(
+                                    height: 1.55,
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                            ),
                             const HulamSectionHeader('How handover works'),
                             Container(
                               padding: const EdgeInsets.all(HulamSpace.md + 2),
@@ -1604,34 +1637,63 @@ class _ProductPageState extends State<_ProductPage> {
                                     ),
                                   ),
                           ),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 15,
-                                color: colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  '${widget.days} ${widget.days == 1 ? 'day' : 'days'} · ${widget.dateLabel}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final textScale = MediaQuery.textScalerOf(context)
+                                  .scale(1);
+                              final stackSummary =
+                                  textScale >= 1.35 ||
+                                  constraints.maxWidth < 300;
+                              final dateSummary = Row(
+                                mainAxisSize: stackSummary
+                                    ? MainAxisSize.max
+                                    : MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 15,
                                     color: colors.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: HulamSpace.sm),
-                              Text(
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '${widget.days} ${widget.days == 1 ? 'day' : 'days'} · ${widget.dateLabel}',
+                                      maxLines: stackSummary ? 2 : 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                              final totalText = Text(
                                 _total ?? 'Free',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   color: colors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
-                              ),
-                            ],
+                              );
+                              if (stackSummary) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    dateSummary,
+                                    const SizedBox(height: HulamSpace.xs),
+                                    totalText,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: dateSummary),
+                                  const SizedBox(width: HulamSpace.sm),
+                                  totalText,
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: HulamSpace.sm),
                           if (!widget.isVerified) ...[
@@ -1798,7 +1860,7 @@ class _ReviewSheet extends StatelessWidget {
     required this.days,
     required this.rent,
     required this.price,
-    required this.total,
+    required this.rentalFeeAmount,
   });
 
   final String name;
@@ -1806,12 +1868,19 @@ class _ReviewSheet extends StatelessWidget {
   final int days;
   final bool rent;
   final String? price;
-  final String? total;
+  final num? rentalFeeAmount;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final rentalFee = rent ? rentalFeeAmount : null;
+    final serviceFee = rentalFee != null
+        ? computeRentalServiceFee(rentalFee)
+        : null;
+    final paymongoTotal = rentalFee != null && serviceFee != null
+        ? rentalFee + serviceFee
+        : null;
     Widget row(String label, String value, {bool strong = false}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
       child: Row(
@@ -1871,8 +1940,16 @@ class _ReviewSheet extends StatelessWidget {
                     '$dateLabel ($days ${days == 1 ? 'day' : 'days'})',
                   ),
                   if (price case final price?) row('Rate', price),
+                  if (rentalFee != null && serviceFee != null) ...[
+                    row('Rental fee', formatPeso(rentalFee)),
+                    row('Platform fee', formatPeso(serviceFee)),
+                  ],
                   Divider(height: HulamSpace.lg, color: colors.outlineVariant),
-                  row('Total', total ?? 'Free', strong: true),
+                  row(
+                    paymongoTotal != null ? 'Total (PayMongo GCash)' : 'Total',
+                    paymongoTotal != null ? formatPeso(paymongoTotal) : 'Free',
+                    strong: true,
+                  ),
                 ],
               ),
             ),
