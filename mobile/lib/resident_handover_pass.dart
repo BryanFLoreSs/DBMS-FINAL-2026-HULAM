@@ -382,14 +382,16 @@ class ResidentHandoverPassScreen extends StatefulWidget {
 class _ResidentHandoverPassScreenState
     extends State<ResidentHandoverPassScreen> {
   late HandoverPassData _data = widget.initialData;
-  bool _busy = false;
+  String? _activeAction;
   String? _errorMessage;
   bool _changed = false;
+
+  bool get _busy => _activeAction != null;
 
   Future<void> _refresh() async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _activeAction = 'refresh';
       _errorMessage = null;
     });
     try {
@@ -418,14 +420,14 @@ class _ResidentHandoverPassScreenState
         _errorMessage = 'Could not refresh handover status. Check your connection and try again.';
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _activeAction = null);
     }
   }
 
   Future<void> _payWithPaymongo() async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _activeAction = 'pay';
       _errorMessage = null;
     });
     try {
@@ -446,14 +448,14 @@ class _ResidentHandoverPassScreenState
         _errorMessage = 'Could not open PayMongo checkout. Ensure PayMongo is configured and try again.';
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _activeAction = null);
     }
   }
 
   Future<void> _advance(String action) async {
     if (_busy) return;
     setState(() {
-      _busy = true;
+      _activeAction = 'advance';
       _errorMessage = null;
     });
     try {
@@ -487,7 +489,7 @@ class _ResidentHandoverPassScreenState
         _errorMessage = 'Could not complete that step. Check your connection, dates, and deposit status, then try again.';
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _activeAction = null);
     }
   }
 
@@ -518,7 +520,7 @@ class _ResidentHandoverPassScreenState
     );
     if (!mounted || confirmed != true) return;
     setState(() {
-      _busy = true;
+      _activeAction = 'terminal';
       _errorMessage = null;
     });
     try {
@@ -534,7 +536,7 @@ class _ResidentHandoverPassScreenState
       if (!mounted) return;
       setState(() {
         _errorMessage = errorMessage;
-        _busy = false;
+        _activeAction = null;
       });
     }
   }
@@ -913,15 +915,20 @@ class _ResidentHandoverPassScreenState
                                                     MainAxisAlignment
                                                         .spaceBetween,
                                                 children: [
-                                                  Text(
-                                                    'Total (PayMongo GCash)',
-                                                    style: theme
-                                                        .textTheme
-                                                        .labelMedium
-                                                        ?.copyWith(
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
+                                                  Expanded(
+                                                    child: Text(
+                                                      'Total (PayMongo GCash)',
+                                                      style: theme
+                                                          .textTheme
+                                                          .labelMedium
+                                                          ?.copyWith(
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                    ),
+                                                  ),
+                                                  const SizedBox(
+                                                    width: HulamSpace.sm,
                                                   ),
                                                   Text(
                                                     data.formattedTotalPayable!,
@@ -936,6 +943,26 @@ class _ResidentHandoverPassScreenState
                                                   ),
                                                 ],
                                               ),
+                                              if (data.paymentStatus ==
+                                                      'paid' ||
+                                                  data.paymentStatus ==
+                                                      'pending') ...[
+                                                const SizedBox(
+                                                  height: HulamSpace.xs + 2,
+                                                ),
+                                                HulamStatusChip(
+                                                  label:
+                                                      data.paymentStatus ==
+                                                          'paid'
+                                                      ? 'GCash payment settled'
+                                                      : 'GCash payment pending',
+                                                  tone:
+                                                      data.paymentStatus ==
+                                                          'paid'
+                                                      ? HulamTone.success
+                                                      : HulamTone.attention,
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),
@@ -953,7 +980,7 @@ class _ResidentHandoverPassScreenState
                                               Icons.payment_outlined,
                                             ),
                                             label: Text(
-                                              _busy
+                                              _activeAction == 'pay'
                                                   ? 'Opening PayMongo GCash…'
                                                   : 'Pay ${data.formattedTotalPayable ?? ''} via GCash (PayMongo)',
                                             ),
@@ -973,7 +1000,9 @@ class _ResidentHandoverPassScreenState
                                                 ? null
                                                 : () => _advance(action),
                                             child: Text(
-                                              _busy ? 'Saving…' : label,
+                                              _activeAction == 'advance'
+                                                  ? 'Saving…'
+                                                  : label,
                                             ),
                                           ),
                                         ),
@@ -989,7 +1018,7 @@ class _ResidentHandoverPassScreenState
                                               size: 18,
                                             ),
                                             label: Text(
-                                              _busy
+                                              _activeAction == 'refresh'
                                                   ? 'Refreshing…'
                                                   : 'Refresh handover status',
                                             ),

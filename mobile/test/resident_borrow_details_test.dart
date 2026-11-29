@@ -116,4 +116,121 @@ void main() {
     });
     expect(result, isTrue);
   });
+
+  testWidgets(
+    'Explore scales cards cleanly for large text, offers Clear filters on empty search, and shows rental GCash disclosure',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_categories') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path ==
+                '/storage/v1/object/list/equipment-photos') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/search_equipment_listings') {
+              final params = jsonDecode(request.body) as Map<String, dynamic>;
+              final query = (params['search_text'] as String? ?? '').trim();
+              final mode = params['mode'] as String? ?? 'borrow';
+              if (query.isNotEmpty) {
+                return http.Response(
+                  '[]',
+                  200,
+                  headers: {'content-type': 'application/json'},
+                  request: request,
+                );
+              }
+              return http.Response(
+                jsonEncode([
+                  if (mode == 'rent')
+                    {
+                      'listing_id': 12,
+                      'item_name': 'Heavy-Duty Folding Table 6ft Extra Long',
+                      'description':
+                          'Sturdy folding table for barangay events.',
+                      'rental_rate': 250,
+                      'rate_unit': 'day',
+                    }
+                  else
+                    {
+                      'listing_id': 11,
+                      'item_name': 'Aluminum Step Ladder 8ft Heavy Duty',
+                      'description': 'Tall aluminum ladder.',
+                      'rental_rate': null,
+                      'rate_unit': null,
+                    },
+                ]),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: BrowseBorrowListings(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Aluminum Step Ladder 8ft Heavy Duty'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'nonexistent');
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No matching equipment'), findsOneWidget);
+      expect(find.text('Clear filters'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear filters'));
+      await tester.pumpAndSettle();
+      expect(find.text('Aluminum Step Ladder 8ft Heavy Duty'), findsOneWidget);
+
+      await tester.tap(find.text('Rent'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('View details'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View details'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('pay rental + 5% fee via GCash'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Request · ₱250'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('5% platform fee, min ₱10'), findsOneWidget);
+    },
+  );
 }
