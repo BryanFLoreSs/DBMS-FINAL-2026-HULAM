@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAccountsCsv,
   buildTransactionsCsv,
   canManageAccounts,
   canReviewListings,
@@ -8,10 +9,14 @@ import {
   filterAccounts,
   filterTransactions,
   isTransactionOverdue,
+  paginateRows,
   reviewOf,
   searchAccounts,
   searchListings,
   searchTransactions,
+  summarizeTransactionsLedger,
+  validateEmail,
+  validatePasswordReset,
 } from './admin_helpers.js';
 
 test('RBAC role predicates distinguish System Admin, Web Admin, and Resident', () => {
@@ -151,25 +156,125 @@ test('csvEscape neutralizes spreadsheet formulas and quotes commas/quotes', () =
   assert.equal(csvEscape('Drill, "Heavy"'), '"Drill, ""Heavy"""');
 });
 
-test('buildTransactionsCsv exports header, rental fee, maintainer service fee, paid_at, and overdue status', () => {
+test('buildTransactionsCsv exports header, fees, milestones, booking dates, and overdue status', () => {
   const now = new Date('2026-11-29T00:00:00Z');
   const csv = buildTransactionsCsv([
     {
       transaction_id: 42,
       agreed_rental_fee: 300,
       service_fee: 15,
+      payment_method: 'paymongo',
       payment_status: 'paid',
       transaction_status: 'released',
+      deposit_confirmed_at: '2026-11-27T08:30:00Z',
+      released_at: '2026-11-28T01:00:00Z',
+      returned_at: null,
       return_due_at: '2026-11-28T15:59:00Z',
       paid_at: '2026-11-27T08:30:00Z',
       equipment_requests: {
         request_type: 'rent',
+        requested_start_date: '2026-11-28',
+        requested_end_date: '2026-11-29',
         requester: { full_name: 'Ana, Santos' },
         equipment_listings: { item_name: 'Pressure Washer', owner: { full_name: 'Marco Reyes' } },
       },
     },
   ], now);
 
-  assert.match(csv, /^Ref,Equipment,Type,Borrower,Owner,Rental Fee \(PHP\),Maintainer Service Fee \(PHP\),Payment Status,Transaction Status,Return Due \(ISO\),Paid At \(ISO\),Overdue/);
-  assert.match(csv, /42,Pressure Washer,Rental,"Ana, Santos",Marco Reyes,300\.00,15\.00,paid,released,2026-11-28T15:59:00Z,2026-11-27T08:30:00Z,Yes/);
+  assert.match(csv, /^Ref,Equipment,Type,Borrower,Owner,Rental Fee \(PHP\),Maintainer Service Fee \(PHP\),Payment Status,Transaction Status,Return Due \(ISO\),Paid At \(ISO\),Overdue,Booking Dates,Payment Method,Deposit Confirmed \(ISO\),Released \(ISO\),Returned \(ISO\)/);
+  assert.match(csv, /42,Pressure Washer,Rental,"Ana, Santos",Marco Reyes,300\.00,15\.00,paid,released,2026-11-28T15:59:00Z,2026-11-27T08:30:00Z,Yes,2026-11-28 to 2026-11-29,paymongo,2026-11-27T08:30:00Z,2026-11-28T01:00:00Z,/);
+});
+
+test('buildAccountsCsv exports resident roster and neutralizes formula injection', () => {
+  const csv = buildAccountsCsv([
+    {
+      user_id: 7,
+      full_name: '=HYPERLINK("bad")',
+      account_role: 'resident',
+      account_status: 'active',
+      verification_status: 'rejected',
+      verification_notes: 'Blurry ID photo',
+    },
+  ]);
+
+  assert.match(csv, /^User ID,Full Name,Role,Account Status,Barangay ID Status,ID Notes/);
+  assert.match(csv, /7,"'=HYPERLINK\(""bad""\)",resident,active,rejected,Blurry ID photo/);
+});
+
+test('summarizeTransactionsLedger aggregates fees, volumes, unpaid rentals, and overdue counts', () => {
+  const now = new Date('2026-11-29T00:00:00Z');
+  const summary = summarizeTransactionsLedger([
+    {
+      transaction_id: 1,
+      agreed_rental_fee: 400,
+      service_fee: 20,
+      payment_status: 'paid',
+      transaction_status: 'released',
+      return_due_at: '2026-11-28T15:59:00Z',
+      equipment_requests: { request_type: 'rent' },
+    },
+    {
+      transaction_id: 2,
+      agreed_rental_fee: 200,
+      service_fee: 10,
+      payment_status: 'unpaid',
+      transaction_status: 'awaiting_release',
+      return_due_at: '2026-11-30T15:59:00Z',
+      equipment_requests: { request_type: 'rent' },
+    },
+    {
+      transaction_id: 3,
+      agreed_rental_fee: null,
+      service_fee: 0,
+      payment_status: 'waived',
+      transaction_status: 'returned',
+      return_due_at: '2026-11-27T15:59:00Z',
+      equipment_requests: { request_type: 'borrow' },
+    },
+  ], now);
+
+  assert.deepEqual(summary, {
+    count: 3,
+    overdueCount: 1,
+    paidTransactionCount: 1,
+    unpaidRentalCount: 1,
+    collectedServiceFees: 20,
+    pendingServiceFees: 10,
+    paidRentalVolume: 400,
+    totalRentalVolume: 600,
+    totalServiceFees: 30,
+  });
+});
+
+test('paginateRows slices items, computes totalPages, and clamps out-of-range page', () => {
+  const items = Array.from({ length: 55 }, (_, i) => i + 1);
+  const first = paginateRows(items, 0, 25);
+  assert.equal(first.items.length, 25);
+  assert.equal(first.page, 0);
+  assert.equal(first.totalPages, 3);
+  assert.equal(first.hasNext, true);
+
+  const clamped = paginateRows(items, 9, 25);
+  assert.equal(clamped.page, 2);
+  assert.deepEqual(clamped.items, [51, 52, 53, 54, 55]);
+  assert.equal(clamped.hasNext, false);
+});
+
+test('validateEmail and validatePasswordReset enforce accessible field rules', () => {
+  assert.equal(validateEmail(''), 'Enter your email address.');
+  assert.equal(validateEmail('not-an-email'), 'Enter a full email address, like name@example.com.');
+  assert.equal(validateEmail('admin@barangay10.ph'), '');
+
+  assert.deepEqual(validatePasswordReset('short', 'short'), {
+    password: 'Use at least 8 characters.',
+    confirm: '',
+  });
+  assert.deepEqual(validatePasswordReset('validpass1', 'mismatch1'), {
+    password: '',
+    confirm: 'The passwords do not match.',
+  });
+  assert.deepEqual(validatePasswordReset('validpass1', 'validpass1'), {
+    password: '',
+    confirm: '',
+  });
 });

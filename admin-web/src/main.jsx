@@ -2,16 +2,21 @@ import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import {
+  buildAccountsCsv,
   buildTransactionsCsv,
   canManageAccounts,
   filterAccounts,
   filterTransactions,
   isTransactionOverdue,
   offerLabel,
+  paginateRows,
   reviewOf,
   searchAccounts,
   searchListings,
   searchTransactions,
+  summarizeTransactionsLedger,
+  validateEmail,
+  validatePasswordReset,
 } from './admin_helpers.js';
 import './style.css';
 
@@ -20,9 +25,9 @@ const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const client = url && key ? createClient(url, key) : null;
 
 const PAGE_SIZE = 25;
-// Listings are filtered by their latest review in the browser, so load a
-// generous batch at once instead of paging on the server.
-const LISTING_BATCH = 200;
+// Load a generous batch per section so search, filters, ledger totals, and CSV
+// export operate across the whole dataset instead of only the current page.
+const BATCH_SIZE = 200;
 
 const SECTIONS = [
   { id: 'accounts', label: 'Accounts' },
@@ -82,10 +87,7 @@ function BrandMark({ size = 40 }) {
 const LOGIN_STEPS = ['Checking your details', 'Signing in securely', 'Checking administrator access'];
 
 function validateField(name, value) {
-  if (name === 'email') {
-    if (!value.trim()) return 'Enter your email address.';
-    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value.trim())) return 'Enter a full email address, like name@example.com.';
-  }
+  if (name === 'email') return validateEmail(value);
   if (name === 'password' && !value) return 'Enter your password.';
   return '';
 }
@@ -178,6 +180,118 @@ function LoginForm({ client, onForgot }) {
   </form>;
 }
 
+function ResetRequestForm({ busy, onSubmit, onBack, messages }) {
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
+
+  function submit(event) {
+    event.preventDefault();
+    const err = validateEmail(email);
+    setEmailError(err);
+    if (err) {
+      event.currentTarget.elements.email.focus();
+      return;
+    }
+    onSubmit(email.trim());
+  }
+
+  return (
+    <form className="card" onSubmit={submit} noValidate>
+      <label>Email
+        <input
+          name="email"
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={event => {
+            setEmail(event.target.value);
+            if (emailError) setEmailError(validateEmail(event.target.value));
+          }}
+          aria-invalid={Boolean(emailError) || undefined}
+          aria-describedby={emailError ? 'reset-email-error' : undefined}
+          disabled={busy}
+        />
+        {emailError && <span className="field-error" id="reset-email-error">{emailError}</span>}
+      </label>
+      <button className="primary" disabled={busy}>
+        {busy && <span className="spinner" aria-hidden="true" />}
+        {busy ? 'Sending…' : 'Send reset link'}
+      </button>
+      {messages}
+      <button type="button" className="link" onClick={onBack} disabled={busy}>Back to sign in</button>
+    </form>
+  );
+}
+
+function UpdatePasswordForm({ busy, onSubmit, messages }) {
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [errors, setErrors] = useState({ password: '', confirm: '' });
+
+  function submit(event) {
+    event.preventDefault();
+    const found = validatePasswordReset(password, confirm);
+    setErrors(found);
+    if (found.password) {
+      event.currentTarget.elements.password.focus();
+      return;
+    }
+    if (found.confirm) {
+      event.currentTarget.elements.confirm.focus();
+      return;
+    }
+    onSubmit(password);
+  }
+
+  return (
+    <form className="card" onSubmit={submit} noValidate>
+      <label>New password
+        <input
+          type="password"
+          name="password"
+          autoComplete="new-password"
+          value={password}
+          onChange={event => {
+            const next = event.target.value;
+            setPassword(next);
+            if (errors.password || errors.confirm) {
+              setErrors(validatePasswordReset(next, confirm));
+            }
+          }}
+          aria-invalid={Boolean(errors.password) || undefined}
+          aria-describedby={errors.password ? 'new-password-error' : undefined}
+          disabled={busy}
+        />
+        {errors.password && <span className="field-error" id="new-password-error">{errors.password}</span>}
+      </label>
+      <label>Confirm password
+        <input
+          type="password"
+          name="confirm"
+          autoComplete="new-password"
+          value={confirm}
+          onChange={event => {
+            const next = event.target.value;
+            setConfirm(next);
+            if (errors.confirm) {
+              setErrors(validatePasswordReset(password, next));
+            }
+          }}
+          aria-invalid={Boolean(errors.confirm) || undefined}
+          aria-describedby={errors.confirm ? 'confirm-password-error' : undefined}
+          disabled={busy}
+        />
+        {errors.confirm && <span className="field-error" id="confirm-password-error">{errors.confirm}</span>}
+      </label>
+      <button className="primary" disabled={busy}>
+        {busy && <span className="spinner" aria-hidden="true" />}
+        {busy ? 'Updating…' : 'Update password'}
+      </button>
+      {messages}
+    </form>
+  );
+}
+
 function ListingActions({ listing, review, onSubmit, busy }) {
   const [mode, setMode] = useState('idle');
   const [notes, setNotes] = useState('');
@@ -190,15 +304,17 @@ function ListingActions({ listing, review, onSubmit, busy }) {
     setNoteError('');
   }
 
-  function handleDecision(outcome) {
+  async function handleDecision(outcome) {
     const trimmed = notes.trim();
     if (outcome === 'rejected' && !trimmed) {
       setNoteError('Enter a reason to reject.');
       return;
     }
     setNoteError('');
-    onSubmit(listing, outcome, trimmed);
-    reset();
+    const ok = await onSubmit(listing, outcome, trimmed);
+    if (ok !== false) {
+      reset();
+    }
   }
 
   if (mode === 'idle') {
@@ -310,7 +426,7 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
     setNoteError('');
   }
 
-  function submitRejection(event) {
+  async function submitRejection(event) {
     event.preventDefault();
     const trimmed = notes.trim();
     if (!trimmed) {
@@ -318,8 +434,10 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
       return;
     }
     setNoteError('');
-    onRejectId(account, trimmed);
-    reset();
+    const ok = await onRejectId(account, trimmed);
+    if (ok !== false) {
+      reset();
+    }
   }
 
   if (rejecting) {
@@ -474,7 +592,9 @@ function ListingPhotos({ client, listingId, itemName, refreshKey }) {
     return (
       <div className="photo-error">
         <p className="muted photo-note">Could not load photos.</p>
-        <button type="button" onClick={() => setRetryCount(value => value + 1)}>Retry photos</button>
+        <button type="button" className="compact quiet" onClick={() => setRetryCount(value => value + 1)}>
+          Retry photos
+        </button>
       </div>
     );
   }
@@ -606,7 +726,7 @@ function App() {
       query = client.from('user_accounts')
         .select('user_id, full_name, account_role, account_status, verification_status, id_document_path, verification_notes')
         .in('account_role', ['resident', 'web_admin']).order('user_id', { ascending: false })
-        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+        .range(0, BATCH_SIZE - 1);
     } else if (section === 'listings') {
       query = client.from('equipment_listings')
         .select('listing_id, category_id, item_name, description, offer_type, rental_rate, rate_unit, listing_status, owner:user_accounts(full_name), listing_reviews(review_outcome, notes)')
@@ -614,7 +734,7 @@ function App() {
         .order('reviewed_at', { referencedTable: 'listing_reviews', ascending: false })
         .order('review_id', { referencedTable: 'listing_reviews', ascending: false })
         .limit(1, { referencedTable: 'listing_reviews' })
-        .range(0, LISTING_BATCH - 1);
+        .range(0, BATCH_SIZE - 1);
       client.from('equipment_categories').select('category_id, category_name')
         .then(({ data }) => {
           if (!active || !Array.isArray(data)) return;
@@ -630,7 +750,7 @@ function App() {
       query = client.from('equipment_transactions')
         .select('transaction_id, transaction_status, deposit_confirmed_at, return_due_at, released_at, returned_at, agreed_rental_fee, service_fee, payment_method, payment_status, paid_at, equipment_requests(requested_start_date, requested_end_date, request_type, requester:user_accounts(full_name), equipment_listings(item_name, owner:user_accounts(full_name)))')
         .order('transaction_id', { ascending: false })
-        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+        .range(0, BATCH_SIZE - 1);
       client.rpc('admin_service_fee_summary').then(({ data }) => {
         if (!active) return;
         const row = Array.isArray(data) ? data[0] : data;
@@ -644,7 +764,7 @@ function App() {
       setBusy(false);
     });
     return () => { active = false; };
-  }, [administrator, section, page, refresh]);
+  }, [administrator, section, refresh]);
 
   async function perform(operation, success) {
     if (busy) return false;
@@ -678,23 +798,15 @@ function App() {
     setPage(0);
   }
 
-  async function sendReset(event) {
-    event.preventDefault();
-    const email = new FormData(event.currentTarget).get('email').trim();
+  async function sendReset(email) {
     await perform(() => client.auth.resetPasswordForEmail(email, {
       redirectTo: new URL(window.location.pathname, window.location.origin).href,
     }), 'If the email matches an account, check your inbox for a reset link.');
   }
 
-  async function savePassword(event) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    if (form.get('password') !== form.get('confirm')) {
-      setError('The passwords do not match.');
-      return;
-    }
+  async function savePassword(password) {
     await perform(async () => {
-      const result = await client.auth.updateUser({ password: form.get('password') });
+      const result = await client.auth.updateUser({ password });
       if (!result.error) {
         await client.auth.signOut({ scope: 'local' });
         setRecovering(false);
@@ -755,9 +867,9 @@ function App() {
     const trimmed = notes.trim();
     if (!trimmed) {
       setError('A rejection reason is required to reject a Barangay ID.');
-      return;
+      return Promise.resolve(false);
     }
-    perform(() => client.rpc('review_resident_verification', {
+    return perform(() => client.rpc('review_resident_verification', {
       target_user_id: account.user_id,
       decision: 'rejected',
       notes: trimmed,
@@ -765,7 +877,7 @@ function App() {
   }
 
   function submitReview(listing, outcome, notes) {
-    perform(() => client.from('listing_reviews').insert({
+    return perform(() => client.from('listing_reviews').insert({
       listing_id: listing.listing_id, administrator_id: administrator.user_id, review_outcome: outcome, notes: notes || null,
     }), `${listing.item_name} ${outcome === 'approved' ? 'approved and published' : 'rejected'}.`);
   }
@@ -779,24 +891,19 @@ function App() {
 
   if (recovering && session) return <main className="login">
     <BrandMark /><h1>Choose a new password</h1>
-    <form className="card" onSubmit={savePassword}>
-      <label>New password<input type="password" name="password" autoComplete="new-password" minLength={8} required /></label>
-      <label>Confirm password<input type="password" name="confirm" autoComplete="new-password" minLength={8} required /></label>
-      <button className="primary" disabled={busy}>Update password</button>
-      {messages}
-    </form>
+    <UpdatePasswordForm busy={busy} onSubmit={savePassword} messages={messages} />
   </main>;
 
   if (checking) return <main className="login" role="status"><BrandMark /><p>Checking your session…</p></main>;
 
   if (!session && requestReset) return <main className="login">
     <BrandMark /><h1>Reset your password</h1>
-    <form className="card" onSubmit={sendReset}>
-      <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-      <button className="primary" disabled={busy}>Send reset link</button>
-      {messages}
-      <button type="button" className="link" onClick={() => { setRequestReset(false); setError(''); setNotice(''); }}>Back to sign in</button>
-    </form>
+    <ResetRequestForm
+      busy={busy}
+      onSubmit={sendReset}
+      onBack={() => { setRequestReset(false); setError(''); setNotice(''); }}
+      messages={messages}
+    />
   </main>;
 
   if (!session) return <main className="login">
@@ -838,26 +945,57 @@ function App() {
     ? searchTransactions(filterTransactions(rows, txFilter), searchQuery)
     : rows;
 
-  function exportTransactionsCsv() {
-    const csv = buildTransactionsCsv(txRows);
+  function downloadCsv(filenamePrefix, csv, noticeLabel) {
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const blobUrl = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = blobUrl;
-    link.download = `hulam-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `${filenamePrefix}-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     link.remove();
     URL.revokeObjectURL(blobUrl);
-    setNotice(`Exported ${txRows.length} transaction${txRows.length === 1 ? '' : 's'} to CSV.`);
+    setNotice(noticeLabel);
   }
 
-  const shown = section === 'listings'
-    ? listingRows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
+  function exportAccountsCsv() {
+    downloadCsv(
+      'hulam-accounts',
+      buildAccountsCsv(accountRows),
+      `Exported ${accountRows.length} account${accountRows.length === 1 ? '' : 's'} to CSV.`,
+    );
+  }
+
+  function exportTransactionsCsv() {
+    downloadCsv(
+      'hulam-transactions',
+      buildTransactionsCsv(txRows),
+      `Exported ${txRows.length} transaction${txRows.length === 1 ? '' : 's'} to CSV.`,
+    );
+  }
+
+  const filteredRows = section === 'listings'
+    ? listingRows
     : section === 'accounts'
       ? accountRows
       : txRows;
-  const hasNext = section === 'listings' ? listingRows.length > (page + 1) * PAGE_SIZE : rows.length === PAGE_SIZE;
+  const {
+    items: shown,
+    page: currentPage,
+    totalPages,
+    hasNext,
+  } = paginateRows(filteredRows, page, PAGE_SIZE);
+  const fallbackLedger = section === 'transactions' ? summarizeTransactionsLedger(rows) : null;
+  const filteredLedger = section === 'transactions' ? summarizeTransactionsLedger(txRows) : null;
+  const activeSummary = feeSummary
+    ? {
+        collectedServiceFees: Number(feeSummary.collected_service_fees || 0),
+        pendingServiceFees: Number(feeSummary.pending_service_fees || 0),
+        paidRentalVolume: Number(feeSummary.paid_rental_volume || 0),
+        paidTransactionCount: feeSummary.paid_transaction_count || 0,
+      }
+    : fallbackLedger;
+
   const trimmedSearch = searchQuery.trim();
   const hasActiveFilters = Boolean(trimmedSearch) || (
     section === 'accounts'
@@ -877,12 +1015,12 @@ function App() {
         accounts: accountFilter === 'all'
           ? 'No resident or web admin accounts yet.'
           : accountFilter === 'web_admin'
-            ? 'No web admin accounts on this page.'
+            ? 'No web admin accounts.'
             : accountFilter === 'pending_id'
-              ? 'No accounts with pending Barangay IDs on this page.'
-              : `No ${accountFilter} accounts on this page.`,
+              ? 'No accounts with pending Barangay IDs.'
+              : `No ${accountFilter} accounts.`,
         listings: listingFilter === 'pending' ? 'No listings are waiting for review.' : 'No listings yet.',
-        transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions on this page.',
+        transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions.',
       }[section];
 
   function clearFilters() {
@@ -907,17 +1045,24 @@ function App() {
       <button onClick={() => { setNotice(''); setRefresh(value => value + 1); }} disabled={busy}>Refresh</button>
     </div>
 
-    {section === 'accounts' && isSystemAdmin && <div className="segmented" role="group" aria-label="Filter accounts">
-      <button aria-pressed={accountFilter === 'all'} onClick={() => setAccountFilter('all')}>
-        All{busy ? '' : ` (${rows.length})`}</button>
-      <button aria-pressed={accountFilter === 'pending_id'} onClick={() => setAccountFilter('pending_id')}>
-        ID Pending{busy ? '' : ` (${pendingIdCount})`}</button>
-      <button aria-pressed={accountFilter === 'web_admin'} onClick={() => setAccountFilter('web_admin')}>
-        Web Admins{busy ? '' : ` (${webAdminCount})`}</button>
-      <button aria-pressed={accountFilter === 'active'} onClick={() => setAccountFilter('active')}>
-        Active{busy ? '' : ` (${activeAccounts})`}</button>
-      <button aria-pressed={accountFilter === 'inactive'} onClick={() => setAccountFilter('inactive')}>
-        Inactive{busy ? '' : ` (${inactiveAccounts})`}</button>
+    {section === 'accounts' && isSystemAdmin && <div className="row">
+      <div className="segmented" role="group" aria-label="Filter accounts">
+        <button aria-pressed={accountFilter === 'all'} onClick={() => { setAccountFilter('all'); setPage(0); }}>
+          All{busy ? '' : ` (${rows.length})`}</button>
+        <button aria-pressed={accountFilter === 'pending_id'} onClick={() => { setAccountFilter('pending_id'); setPage(0); }}>
+          ID Pending{busy ? '' : ` (${pendingIdCount})`}</button>
+        <button aria-pressed={accountFilter === 'web_admin'} onClick={() => { setAccountFilter('web_admin'); setPage(0); }}>
+          Web Admins{busy ? '' : ` (${webAdminCount})`}</button>
+        <button aria-pressed={accountFilter === 'active'} onClick={() => { setAccountFilter('active'); setPage(0); }}>
+          Active{busy ? '' : ` (${activeAccounts})`}</button>
+        <button aria-pressed={accountFilter === 'inactive'} onClick={() => { setAccountFilter('inactive'); setPage(0); }}>
+          Inactive{busy ? '' : ` (${inactiveAccounts})`}</button>
+      </div>
+      {accountRows.length > 0 && (
+        <button type="button" className="compact quiet" disabled={busy} onClick={exportAccountsCsv}>
+          Export CSV
+        </button>
+      )}
     </div>}
 
     {section === 'listings' && <div className="segmented" role="group" aria-label="Show listings">
@@ -928,15 +1073,15 @@ function App() {
 
     {section === 'transactions' && <div className="row">
       <div className="segmented" role="group" aria-label="Filter transactions">
-        <button aria-pressed={txFilter === 'all'} onClick={() => setTxFilter('all')}>
+        <button aria-pressed={txFilter === 'all'} onClick={() => { setTxFilter('all'); setPage(0); }}>
           All{busy ? '' : ` (${rows.length})`}</button>
-        <button aria-pressed={txFilter === 'attention'} onClick={() => setTxFilter('attention')}>
+        <button aria-pressed={txFilter === 'attention'} onClick={() => { setTxFilter('attention'); setPage(0); }}>
           Needs attention{busy ? '' : ` (${txAttentionCount})`}</button>
-        <button aria-pressed={txFilter === 'overdue'} onClick={() => setTxFilter('overdue')}>
+        <button aria-pressed={txFilter === 'overdue'} onClick={() => { setTxFilter('overdue'); setPage(0); }}>
           Overdue{busy ? '' : ` (${txOverdueCount})`}</button>
-        <button aria-pressed={txFilter === 'unpaid'} onClick={() => setTxFilter('unpaid')}>
+        <button aria-pressed={txFilter === 'unpaid'} onClick={() => { setTxFilter('unpaid'); setPage(0); }}>
           Unpaid{busy ? '' : ` (${txUnpaidCount})`}</button>
-        <button aria-pressed={txFilter === 'completed'} onClick={() => setTxFilter('completed')}>
+        <button aria-pressed={txFilter === 'completed'} onClick={() => { setTxFilter('completed'); setPage(0); }}>
           Completed{busy ? '' : ` (${txCompletedCount})`}</button>
       </div>
       {txRows.length > 0 && (
@@ -978,233 +1123,245 @@ function App() {
       </div>
       {!busy && trimmedSearch && (
         <span className="muted search-count" role="status">
-          {shown.length} result{shown.length === 1 ? '' : 's'}
+          {filteredRows.length} result{filteredRows.length === 1 ? '' : 's'}
         </span>
       )}
     </div>
 
     {messages}
-    {busy && <p role="status" className="sr-only">Loading…</p>}
-    {busy && !shown.length && <div className="list-surface" aria-hidden="true">
-      {[0, 1, 2, 3].map(key => <div key={key} className="skeleton-row"><span /><span /><span /></div>)}
-    </div>}
-    {!busy && error && !shown.length && <div className="empty">
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" />
-      </svg>
-      <p>Could not load {section} right now.</p>
-      <button type="button" className="primary compact" onClick={() => { setNotice(''); setRefresh(value => value + 1); }}>
-        Retry
-      </button>
-    </div>}
-    {!busy && !error && !shown.length && <div className="empty">
-      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M4 7h16M4 12h16M4 17h10" />
-      </svg>
-      <p>{emptyText}</p>
-      {hasActiveFilters && (
-        <button type="button" className="quiet compact" onClick={clearFilters}>
-          Clear search &amp; filters
-        </button>
-      )}
-    </div>}
 
-    {shown.length > 0 && section === 'accounts' && isSystemAdmin && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>User</th>
-            <th>Role</th>
-            <th>Barangay ID</th>
-            <th>Status</th>
-            <th className="num">Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map(row => {
-            const vStatus = row.verification_status || 'verified';
-            const vBadge = vStatus === 'verified' ? 'verified' : vStatus === 'rejected' ? 'rejected_id' : 'pending_id';
-            return (
-              <tr key={row.user_id}>
-                <td data-label="User">
-                  <div className="cell-title">{row.full_name}</div>
-                  <div className="cell-sub">ID #{row.user_id}</div>
-                </td>
-                <td data-label="Role"><Badge value={row.account_role} /></td>
-                <td data-label="Barangay ID">
-                  <div className="cell-stack">
-                    <div><Badge value={vBadge} /></div>
-                    {row.id_document_path && (
-                      <button
-                        type="button"
-                        className="compact quiet"
-                        disabled={busy}
-                        aria-label={`View Barangay ID for ${row.full_name}`}
-                        onClick={() => openResidentId(row)}
-                      >
-                        View ID
-                      </button>
-                    )}
-                    {row.verification_notes && <span className="muted">Note: {row.verification_notes}</span>}
-                  </div>
-                </td>
-                <td data-label="Status"><Badge value={row.account_status} /></td>
-                <td data-label="Actions" className="num">
-                  <AccountActions
-                    account={row}
-                    busy={busy}
-                    onVerifyId={verifyResidentId}
-                    onRejectId={rejectResidentId}
-                    onToggleStatus={toggleAccount}
-                    onToggleWebAdmin={toggleWebAdmin}
-                  />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>}
-
-    {shown.length > 0 && section === 'listings' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Equipment</th>
-            <th>Owner &amp; category</th>
-            <th>Offer</th>
-            <th>Status</th>
-            <th className="num">Action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map(row => {
-            const review = reviewOf(row);
-            const notes = row.listing_reviews?.[0]?.notes;
-            const categoryName = categoryNames[row.category_id];
-            return (
-              <tr key={row.listing_id}>
-                <td data-label="Equipment">
-                  <div className="cell-title">{row.item_name}</div>
-                  {row.description && <div className="cell-sub">{row.description}</div>}
-                  <div className="listing-thumb-row">
-                    <ListingPhotos
-                      client={client}
-                      listingId={row.listing_id}
-                      itemName={row.item_name}
-                      refreshKey={refresh}
-                    />
-                  </div>
-                </td>
-                <td data-label="Owner">
-                  <div className="cell-stack">
-                    <span>{row.owner?.full_name || 'Unknown'}</span>
-                    {categoryName && <span className="muted">{categoryName}</span>}
-                    <span className="muted">{row.listing_status === 'active' ? 'Listing active' : 'Hidden by owner'}</span>
-                  </div>
-                </td>
-                <td data-label="Offer"><strong>{offerLabel(row)}</strong></td>
-                <td data-label="Status">
-                  <div className="cell-stack">
-                    <div><Badge value={review} /></div>
-                    {notes && <span className="muted">Note: {notes}</span>}
-                  </div>
-                </td>
-                <td data-label="Action" className="num">
-                  <ListingActions listing={row} review={review} onSubmit={submitReview} busy={busy} />
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>}
-
-    {section === 'transactions' && feeSummary && <div className="kpi-strip" aria-label="Platform service fee summary">
+    {section === 'transactions' && activeSummary && (rows.length > 0 || feeSummary) && <div className="kpi-strip" aria-label="Platform service fee summary">
       <div className="kpi-box">
         <div className="kpi-label">Maintainer fees collected</div>
-        <div className="kpi-value accent">{peso.format(Number(feeSummary.collected_service_fees || 0))}</div>
+        <div className="kpi-value accent">{peso.format(activeSummary.collectedServiceFees)}</div>
       </div>
       <div className="kpi-box">
         <div className="kpi-label">Pending service fees</div>
-        <div className="kpi-value">{peso.format(Number(feeSummary.pending_service_fees || 0))}</div>
+        <div className="kpi-value">{peso.format(activeSummary.pendingServiceFees)}</div>
       </div>
       <div className="kpi-box">
         <div className="kpi-label">Paid rental volume</div>
-        <div className="kpi-value">{peso.format(Number(feeSummary.paid_rental_volume || 0))}</div>
+        <div className="kpi-value">{peso.format(activeSummary.paidRentalVolume)}</div>
       </div>
       <div className="kpi-box">
         <div className="kpi-label">Paid via PayMongo</div>
-        <div className="kpi-value">{feeSummary.paid_transaction_count || 0}</div>
+        <div className="kpi-value">{activeSummary.paidTransactionCount}</div>
       </div>
     </div>}
 
-    {shown.length > 0 && section === 'transactions' && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
-      <table className="data-table">
-        <thead>
-          <tr>
-            <th>Ref</th>
-            <th>Equipment &amp; fees</th>
-            <th>Borrower &amp; owner</th>
-            <th>Schedule &amp; due</th>
-            <th>PayMongo &amp; milestones</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map(row => {
-            const request = row.equipment_requests || {};
-            const listing = request.equipment_listings || {};
-            const pastDue = row.return_due_at ? new Date(row.return_due_at) < new Date() : false;
-            const overdue = isTransactionOverdue(row);
-            const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
-            const serviceFee = Number(row.service_fee || 0);
-            const paymentStatus = row.payment_status || (request.request_type === 'rent' ? 'unpaid' : 'waived');
-            return (
-              <tr key={row.transaction_id}>
-                <td data-label="Ref" className="muted">#{row.transaction_id}</td>
-                <td data-label="Equipment">
-                  <div className="cell-title">{listing.item_name || 'Equipment'}</div>
-                  <div className="cell-sub">{request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</div>
-                  {row.agreed_rental_fee != null && <div className="fee">Rent {peso.format(row.agreed_rental_fee)}</div>}
-                  {serviceFee > 0 && <div className="cell-sub">Maintainer fee: {peso.format(serviceFee)} (5%, min ₱10)</div>}
-                </td>
-                <td data-label="Parties">
-                  <div className="cell-stack">
-                    <span><strong>Borrower:</strong> {request.requester?.full_name || 'Borrower'}</span>
-                    <span><strong>Owner:</strong> {listing.owner?.full_name || 'Owner'}</span>
-                  </div>
-                </td>
-                <td data-label="Schedule">
-                  <div className="cell-stack">
-                    {request.requested_start_date && <span>{dateRange(request.requested_start_date, request.requested_end_date)}</span>}
-                    <span className="muted">Due {manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</span>
-                  </div>
-                </td>
-                <td data-label="Payment">
-                  <div className="cell-stack muted">
-                    <div><Badge value={paymentStatus} /></div>
-                    {row.paid_at && <span>Paid: {manila(row.paid_at)}</span>}
-                    <span>Deposit: {row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</span>
-                    {row.released_at && <span>Picked up: {manila(row.released_at)}</span>}
-                    {row.returned_at && <span>Returned: {manila(row.returned_at)}</span>}
-                  </div>
-                </td>
-                <td data-label="Status"><Badge value={overdue ? 'overdue' : row.transaction_status} /></td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>}
+    {section === 'transactions' && (txFilter !== 'all' || trimmedSearch) && txRows.length > 0 && filteredLedger && (
+      <p className="ledger-filter-summary" role="status">
+        <strong>Filtered ledger:</strong> {filteredLedger.count} transaction{filteredLedger.count === 1 ? '' : 's'} ·{' '}
+        {peso.format(filteredLedger.totalRentalVolume)} rental volume ·{' '}
+        {peso.format(filteredLedger.totalServiceFees)} maintainer fees
+        {filteredLedger.overdueCount > 0 ? ` · ${filteredLedger.overdueCount} overdue` : ''}
+      </p>
+    )}
 
-    {section === 'transactions' && shown.length > 0 && <p className="timezone-note">All timestamps shown in Asia/Manila.</p>}
+    <section id="records" tabIndex={-1} aria-label={`${section} records`} aria-busy={busy || undefined}>
+      {busy && <p role="status" className="sr-only">Loading…</p>}
+      {busy && !shown.length && <div className="list-surface" aria-hidden="true">
+        {[0, 1, 2, 3].map(key => <div key={key} className="skeleton-row"><span /><span /><span /></div>)}
+      </div>}
+      {!busy && error && !shown.length && <div className="empty">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" />
+        </svg>
+        <p>Could not load {section} right now.</p>
+        <button type="button" className="primary compact" onClick={() => { setNotice(''); setRefresh(value => value + 1); }}>
+          Retry
+        </button>
+      </div>}
+      {!busy && !error && !shown.length && <div className="empty">
+        <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M4 7h16M4 12h16M4 17h10" />
+        </svg>
+        <p>{emptyText}</p>
+        {hasActiveFilters && (
+          <button type="button" className="quiet compact" onClick={clearFilters}>
+            Clear search &amp; filters
+          </button>
+        )}
+      </div>}
 
-    {(page > 0 || hasNext) && <footer>
-      <button disabled={busy || page === 0} onClick={() => setPage(value => value - 1)}>Previous</button>
-      <span>Page {page + 1}</span>
-      <button disabled={busy || !hasNext} onClick={() => setPage(value => value + 1)}>Next</button>
-    </footer>}
+      {shown.length > 0 && section === 'accounts' && isSystemAdmin && <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>User</th>
+              <th>Role</th>
+              <th>Barangay ID</th>
+              <th>Status</th>
+              <th className="num">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(row => {
+              const vStatus = row.verification_status || 'verified';
+              const vBadge = vStatus === 'verified' ? 'verified' : vStatus === 'rejected' ? 'rejected_id' : 'pending_id';
+              return (
+                <tr key={row.user_id}>
+                  <td data-label="User">
+                    <div className="cell-title">{row.full_name}</div>
+                    <div className="cell-sub">ID #{row.user_id}</div>
+                  </td>
+                  <td data-label="Role"><Badge value={row.account_role} /></td>
+                  <td data-label="Barangay ID">
+                    <div className="cell-stack">
+                      <div><Badge value={vBadge} /></div>
+                      {row.id_document_path && (
+                        <button
+                          type="button"
+                          className="compact quiet"
+                          disabled={busy}
+                          aria-label={`View Barangay ID for ${row.full_name}`}
+                          onClick={() => openResidentId(row)}
+                        >
+                          View ID
+                        </button>
+                      )}
+                      {row.verification_notes && <span className="muted">Note: {row.verification_notes}</span>}
+                    </div>
+                  </td>
+                  <td data-label="Status"><Badge value={row.account_status} /></td>
+                  <td data-label="Actions" className="num">
+                    <AccountActions
+                      account={row}
+                      busy={busy}
+                      onVerifyId={verifyResidentId}
+                      onRejectId={rejectResidentId}
+                      onToggleStatus={toggleAccount}
+                      onToggleWebAdmin={toggleWebAdmin}
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>}
+
+      {shown.length > 0 && section === 'listings' && <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Equipment</th>
+              <th>Owner &amp; category</th>
+              <th>Offer</th>
+              <th>Status</th>
+              <th className="num">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(row => {
+              const review = reviewOf(row);
+              const notes = row.listing_reviews?.[0]?.notes;
+              const categoryName = categoryNames[row.category_id];
+              return (
+                <tr key={row.listing_id}>
+                  <td data-label="Equipment">
+                    <div className="cell-title">{row.item_name}</div>
+                    {row.description && <div className="cell-sub">{row.description}</div>}
+                    <div className="listing-thumb-row">
+                      <ListingPhotos
+                        client={client}
+                        listingId={row.listing_id}
+                        itemName={row.item_name}
+                        refreshKey={refresh}
+                      />
+                    </div>
+                  </td>
+                  <td data-label="Owner">
+                    <div className="cell-stack">
+                      <span>{row.owner?.full_name || 'Unknown'}</span>
+                      {categoryName && <span className="muted">{categoryName}</span>}
+                      <span className="muted">{row.listing_status === 'active' ? 'Listing active' : 'Hidden by owner'}</span>
+                    </div>
+                  </td>
+                  <td data-label="Offer"><strong>{offerLabel(row)}</strong></td>
+                  <td data-label="Status">
+                    <div className="cell-stack">
+                      <div><Badge value={review} /></div>
+                      {notes && <span className="muted">Note: {notes}</span>}
+                    </div>
+                  </td>
+                  <td data-label="Action" className="num">
+                    <ListingActions listing={row} review={review} onSubmit={submitReview} busy={busy} />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>}
+
+      {shown.length > 0 && section === 'transactions' && <div className="table-wrap">
+        <table className="data-table">
+          <thead>
+            <tr>
+              <th>Ref</th>
+              <th>Equipment &amp; fees</th>
+              <th>Borrower &amp; owner</th>
+              <th>Schedule &amp; due</th>
+              <th>PayMongo &amp; milestones</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {shown.map(row => {
+              const request = row.equipment_requests || {};
+              const listing = request.equipment_listings || {};
+              const pastDue = row.return_due_at ? new Date(row.return_due_at) < new Date() : false;
+              const overdue = isTransactionOverdue(row);
+              const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
+              const serviceFee = Number(row.service_fee || 0);
+              const paymentStatus = row.payment_status || (request.request_type === 'rent' ? 'unpaid' : 'waived');
+              return (
+                <tr key={row.transaction_id}>
+                  <td data-label="Ref" className="muted">#{row.transaction_id}</td>
+                  <td data-label="Equipment">
+                    <div className="cell-title">{listing.item_name || 'Equipment'}</div>
+                    <div className="cell-sub">{request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</div>
+                    {row.agreed_rental_fee != null && <div className="fee">Rent {peso.format(row.agreed_rental_fee)}</div>}
+                    {serviceFee > 0 && <div className="cell-sub">Maintainer fee: {peso.format(serviceFee)} (5%, min ₱10)</div>}
+                  </td>
+                  <td data-label="Parties">
+                    <div className="cell-stack">
+                      <span><strong>Borrower:</strong> {request.requester?.full_name || 'Borrower'}</span>
+                      <span><strong>Owner:</strong> {listing.owner?.full_name || 'Owner'}</span>
+                    </div>
+                  </td>
+                  <td data-label="Schedule">
+                    <div className="cell-stack">
+                      {request.requested_start_date && <span>{dateRange(request.requested_start_date, request.requested_end_date)}</span>}
+                      <span className="muted">Due {manila(row.return_due_at)}{expiredPickup ? ' (window passed)' : ''}</span>
+                    </div>
+                  </td>
+                  <td data-label="Payment">
+                    <div className="cell-stack muted">
+                      <div><Badge value={paymentStatus} /></div>
+                      {row.paid_at && <span>Paid: {manila(row.paid_at)}</span>}
+                      <span>Deposit: {row.deposit_confirmed_at ? `Confirmed ${manila(row.deposit_confirmed_at)}` : 'Not confirmed yet'}</span>
+                      {row.released_at && <span>Picked up: {manila(row.released_at)}</span>}
+                      {row.returned_at && <span>Returned: {manila(row.returned_at)}</span>}
+                    </div>
+                  </td>
+                  <td data-label="Status"><Badge value={overdue ? 'overdue' : row.transaction_status} /></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>}
+
+      {section === 'transactions' && shown.length > 0 && <p className="timezone-note">All timestamps shown in Asia/Manila.</p>}
+
+      {(currentPage > 0 || hasNext) && <footer>
+        <button disabled={busy || currentPage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>Previous</button>
+        <span>Page {currentPage + 1} of {totalPages}</span>
+        <button disabled={busy || !hasNext} onClick={() => setPage(value => value + 1)}>Next</button>
+      </footer>}
+    </section>
   </main></>;
 }
 
