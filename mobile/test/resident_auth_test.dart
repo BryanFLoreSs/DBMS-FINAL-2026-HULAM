@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_auth.dart';
+import 'package:hulam/resident_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -265,4 +266,182 @@ void main() {
     expect(body['email'], 'marco@example.invalid');
     expect(body['data'], containsPair('full_name', 'Marco Reyes'));
   });
+
+  testWidgets(
+    'Email OTP supports resend code, change email, digit-only 6-char formatting, and verification',
+    (tester) async {
+      final requests = <http.Request>[];
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          authOptions: const AuthClientOptions(
+            authFlowType: AuthFlowType.implicit,
+          ),
+          httpClient: MockClient((request) async {
+            requests.add(request);
+            if (request.url.path == '/auth/v1/otp') {
+              return http.Response(
+                jsonEncode({}),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/auth/v1/verify') {
+              return http.Response(
+                jsonEncode({
+                  'access_token': 'header.payload.signature',
+                  'token_type': 'bearer',
+                  'expires_in': 3600,
+                  'refresh_token': 'refresh-123',
+                  'user': {
+                    'id': '453831b0-1580-4efe-bd04-c8c43171c930',
+                    'aud': 'authenticated',
+                    'role': 'authenticated',
+                    'email': 'ana@example.invalid',
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            return http.Response('{}', 404, request: request);
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: AuthScreen(
+            auth: client.auth,
+            session: null,
+            sessionError: false,
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Email OTP'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'typo@example.invalid',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP code'));
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(1));
+      expect(requests.last.url.path, '/auth/v1/otp');
+      expect(
+        find.textContaining(
+          'We sent a 6-digit OTP code to typo@example.invalid',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Resend code'), findsOneWidget);
+      expect(find.text('Change email'), findsOneWidget);
+
+      await tester.tap(find.text('Resend code'));
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(2));
+      expect(requests.last.url.path, '/auth/v1/otp');
+      expect(
+        find.textContaining(
+          'We sent a new 6-digit OTP code to typo@example.invalid',
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Change email'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.widgetWithText(FilledButton, 'Send OTP code'),
+        findsOneWidget,
+      );
+      expect(
+        find.widgetWithText(TextFormField, '6-digit OTP code'),
+        findsNothing,
+      );
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'ana@example.invalid',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Send OTP code'));
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(3));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, '6-digit OTP code'),
+        '12a34b5678',
+      );
+      await tester.pump();
+      final otpField = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, '6-digit OTP code'),
+      );
+      expect(otpField.controller!.text, '123456');
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Verify OTP'));
+      await tester.pump(const Duration(milliseconds: 950));
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(4));
+      expect(requests.last.url.path, '/auth/v1/verify');
+      expect(jsonDecode(requests.last.body), containsPair('token', '123456'));
+    },
+  );
+
+  testWidgets(
+    'AuthScreen stacks OAuth buttons and preserves >=48dp touch targets at 1.6x text scale',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: AuthScreen(
+            auth: client.auth,
+            session: null,
+            sessionError: false,
+            onResetPassword: (_) async {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final google = find.widgetWithText(OutlinedButton, 'Google');
+      final facebook = find.widgetWithText(OutlinedButton, 'Facebook');
+      expect(google, findsOneWidget);
+      expect(facebook, findsOneWidget);
+
+      final googleRect = tester.getRect(google);
+      final facebookRect = tester.getRect(facebook);
+      expect(googleRect.height, greaterThanOrEqualTo(48));
+      expect(facebookRect.height, greaterThanOrEqualTo(48));
+      expect(facebookRect.top, greaterThan(googleRect.bottom));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

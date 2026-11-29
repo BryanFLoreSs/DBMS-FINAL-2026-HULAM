@@ -116,15 +116,18 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
   @override
   Widget build(BuildContext context) {
     if (_loading) {
-      return const Scaffold(
+      return Scaffold(
         body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ResidentBrandMark(size: 56),
-              SizedBox(height: HulamSpace.lg),
-              CircularProgressIndicator(),
-            ],
+          child: Semantics(
+            label: 'Loading account status',
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ResidentBrandMark(size: 56),
+                SizedBox(height: HulamSpace.lg),
+                CircularProgressIndicator(),
+              ],
+            ),
           ),
         ),
       );
@@ -359,8 +362,8 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                         ),
                       ],
                       const SizedBox(height: HulamSpace.xl),
-                      SizedBox(
-                        height: 48,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
                         child: FilledButton.icon(
                           onPressed: _uploading
                               ? null
@@ -383,8 +386,8 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                         ),
                       ),
                       const SizedBox(height: HulamSpace.sm),
-                      SizedBox(
-                        height: 48,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton.icon(
                           onPressed: _uploading
                               ? null
@@ -395,8 +398,8 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                       ),
                       if (_uploadedThisSession && !_uploading) ...[
                         const SizedBox(height: HulamSpace.sm),
-                        SizedBox(
-                          height: 48,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
                           child: TextButton(
                             onPressed: () => Navigator.pop(context, true),
                             child: const Text('Back to HULAM'),
