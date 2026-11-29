@@ -341,6 +341,87 @@ void main() {
       expect(find.text('GCash payment pending'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'cancelled Handover Pass hides upcoming return step, shows failed GCash chip, and stacks meta cards at 1.6x text',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async => _jsonResponse(request, {})),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final cancelledPass = HandoverPassData.fromRow({
+        'request_id': 94,
+        'request_type': 'borrow',
+        'request_status': 'cancelled',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'equipment_transactions': [],
+        'equipment_listings': {'item_name': 'Extension Cord'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: cancelledPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Closed · Request cancelled'), findsOneWidget);
+      expect(find.text('4. Mark returned'), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      final failedPaymongoPass = HandoverPassData.fromRow({
+        'request_id': 95,
+        'request_type': 'rent',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'deposit_confirmed_at': null,
+            'return_due_at': '2026-11-29T15:59:00Z',
+            'agreed_rental_fee': 300,
+            'service_fee': 15,
+            'payment_status': 'failed',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Pressure Washer'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            key: const ValueKey('failed-pay'),
+            client: client,
+            initialData: failedPaymongoPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('GCash payment failed — try again'), findsOneWidget);
+      expect(find.text('Pay ₱315 via GCash (PayMongo)'), findsOneWidget);
+    },
+  );
 }
 
 http.Response _jsonResponse(

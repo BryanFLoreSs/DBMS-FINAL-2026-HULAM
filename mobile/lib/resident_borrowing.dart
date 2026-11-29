@@ -114,6 +114,15 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
         },
       );
       if (mounted) Navigator.pop(context, true);
+    } on PostgrestException catch (error) {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+          _error = error.code == '42501'
+              ? 'Verify your Barangay 10 ID before creating a listing.'
+              : 'Could not create the listing. Try again.';
+        });
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -314,6 +323,9 @@ class BrowseBorrowListings extends StatefulWidget {
     this.onRequestSent,
     this.appBarActions,
     this.showBrandHeader = false,
+    this.isVerified = true,
+    this.hasIdDocument = true,
+    this.onVerifyId,
   });
 
   final SupabaseClient client;
@@ -323,6 +335,9 @@ class BrowseBorrowListings extends StatefulWidget {
   final VoidCallback? onRequestSent;
   final List<Widget>? appBarActions;
   final bool showBrandHeader;
+  final bool isVerified;
+  final bool hasIdDocument;
+  final VoidCallback? onVerifyId;
 
   @override
   State<BrowseBorrowListings> createState() => _BrowseBorrowListingsState();
@@ -454,6 +469,9 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
           dateLabel: _dateLabel(context),
           days: _days,
           coverPhotoFuture: _coverPhotoFor(listing['listing_id'] as int),
+          isVerified: widget.isVerified,
+          hasIdDocument: widget.hasIdDocument,
+          onVerifyId: widget.onVerifyId,
           submit: () => _send(listing),
         ),
       ),
@@ -480,9 +498,11 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
       );
       return null;
     } on PostgrestException catch (error) {
-      return error.code == 'P0001'
-          ? error.message
-          : 'Could not send the request. Try again.';
+      if (error.code == 'P0001') return error.message;
+      if (error.code == '42501') {
+        return 'Verify your Barangay 10 ID before sending a request.';
+      }
+      return 'Could not send the request. Try again.';
     } catch (_) {
       return 'Could not send the request. Check your connection and try again.';
     }
@@ -1157,6 +1177,9 @@ class _ProductPage extends StatefulWidget {
     required this.dateLabel,
     required this.days,
     this.coverPhotoFuture,
+    this.isVerified = true,
+    this.hasIdDocument = true,
+    this.onVerifyId,
     required this.submit,
   });
 
@@ -1166,6 +1189,9 @@ class _ProductPage extends StatefulWidget {
   final String dateLabel;
   final int days;
   final Future<String?>? coverPhotoFuture;
+  final bool isVerified;
+  final bool hasIdDocument;
+  final VoidCallback? onVerifyId;
   final Future<String?> Function() submit;
 
   @override
@@ -1608,61 +1634,119 @@ class _ProductPageState extends State<_ProductPage> {
                             ],
                           ),
                           const SizedBox(height: HulamSpace.sm),
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 50),
-                            child: FilledButton(
-                              onPressed: _sending ? null : _review,
+                          if (!widget.isVerified) ...[
+                            Container(
+                              padding: const EdgeInsets.all(HulamSpace.sm + 2),
+                              decoration: BoxDecoration(
+                                color: status.background[HulamTone.attention],
+                                borderRadius: BorderRadius.circular(
+                                  HulamRadius.sm,
+                                ),
+                              ),
                               child: Row(
-                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  if (_sending) ...[
-                                    const SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2.5,
-                                      ),
-                                    ),
-                                    const SizedBox(width: HulamSpace.sm),
-                                  ],
-                                  Flexible(
+                                  Icon(
+                                    Icons.verified_user_outlined,
+                                    size: 16,
+                                    color:
+                                        status.foreground[HulamTone.attention],
+                                  ),
+                                  const SizedBox(width: HulamSpace.xs + 2),
+                                  Expanded(
                                     child: Text(
-                                      _sending
-                                          ? 'Sending…'
-                                          : _rent
-                                          ? (_total != null
-                                                ? 'Request · $_total'
-                                                : 'Request to rent')
-                                          : 'Request to borrow',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      widget.hasIdDocument
+                                          ? 'Your Barangay 10 ID is under admin review. Requests unlock once approved.'
+                                          : 'Verify your Barangay 10 ID before requesting equipment.',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color:
+                                                status.foreground[HulamTone
+                                                    .attention],
+                                            fontWeight: FontWeight.w600,
+                                          ),
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                          ),
-                          const SizedBox(height: HulamSpace.sm),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                size: 14,
-                                color: colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  _rent
-                                      ? 'No charge today · Pay via GCash or at pickup after approval'
-                                      : 'Free to request · Owner confirms first · Deposit in person',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
+                            const SizedBox(height: HulamSpace.sm),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 50),
+                              child: FilledButton.icon(
+                                onPressed: widget.onVerifyId == null
+                                    ? null
+                                    : () {
+                                        Navigator.pop(context, false);
+                                        widget.onVerifyId!();
+                                      },
+                                icon: const Icon(Icons.verified_user_outlined),
+                                label: Text(
+                                  widget.onVerifyId == null
+                                      ? 'Verification required'
+                                      : (widget.hasIdDocument
+                                            ? 'Update Barangay ID'
+                                            : 'Upload Barangay ID'),
                                 ),
                               ),
-                            ],
-                          ),
+                            ),
+                          ] else ...[
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 50),
+                              child: FilledButton(
+                                onPressed: _sending ? null : _review,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_sending) ...[
+                                      const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                      const SizedBox(width: HulamSpace.sm),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        _sending
+                                            ? 'Sending…'
+                                            : _rent
+                                            ? (_total != null
+                                                  ? 'Request · $_total'
+                                                  : 'Request to rent')
+                                            : 'Request to borrow',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: HulamSpace.sm),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.shield_outlined,
+                                  size: 14,
+                                  color: colors.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    _rent
+                                        ? 'No charge today · Pay via GCash or at pickup after approval'
+                                        : 'Free to request · Owner confirms first · Deposit in person',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
                     ),
