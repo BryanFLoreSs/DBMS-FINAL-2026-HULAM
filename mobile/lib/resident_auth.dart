@@ -57,9 +57,14 @@ class _AuthScreenState extends State<AuthScreen> {
           HulamStep('Checking your email', Icons.alternate_email),
           HulamStep('Sending the reset link', Icons.outgoing_mail),
         ]
-      : _otpMode
+      : _otpMode && !_otpSent
       ? const [
           HulamStep('Checking your email', Icons.alternate_email),
+          HulamStep('Sending one-time code', Icons.outgoing_mail),
+        ]
+      : _otpMode
+      ? const [
+          HulamStep('Checking your code', Icons.pin_outlined),
           HulamStep('Verifying one-time code', Icons.mark_email_read_outlined),
         ]
       : _creatingAccount
@@ -102,6 +107,48 @@ class _AuthScreenState extends State<AuthScreen> {
     } catch (_) {
       if (!mounted) return;
       setState(() {
+        _error = 'Check your connection and try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _resendOtp() async {
+    final auth = widget.auth;
+    if (_busy || auth == null) return;
+    final email = _email.text.trim();
+    if (!_emailLooksValid(email)) {
+      setState(() {
+        _error = 'Enter a full email address, like name@example.com.';
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+      _failed = false;
+    });
+    try {
+      await auth.signInWithOtp(email: email);
+      if (!mounted) return;
+      setState(() {
+        _notice =
+            'We sent a new 6-digit OTP code to $email via Resend. Enter it below to sign in.';
+      });
+    } on AuthException {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _shake++;
+        _error = 'Could not resend the OTP code. Wait a moment and try again.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _shake++;
         _error = 'Check your connection and try again.';
       });
     } finally {
@@ -390,16 +437,15 @@ class _AuthScreenState extends State<AuthScreen> {
                                         _otpSent = false;
                                         _otpCode.clear();
                                         _password.clear();
+                                        _step = null;
+                                        _failed = false;
                                         _error = null;
                                         _notice = null;
                                       }),
                                 style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
+                                  minimumSize: const Size(48, 44),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: HulamSpace.xs,
-                                    vertical: HulamSpace.xs,
                                   ),
                                 ),
                                 child: Text(
@@ -414,20 +460,59 @@ class _AuthScreenState extends State<AuthScreen> {
                                           _resettingPassword = true;
                                           _fullName.clear();
                                           _password.clear();
+                                          _step = null;
+                                          _failed = false;
                                           _error = null;
                                           _notice = null;
                                         }),
                                   style: TextButton.styleFrom(
-                                    visualDensity: VisualDensity.compact,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
+                                    minimumSize: const Size(48, 44),
                                     padding: const EdgeInsets.symmetric(
                                       horizontal: HulamSpace.xs,
-                                      vertical: HulamSpace.xs,
                                     ),
                                   ),
                                   child: const Text('Forgot password?'),
                                 ),
+                            ],
+                          ),
+                        if (session == null &&
+                            configured &&
+                            _otpMode &&
+                            _otpSent)
+                          Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: HulamSpace.xs,
+                            children: [
+                              TextButton(
+                                onPressed: _busy ? null : _resendOtp,
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: HulamSpace.xs,
+                                  ),
+                                ),
+                                child: const Text('Resend code'),
+                              ),
+                              TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => setState(() {
+                                        _otpSent = false;
+                                        _otpCode.clear();
+                                        _step = null;
+                                        _failed = false;
+                                        _error = null;
+                                        _notice = null;
+                                      }),
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: HulamSpace.xs,
+                                  ),
+                                ),
+                                child: const Text('Change email'),
+                              ),
                             ],
                           ),
                         // Progress and messages grow into place instead of jumping.
@@ -482,8 +567,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                         const SizedBox(height: HulamSpace.md),
-                        SizedBox(
-                          height: 48,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
                           child: FilledButton(
                             onPressed: _busy || !configured || _celebrate
                                 ? null
@@ -517,41 +602,63 @@ class _AuthScreenState extends State<AuthScreen> {
                             !_resettingPassword &&
                             !_otpMode) ...[
                           const SizedBox(height: HulamSpace.md),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 44,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _signInWithProvider(
-                                            OAuthProvider.google,
-                                          ),
-                                    icon: const Icon(
-                                      Icons.g_mobiledata,
-                                      size: 22,
-                                    ),
-                                    label: const Text('Google'),
-                                  ),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final textScale = MediaQuery.textScalerOf(context)
+                                  .scale(1);
+                              final stackOAuth =
+                                  textScale >= 1.35 ||
+                                  constraints.maxWidth < 280;
+                              final googleButton = ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
                                 ),
-                              ),
-                              const SizedBox(width: HulamSpace.sm),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 44,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _signInWithProvider(
-                                            OAuthProvider.facebook,
-                                          ),
-                                    icon: const Icon(Icons.facebook, size: 18),
-                                    label: const Text('Facebook'),
+                                child: OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _signInWithProvider(
+                                          OAuthProvider.google,
+                                        ),
+                                  icon: const Icon(
+                                    Icons.g_mobiledata,
+                                    size: 22,
                                   ),
+                                  label: const Text('Google'),
                                 ),
-                              ),
-                            ],
+                              );
+                              final facebookButton = ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _signInWithProvider(
+                                          OAuthProvider.facebook,
+                                        ),
+                                  icon: const Icon(Icons.facebook, size: 18),
+                                  label: const Text('Facebook'),
+                                ),
+                              );
+                              if (stackOAuth) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    googleButton,
+                                    const SizedBox(height: HulamSpace.sm),
+                                    facebookButton,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: googleButton),
+                                  const SizedBox(width: HulamSpace.sm),
+                                  Expanded(child: facebookButton),
+                                ],
+                              );
+                            },
                           ),
                         ],
                         if (session == null && configured) ...[
@@ -561,8 +668,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             color: colors.outlineVariant.withValues(alpha: 0.7),
                           ),
                           const SizedBox(height: HulamSpace.md),
-                          SizedBox(
-                            height: 48,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
                             child: OutlinedButton(
                               onPressed: _busy
                                   ? null
@@ -579,6 +686,8 @@ class _AuthScreenState extends State<AuthScreen> {
                                       _fullName.clear();
                                       _password.clear();
                                       _form.currentState?.reset();
+                                      _step = null;
+                                      _failed = false;
                                       _error = null;
                                       _notice = null;
                                     }),
@@ -662,6 +771,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _email,
               enabled: !_busy,
+              readOnly: _otpMode && _otpSent,
               decoration: InputDecoration(
                 labelText: 'Email',
                 prefixIcon: const Icon(Icons.mail_outline),
@@ -684,10 +794,12 @@ class _AuthScreenState extends State<AuthScreen> {
                 ),
               ),
               keyboardType: TextInputType.emailAddress,
-              textInputAction: _resettingPassword
+              textInputAction: _resettingPassword || (_otpMode && !_otpSent)
                   ? TextInputAction.done
                   : TextInputAction.next,
-              onFieldSubmitted: _resettingPassword ? (_) => _submit() : null,
+              onFieldSubmitted: _resettingPassword || (_otpMode && !_otpSent)
+                  ? (_) => _submit()
+                  : null,
               autofillHints: const [AutofillHints.username],
               validator: (value) {
                 final email = value?.trim() ?? '';
@@ -705,13 +817,19 @@ class _AuthScreenState extends State<AuthScreen> {
                 enabled: !_busy,
                 decoration: const InputDecoration(
                   labelText: '6-digit OTP code',
+                  helperText: 'Check spam if you do not see the code.',
                   prefixIcon: Icon(Icons.pin_outlined),
                 ),
                 keyboardType: TextInputType.number,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(6),
+                ],
+                autofillHints: const [AutofillHints.oneTimeCode],
                 textInputAction: TextInputAction.done,
                 validator: (value) {
                   final code = value?.trim() ?? '';
-                  if (code.length < 6) {
+                  if (code.length != 6) {
                     return 'Enter the 6-digit code from your email.';
                   }
                   return null;
@@ -832,7 +950,7 @@ class _ButtonLabel extends StatelessWidget {
               )
             : const SizedBox.shrink(),
       ),
-      Text(label),
+      Flexible(child: Text(label, textAlign: TextAlign.center)),
     ],
   );
 }
