@@ -6,8 +6,12 @@ import {
   canManageAccounts,
   filterAccounts,
   filterTransactions,
+  isTransactionOverdue,
   offerLabel,
   reviewOf,
+  searchAccounts,
+  searchListings,
+  searchTransactions,
 } from './admin_helpers.js';
 import './style.css';
 
@@ -178,6 +182,7 @@ function ListingActions({ listing, review, onSubmit, busy }) {
   const [mode, setMode] = useState('idle');
   const [notes, setNotes] = useState('');
   const [noteError, setNoteError] = useState('');
+  const errorId = `listing-note-error-${listing.listing_id}`;
 
   function reset() {
     setMode('idle');
@@ -200,10 +205,22 @@ function ListingActions({ listing, review, onSubmit, busy }) {
     if (review === 'pending') {
       return (
         <div className="table-actions">
-          <button type="button" className="primary compact" disabled={busy} onClick={() => onSubmit(listing, 'approved', '')}>
+          <button
+            type="button"
+            className="primary compact"
+            disabled={busy}
+            aria-label={`Approve ${listing.item_name}`}
+            onClick={() => onSubmit(listing, 'approved', '')}
+          >
             Approve
           </button>
-          <button type="button" className="danger compact" disabled={busy} onClick={() => { setMode('reject'); setNoteError(''); }}>
+          <button
+            type="button"
+            className="danger compact"
+            disabled={busy}
+            aria-label={`Reject ${listing.item_name}`}
+            onClick={() => { setMode('reject'); setNoteError(''); }}
+          >
             Reject
           </button>
         </div>
@@ -211,7 +228,13 @@ function ListingActions({ listing, review, onSubmit, busy }) {
     }
     return (
       <div className="table-actions">
-        <button type="button" className="quiet compact" disabled={busy} onClick={() => { setMode('change'); setNoteError(''); }}>
+        <button
+          type="button"
+          className="quiet compact"
+          disabled={busy}
+          aria-label={`Change review for ${listing.item_name}`}
+          onClick={() => { setMode('change'); setNoteError(''); }}
+        >
           Change
         </button>
       </div>
@@ -221,6 +244,12 @@ function ListingActions({ listing, review, onSubmit, busy }) {
   return (
     <form
       className="inline-review"
+      onKeyDown={event => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          reset();
+        }
+      }}
       onSubmit={event => {
         event.preventDefault();
         handleDecision('rejected');
@@ -230,7 +259,9 @@ function ListingActions({ listing, review, onSubmit, busy }) {
         type="text"
         name="notes"
         placeholder={mode === 'reject' ? 'Reason for rejection (required)' : 'Note (required to reject)'}
-        aria-label="Review note"
+        aria-label={`Review note for ${listing.item_name}`}
+        aria-invalid={Boolean(noteError) || undefined}
+        aria-describedby={noteError ? errorId : undefined}
         value={notes}
         onChange={event => {
           setNotes(event.target.value);
@@ -239,10 +270,16 @@ function ListingActions({ listing, review, onSubmit, busy }) {
         disabled={busy}
         autoFocus
       />
-      {noteError && <span className="field-error">{noteError}</span>}
+      {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
       <div className="table-actions">
         {mode === 'change' && (
-          <button type="button" className="primary compact" disabled={busy} onClick={() => handleDecision('approved')}>
+          <button
+            type="button"
+            className="primary compact"
+            disabled={busy}
+            aria-label={`Approve ${listing.item_name}`}
+            onClick={() => handleDecision('approved')}
+          >
             Approve
           </button>
         )}
@@ -254,6 +291,122 @@ function ListingActions({ listing, review, onSubmit, busy }) {
         </button>
       </div>
     </form>
+  );
+}
+
+function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus, onToggleWebAdmin }) {
+  const [rejecting, setRejecting] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [noteError, setNoteError] = useState('');
+
+  const isActive = account.account_status === 'active';
+  const isWebAdminRow = account.account_role === 'web_admin';
+  const vStatus = account.verification_status || 'verified';
+  const errorId = `id-reject-error-${account.user_id}`;
+
+  function reset() {
+    setRejecting(false);
+    setNotes('');
+    setNoteError('');
+  }
+
+  function submitRejection(event) {
+    event.preventDefault();
+    const trimmed = notes.trim();
+    if (!trimmed) {
+      setNoteError('Enter a rejection reason.');
+      return;
+    }
+    setNoteError('');
+    onRejectId(account, trimmed);
+    reset();
+  }
+
+  if (rejecting) {
+    return (
+      <form
+        className="inline-review"
+        onKeyDown={event => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            reset();
+          }
+        }}
+        onSubmit={submitRejection}
+      >
+        <input
+          type="text"
+          name="verificationNotes"
+          placeholder="Reason for rejecting Barangay ID (required)"
+          aria-label={`Rejection reason for ${account.full_name}'s Barangay ID`}
+          aria-invalid={Boolean(noteError) || undefined}
+          aria-describedby={noteError ? errorId : undefined}
+          value={notes}
+          onChange={event => {
+            setNotes(event.target.value);
+            if (noteError && event.target.value.trim()) setNoteError('');
+          }}
+          disabled={busy}
+          autoFocus
+        />
+        {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
+        <div className="table-actions">
+          <button type="submit" className="danger-solid compact" disabled={busy}>
+            Confirm reject
+          </button>
+          <button type="button" className="quiet compact" disabled={busy} onClick={reset}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <div className="table-actions">
+      {vStatus !== 'verified' && (
+        <button
+          type="button"
+          disabled={busy}
+          className="compact primary"
+          aria-label={`Verify Barangay ID for ${account.full_name}`}
+          onClick={() => onVerifyId(account)}
+        >
+          Verify ID
+        </button>
+      )}
+      {vStatus === 'pending' && (
+        <button
+          type="button"
+          disabled={busy}
+          className="compact danger"
+          aria-label={`Reject Barangay ID for ${account.full_name}`}
+          onClick={() => { setRejecting(true); setNoteError(''); }}
+        >
+          Reject ID
+        </button>
+      )}
+      {!isWebAdminRow && (
+        <button
+          type="button"
+          disabled={busy}
+          className={`compact ${isActive ? 'quiet' : 'primary'}`}
+          aria-label={`${isActive ? 'Deactivate' : 'Activate'} ${account.full_name}`}
+          onClick={() => onToggleStatus(account)}
+        >
+          {isActive ? 'Deactivate' : 'Activate'}
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={busy}
+        className="compact quiet"
+        aria-label={isWebAdminRow ? `Revoke Web Admin from ${account.full_name}` : `Make ${account.full_name} a Web Admin`}
+        onClick={() => onToggleWebAdmin(account)}
+      >
+        {isWebAdminRow ? 'Revoke Web Admin' : 'Make Web Admin'}
+      </button>
+    </div>
   );
 }
 
@@ -358,7 +511,7 @@ function readAdminPrefs() {
       accountFilter: ['all', 'pending_id', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
         ? parsed.accountFilter
         : 'all',
-      txFilter: ['all', 'attention', 'completed'].includes(parsed.txFilter)
+      txFilter: ['all', 'attention', 'overdue', 'unpaid', 'completed'].includes(parsed.txFilter)
         ? parsed.txFilter
         : 'all',
     };
@@ -404,6 +557,7 @@ function App() {
   const [listingFilter, setListingFilter] = useState(initialPrefs.listingFilter || 'pending');
   const [accountFilter, setAccountFilter] = useState(initialPrefs.accountFilter || 'all');
   const [txFilter, setTxFilter] = useState(initialPrefs.txFilter || 'all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [categoryNames, setCategoryNames] = useState({});
   const [feeSummary, setFeeSummary] = useState(null);
   const [rows, setRows] = useState([]);
@@ -519,6 +673,7 @@ function App() {
     if (name === section) return;
     setRows([]);
     setNotice('');
+    setSearchQuery('');
     setSection(name);
     setPage(0);
   }
@@ -585,26 +740,28 @@ function App() {
     }
   }
 
-  function reviewResidentId(account, decision) {
-    let notes = '';
-    if (decision === 'rejected') {
-      const entered = window.prompt(`Enter reason for rejecting ${account.full_name}'s Barangay ID:`);
-      if (entered == null) return;
-      notes = entered.trim();
-      if (!notes) {
-        setError('A rejection reason is required to reject a Barangay ID.');
-        return;
-      }
-    } else if (!window.confirm(`Verify ${account.full_name} as a Barangay 10 resident?`)) {
+  function verifyResidentId(account) {
+    if (!window.confirm(`Verify ${account.full_name} as a Barangay 10 resident?`)) {
       return;
     }
     perform(() => client.rpc('review_resident_verification', {
       target_user_id: account.user_id,
-      decision,
-      notes: notes || null,
-    }), decision === 'verified'
-      ? `${account.full_name}'s Barangay ID is now verified.`
-      : `${account.full_name}'s Barangay ID was rejected.`);
+      decision: 'verified',
+      notes: null,
+    }), `${account.full_name}'s Barangay ID is now verified.`);
+  }
+
+  function rejectResidentId(account, notes) {
+    const trimmed = notes.trim();
+    if (!trimmed) {
+      setError('A rejection reason is required to reject a Barangay ID.');
+      return;
+    }
+    perform(() => client.rpc('review_resident_verification', {
+      target_user_id: account.user_id,
+      decision: 'rejected',
+      notes: trimmed,
+    }), `${account.full_name}'s Barangay ID was rejected.`);
   }
 
   function submitReview(listing, outcome, notes) {
@@ -662,15 +819,24 @@ function App() {
   const webAdminCount = section === 'accounts' ? rows.filter(row => row.account_role === 'web_admin').length : 0;
   const activeAccounts = section === 'accounts' ? rows.filter(row => row.account_status === 'active').length : 0;
   const inactiveAccounts = section === 'accounts' ? rows.length - activeAccounts : 0;
-  const accountRows = section === 'accounts' ? filterAccounts(rows, accountFilter) : rows;
+  const accountRows = section === 'accounts'
+    ? searchAccounts(filterAccounts(rows, accountFilter), searchQuery)
+    : rows;
 
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
-  const listingRows = section === 'listings' && listingFilter === 'pending'
+  const baseListings = section === 'listings' && listingFilter === 'pending'
     ? rows.filter(row => reviewOf(row) === 'pending') : rows;
+  const listingRows = section === 'listings'
+    ? searchListings(baseListings, searchQuery, categoryNames)
+    : rows;
 
   const txAttentionCount = section === 'transactions' ? rows.filter(row => row.transaction_status !== 'returned').length : 0;
+  const txOverdueCount = section === 'transactions' ? rows.filter(row => isTransactionOverdue(row)).length : 0;
+  const txUnpaidCount = section === 'transactions' ? filterTransactions(rows, 'unpaid').length : 0;
   const txCompletedCount = section === 'transactions' ? rows.length - txAttentionCount : 0;
-  const txRows = section === 'transactions' ? filterTransactions(rows, txFilter) : rows;
+  const txRows = section === 'transactions'
+    ? searchTransactions(filterTransactions(rows, txFilter), searchQuery)
+    : rows;
 
   function exportTransactionsCsv() {
     const csv = buildTransactionsCsv(txRows);
@@ -692,15 +858,40 @@ function App() {
       ? accountRows
       : txRows;
   const hasNext = section === 'listings' ? listingRows.length > (page + 1) * PAGE_SIZE : rows.length === PAGE_SIZE;
-  const emptyText = {
-    accounts: accountFilter === 'all'
-      ? 'No resident or web admin accounts yet.'
-      : accountFilter === 'web_admin'
-        ? 'No web admin accounts on this page.'
-        : `No ${accountFilter} accounts on this page.`,
-    listings: listingFilter === 'pending' ? 'No listings are waiting for review.' : 'No listings yet.',
-    transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions on this page.',
+  const trimmedSearch = searchQuery.trim();
+  const hasActiveFilters = Boolean(trimmedSearch) || (
+    section === 'accounts'
+      ? accountFilter !== 'all'
+      : section === 'listings'
+        ? listingFilter !== 'pending'
+        : txFilter !== 'all'
+  );
+  const searchMeta = {
+    accounts: { label: 'Search accounts', placeholder: 'Search name, #ID, role, or ID status…' },
+    listings: { label: 'Search listings', placeholder: 'Search equipment, owner, category, or #ID…' },
+    transactions: { label: 'Search transactions', placeholder: 'Search #ref, equipment, borrower, or owner…' },
   }[section];
+  const emptyText = trimmedSearch
+    ? `No ${section} match "${trimmedSearch}".`
+    : {
+        accounts: accountFilter === 'all'
+          ? 'No resident or web admin accounts yet.'
+          : accountFilter === 'web_admin'
+            ? 'No web admin accounts on this page.'
+            : accountFilter === 'pending_id'
+              ? 'No accounts with pending Barangay IDs on this page.'
+              : `No ${accountFilter} accounts on this page.`,
+        listings: listingFilter === 'pending' ? 'No listings are waiting for review.' : 'No listings yet.',
+        transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions on this page.',
+      }[section];
+
+  function clearFilters() {
+    setSearchQuery('');
+    setPage(0);
+    if (section === 'accounts') setAccountFilter('all');
+    else if (section === 'listings') setListingFilter('pending');
+    else setTxFilter('all');
+  }
 
   return <><a className="skip-link" href="#records">Skip to records</a><main>
     <header className="topbar">
@@ -741,6 +932,10 @@ function App() {
           All{busy ? '' : ` (${rows.length})`}</button>
         <button aria-pressed={txFilter === 'attention'} onClick={() => setTxFilter('attention')}>
           Needs attention{busy ? '' : ` (${txAttentionCount})`}</button>
+        <button aria-pressed={txFilter === 'overdue'} onClick={() => setTxFilter('overdue')}>
+          Overdue{busy ? '' : ` (${txOverdueCount})`}</button>
+        <button aria-pressed={txFilter === 'unpaid'} onClick={() => setTxFilter('unpaid')}>
+          Unpaid{busy ? '' : ` (${txUnpaidCount})`}</button>
         <button aria-pressed={txFilter === 'completed'} onClick={() => setTxFilter('completed')}>
           Completed{busy ? '' : ` (${txCompletedCount})`}</button>
       </div>
@@ -751,16 +946,67 @@ function App() {
       )}
     </div>}
 
+    <div className="search-row">
+      <label className="sr-only" htmlFor="admin-search">{searchMeta.label}</label>
+      <div className="search-field">
+        <svg className="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" />
+        </svg>
+        <input
+          id="admin-search"
+          type="search"
+          value={searchQuery}
+          placeholder={searchMeta.placeholder}
+          onChange={event => {
+            setSearchQuery(event.target.value);
+            setPage(0);
+          }}
+        />
+        {searchQuery && (
+          <button
+            type="button"
+            className="quiet compact search-clear"
+            aria-label="Clear search"
+            onClick={() => {
+              setSearchQuery('');
+              setPage(0);
+            }}
+          >
+            Clear
+          </button>
+        )}
+      </div>
+      {!busy && trimmedSearch && (
+        <span className="muted search-count" role="status">
+          {shown.length} result{shown.length === 1 ? '' : 's'}
+        </span>
+      )}
+    </div>
+
     {messages}
     {busy && <p role="status" className="sr-only">Loading…</p>}
     {busy && !shown.length && <div className="list-surface" aria-hidden="true">
       {[0, 1, 2, 3].map(key => <div key={key} className="skeleton-row"><span /><span /><span /></div>)}
+    </div>}
+    {!busy && error && !shown.length && <div className="empty">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" />
+      </svg>
+      <p>Could not load {section} right now.</p>
+      <button type="button" className="primary compact" onClick={() => { setNotice(''); setRefresh(value => value + 1); }}>
+        Retry
+      </button>
     </div>}
     {!busy && !error && !shown.length && <div className="empty">
       <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 7h16M4 12h16M4 17h10" />
       </svg>
       <p>{emptyText}</p>
+      {hasActiveFilters && (
+        <button type="button" className="quiet compact" onClick={clearFilters}>
+          Clear search &amp; filters
+        </button>
+      )}
     </div>}
 
     {shown.length > 0 && section === 'accounts' && isSystemAdmin && <div className="table-wrap" id="records" tabIndex={-1} aria-busy={busy || undefined}>
@@ -776,8 +1022,6 @@ function App() {
         </thead>
         <tbody>
           {shown.map(row => {
-            const isActive = row.account_status === 'active';
-            const isWebAdminRow = row.account_role === 'web_admin';
             const vStatus = row.verification_status || 'verified';
             const vBadge = vStatus === 'verified' ? 'verified' : vStatus === 'rejected' ? 'rejected_id' : 'pending_id';
             return (
@@ -791,7 +1035,13 @@ function App() {
                   <div className="cell-stack">
                     <div><Badge value={vBadge} /></div>
                     {row.id_document_path && (
-                      <button type="button" className="compact quiet" disabled={busy} onClick={() => openResidentId(row)}>
+                      <button
+                        type="button"
+                        className="compact quiet"
+                        disabled={busy}
+                        aria-label={`View Barangay ID for ${row.full_name}`}
+                        onClick={() => openResidentId(row)}
+                      >
                         View ID
                       </button>
                     )}
@@ -800,42 +1050,14 @@ function App() {
                 </td>
                 <td data-label="Status"><Badge value={row.account_status} /></td>
                 <td data-label="Actions" className="num">
-                  <div className="table-actions">
-                    {vStatus !== 'verified' && (
-                      <button
-                        disabled={busy}
-                        className="compact primary"
-                        onClick={() => reviewResidentId(row, 'verified')}
-                      >
-                        Verify ID
-                      </button>
-                    )}
-                    {vStatus === 'pending' && (
-                      <button
-                        disabled={busy}
-                        className="compact danger"
-                        onClick={() => reviewResidentId(row, 'rejected')}
-                      >
-                        Reject ID
-                      </button>
-                    )}
-                    {!isWebAdminRow && (
-                      <button
-                        disabled={busy}
-                        className={`compact ${isActive ? 'quiet' : 'primary'}`}
-                        onClick={() => toggleAccount(row)}
-                      >
-                        {isActive ? 'Deactivate' : 'Activate'}
-                      </button>
-                    )}
-                    <button
-                      disabled={busy}
-                      className="compact quiet"
-                      onClick={() => toggleWebAdmin(row)}
-                    >
-                      {isWebAdminRow ? 'Revoke Web Admin' : 'Make Web Admin'}
-                    </button>
-                  </div>
+                  <AccountActions
+                    account={row}
+                    busy={busy}
+                    onVerifyId={verifyResidentId}
+                    onRejectId={rejectResidentId}
+                    onToggleStatus={toggleAccount}
+                    onToggleWebAdmin={toggleWebAdmin}
+                  />
                 </td>
               </tr>
             );
@@ -933,8 +1155,8 @@ function App() {
           {shown.map(row => {
             const request = row.equipment_requests || {};
             const listing = request.equipment_listings || {};
-            const pastDue = new Date(row.return_due_at) < new Date();
-            const overdue = row.transaction_status === 'released' && pastDue;
+            const pastDue = row.return_due_at ? new Date(row.return_due_at) < new Date() : false;
+            const overdue = isTransactionOverdue(row);
             const expiredPickup = row.transaction_status === 'awaiting_release' && pastDue;
             const serviceFee = Number(row.service_fee || 0);
             const paymentStatus = row.payment_status || (request.request_type === 'rent' ? 'unpaid' : 'waived');

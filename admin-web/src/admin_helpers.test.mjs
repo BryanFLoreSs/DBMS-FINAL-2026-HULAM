@@ -7,7 +7,11 @@ import {
   csvEscape,
   filterAccounts,
   filterTransactions,
+  isTransactionOverdue,
   reviewOf,
+  searchAccounts,
+  searchListings,
+  searchTransactions,
 } from './admin_helpers.js';
 
 test('RBAC role predicates distinguish System Admin, Web Admin, and Resident', () => {
@@ -34,16 +38,107 @@ test('filterAccounts filters by pending_id, web_admin, active, inactive, and all
   assert.deepEqual(filterAccounts(sample, 'inactive').map(r => r.user_id), [3]);
 });
 
-test('filterTransactions splits attention vs completed rows', () => {
+test('filterTransactions splits attention, overdue, unpaid, and completed rows', () => {
+  const now = new Date('2026-11-29T00:00:00Z');
   const sample = [
-    { transaction_id: 10, transaction_status: 'awaiting_release' },
-    { transaction_id: 11, transaction_status: 'released' },
-    { transaction_id: 12, transaction_status: 'returned' },
+    {
+      transaction_id: 10,
+      transaction_status: 'awaiting_release',
+      payment_status: 'unpaid',
+      return_due_at: '2026-11-30T15:59:00Z',
+      equipment_requests: { request_type: 'rent' },
+    },
+    {
+      transaction_id: 11,
+      transaction_status: 'released',
+      payment_status: 'paid',
+      return_due_at: '2026-11-28T15:59:00Z',
+      equipment_requests: { request_type: 'rent' },
+    },
+    {
+      transaction_id: 12,
+      transaction_status: 'returned',
+      payment_status: 'paid',
+      return_due_at: '2026-11-27T15:59:00Z',
+      equipment_requests: { request_type: 'rent' },
+    },
+    {
+      transaction_id: 13,
+      transaction_status: 'released',
+      payment_status: 'waived',
+      return_due_at: '2026-12-01T15:59:00Z',
+      equipment_requests: { request_type: 'borrow' },
+    },
   ];
 
-  assert.deepEqual(filterTransactions(sample, 'attention').map(r => r.transaction_id), [10, 11]);
-  assert.deepEqual(filterTransactions(sample, 'completed').map(r => r.transaction_id), [12]);
-  assert.deepEqual(filterTransactions(sample, 'all').map(r => r.transaction_id), [10, 11, 12]);
+  assert.deepEqual(filterTransactions(sample, 'attention', now).map(r => r.transaction_id), [10, 11, 13]);
+  assert.deepEqual(filterTransactions(sample, 'overdue', now).map(r => r.transaction_id), [11]);
+  assert.deepEqual(filterTransactions(sample, 'unpaid', now).map(r => r.transaction_id), [10]);
+  assert.deepEqual(filterTransactions(sample, 'completed', now).map(r => r.transaction_id), [12]);
+  assert.deepEqual(filterTransactions(sample, 'all', now).map(r => r.transaction_id), [10, 11, 12, 13]);
+});
+
+test('isTransactionOverdue checks released status and past due timestamp', () => {
+  const now = new Date('2026-11-29T00:00:00Z');
+  assert.equal(isTransactionOverdue({ transaction_status: 'released', return_due_at: '2026-11-28T15:59:00Z' }, now), true);
+  assert.equal(isTransactionOverdue({ transaction_status: 'released', return_due_at: '2026-11-30T15:59:00Z' }, now), false);
+  assert.equal(isTransactionOverdue({ transaction_status: 'returned', return_due_at: '2026-11-28T15:59:00Z' }, now), false);
+  assert.equal(isTransactionOverdue({ transaction_status: 'awaiting_release', return_due_at: '2026-11-28T15:59:00Z' }, now), false);
+  assert.equal(isTransactionOverdue({ transaction_status: 'released', return_due_at: 'not-a-date' }, now), false);
+});
+
+test('searchAccounts matches name, #id, role, and verification status', () => {
+  const accounts = [
+    { user_id: 7, full_name: 'Ana Reyes', account_role: 'resident', verification_status: 'pending' },
+    { user_id: 14, full_name: 'Marco Santos', account_role: 'web_admin', verification_status: 'verified' },
+  ];
+
+  assert.equal(searchAccounts(accounts, '').length, 2);
+  assert.deepEqual(searchAccounts(accounts, 'ana').map(r => r.user_id), [7]);
+  assert.deepEqual(searchAccounts(accounts, '#14').map(r => r.user_id), [14]);
+  assert.deepEqual(searchAccounts(accounts, 'web_admin').map(r => r.user_id), [14]);
+  assert.deepEqual(searchAccounts(accounts, 'pending').map(r => r.user_id), [7]);
+});
+
+test('searchListings matches item name, owner, category, and #id', () => {
+  const categories = { 3: 'Power Tools', 5: 'Event Gear' };
+  const listings = [
+    { listing_id: 21, category_id: 3, item_name: 'Cordless Drill', description: '18V kit', owner: { full_name: 'Marco' }, listing_reviews: [] },
+    { listing_id: 22, category_id: 5, item_name: 'Folding Table', description: '6ft plastic', owner: { full_name: 'Liza' }, listing_reviews: [{ review_outcome: 'approved' }] },
+  ];
+
+  assert.deepEqual(searchListings(listings, 'power tools', categories).map(r => r.listing_id), [21]);
+  assert.deepEqual(searchListings(listings, 'liza', categories).map(r => r.listing_id), [22]);
+  assert.deepEqual(searchListings(listings, '#21', categories).map(r => r.listing_id), [21]);
+  assert.deepEqual(searchListings(listings, '18v', categories).map(r => r.listing_id), [21]);
+});
+
+test('searchTransactions matches #ref, item, borrower, owner, and payment status', () => {
+  const txs = [
+    {
+      transaction_id: 42,
+      payment_status: 'paid',
+      transaction_status: 'released',
+      equipment_requests: {
+        requester: { full_name: 'Ana Reyes' },
+        equipment_listings: { item_name: 'Pressure Washer', owner: { full_name: 'Marco Santos' } },
+      },
+    },
+    {
+      transaction_id: 43,
+      payment_status: 'unpaid',
+      transaction_status: 'awaiting_release',
+      equipment_requests: {
+        requester: { full_name: 'Carlo Cruz' },
+        equipment_listings: { item_name: 'Ladder', owner: { full_name: 'Elena Lim' } },
+      },
+    },
+  ];
+
+  assert.deepEqual(searchTransactions(txs, '#42').map(r => r.transaction_id), [42]);
+  assert.deepEqual(searchTransactions(txs, 'carlo').map(r => r.transaction_id), [43]);
+  assert.deepEqual(searchTransactions(txs, 'elena').map(r => r.transaction_id), [43]);
+  assert.deepEqual(searchTransactions(txs, 'washer').map(r => r.transaction_id), [42]);
 });
 
 test('reviewOf defaults to pending when listing_reviews is empty', () => {
@@ -56,23 +151,25 @@ test('csvEscape neutralizes spreadsheet formulas and quotes commas/quotes', () =
   assert.equal(csvEscape('Drill, "Heavy"'), '"Drill, ""Heavy"""');
 });
 
-test('buildTransactionsCsv exports header, rental fee, and maintainer service fee', () => {
+test('buildTransactionsCsv exports header, rental fee, maintainer service fee, paid_at, and overdue status', () => {
+  const now = new Date('2026-11-29T00:00:00Z');
   const csv = buildTransactionsCsv([
     {
       transaction_id: 42,
       agreed_rental_fee: 300,
       service_fee: 15,
       payment_status: 'paid',
-      transaction_status: 'returned',
+      transaction_status: 'released',
       return_due_at: '2026-11-28T15:59:00Z',
+      paid_at: '2026-11-27T08:30:00Z',
       equipment_requests: {
         request_type: 'rent',
         requester: { full_name: 'Ana, Santos' },
         equipment_listings: { item_name: 'Pressure Washer', owner: { full_name: 'Marco Reyes' } },
       },
     },
-  ]);
+  ], now);
 
-  assert.match(csv, /^Ref,Equipment,Type,Borrower,Owner,Rental Fee \(PHP\),Maintainer Service Fee \(PHP\)/);
-  assert.match(csv, /42,Pressure Washer,Rental,"Ana, Santos",Marco Reyes,300\.00,15\.00,paid,returned/);
+  assert.match(csv, /^Ref,Equipment,Type,Borrower,Owner,Rental Fee \(PHP\),Maintainer Service Fee \(PHP\),Payment Status,Transaction Status,Return Due \(ISO\),Paid At \(ISO\),Overdue/);
+  assert.match(csv, /42,Pressure Washer,Rental,"Ana, Santos",Marco Reyes,300\.00,15\.00,paid,released,2026-11-28T15:59:00Z,2026-11-27T08:30:00Z,Yes/);
 });

@@ -43,14 +43,102 @@ export function filterAccounts(rows, filter) {
   return rows;
 }
 
-export function filterTransactions(rows, filter) {
+export function isTransactionOverdue(row, now = new Date()) {
+  if (!row || row.transaction_status !== 'released' || !row.return_due_at) {
+    return false;
+  }
+  const dueAt = new Date(row.return_due_at);
+  if (Number.isNaN(dueAt.getTime())) return false;
+  return dueAt < now;
+}
+
+export function filterTransactions(rows, filter, now = new Date()) {
   if (filter === 'attention') {
     return rows.filter(row => row.transaction_status !== 'returned');
+  }
+  if (filter === 'overdue') {
+    return rows.filter(row => isTransactionOverdue(row, now));
+  }
+  if (filter === 'unpaid') {
+    return rows.filter(
+      row =>
+        row.transaction_status !== 'returned' &&
+        row.equipment_requests?.request_type === 'rent' &&
+        (row.payment_status || 'unpaid') !== 'paid',
+    );
   }
   if (filter === 'completed') {
     return rows.filter(row => row.transaction_status === 'returned');
   }
   return rows;
+}
+
+function matchesSearch(fields, query) {
+  const normalized = String(query ?? '').trim().toLowerCase();
+  if (!normalized) return true;
+  const bareId = normalized.startsWith('#') ? normalized.slice(1) : normalized;
+  return fields.some(value => {
+    if (value == null) return false;
+    const text = String(value).toLowerCase();
+    return text.includes(normalized) || (bareId && text === bareId);
+  });
+}
+
+export function searchAccounts(rows, query) {
+  if (!String(query ?? '').trim()) return rows;
+  return rows.filter(row =>
+    matchesSearch(
+      [
+        row.full_name,
+        row.user_id,
+        row.user_id != null ? `#${row.user_id}` : '',
+        row.account_role,
+        row.verification_status,
+        row.account_status,
+        row.verification_notes,
+      ],
+      query,
+    ),
+  );
+}
+
+export function searchListings(rows, query, categoryNames = {}) {
+  if (!String(query ?? '').trim()) return rows;
+  return rows.filter(row =>
+    matchesSearch(
+      [
+        row.item_name,
+        row.description,
+        row.owner?.full_name,
+        categoryNames?.[row.category_id],
+        row.listing_id,
+        row.listing_id != null ? `#${row.listing_id}` : '',
+        row.offer_type,
+        reviewOf(row),
+      ],
+      query,
+    ),
+  );
+}
+
+export function searchTransactions(rows, query) {
+  if (!String(query ?? '').trim()) return rows;
+  return rows.filter(row => {
+    const request = row.equipment_requests || {};
+    const listing = request.equipment_listings || {};
+    return matchesSearch(
+      [
+        row.transaction_id,
+        row.transaction_id != null ? `#${row.transaction_id}` : '',
+        listing.item_name,
+        request.requester?.full_name,
+        listing.owner?.full_name,
+        row.payment_status,
+        row.transaction_status,
+      ],
+      query,
+    );
+  });
 }
 
 export function csvEscape(value) {
@@ -62,7 +150,7 @@ export function csvEscape(value) {
   return safe;
 }
 
-export function buildTransactionsCsv(rows) {
+export function buildTransactionsCsv(rows, now = new Date()) {
   const header = [
     'Ref',
     'Equipment',
@@ -74,6 +162,8 @@ export function buildTransactionsCsv(rows) {
     'Payment Status',
     'Transaction Status',
     'Return Due (ISO)',
+    'Paid At (ISO)',
+    'Overdue',
   ];
   const lines = [header.map(csvEscape).join(',')];
   for (const row of rows) {
@@ -90,6 +180,8 @@ export function buildTransactionsCsv(rows) {
       row.payment_status || (request.request_type === 'rent' ? 'unpaid' : 'waived'),
       row.transaction_status || '',
       row.return_due_at || '',
+      row.paid_at || '',
+      isTransactionOverdue(row, now) ? 'Yes' : 'No',
     ];
     lines.push(cells.map(csvEscape).join(','));
   }
