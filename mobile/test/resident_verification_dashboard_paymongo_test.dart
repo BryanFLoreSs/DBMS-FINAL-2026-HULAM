@@ -136,6 +136,66 @@ void main() {
   );
 
   testWidgets(
+    'ResidentDashboardSummary stacks metrics and ID upload prompt cleanly at 1.6x text scale',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final rental = HandoverPassData.fromRow({
+        'request_id': 11,
+        'request_type': 'rent',
+        'request_status': 'approved',
+        'requested_start_date': '2030-05-01',
+        'requested_end_date': '2030-05-02',
+        'equipment_listings': {'item_name': 'Grass Cutter'},
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'return_due_at': '2030-05-02T15:59:00Z',
+            'agreed_rental_fee': 200,
+            'service_fee': 10,
+            'payment_status': 'unpaid',
+          },
+        ],
+      }, isOwner: false);
+
+      var tappedVerify = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ResidentDashboardSummary(
+                items: [rental],
+                isOwner: false,
+                isVerified: false,
+                hasIdDocument: false,
+                onVerifyId: () => tappedVerify = true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Not verified'), findsOneWidget);
+      expect(find.text('1 rent · 0 borrow'), findsOneWidget);
+      expect(find.text('Tap a pass to pay'), findsOneWidget);
+
+      await tester.tap(find.text('Upload ID'));
+      await tester.pump();
+      expect(tappedVerify, isTrue);
+    },
+  );
+
+  testWidgets(
     'ResidentVerificationGate enters app with non-blocking Not verified banner for unverified resident',
     (tester) async {
       final client = (await tester.runAsync(
