@@ -35,6 +35,7 @@ class ResidentVerificationGate extends StatefulWidget {
 
 class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
   bool _loading = true;
+  String? _loadError;
   String _verificationStatus = 'verified';
   String? _accountRole;
   int? _accountUserId;
@@ -49,6 +50,12 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
   }
 
   Future<void> _checkStatus() async {
+    if (mounted && (!_loading || _loadError != null)) {
+      setState(() {
+        _loading = true;
+        _loadError = null;
+      });
+    }
     try {
       Future<Map<String, dynamic>?> fetchProfile() => widget.client
           .from('user_accounts')
@@ -84,12 +91,13 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
             : status;
         _idDocumentPath = profile?['id_document_path'] as String?;
         _verificationNotes = profile?['verification_notes'] as String?;
+        _loadError = null;
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _verificationStatus = 'verified';
+        _loadError = 'Could not load your account details. Check your connection and try again.';
         _loading = false;
       });
     }
@@ -125,6 +133,34 @@ class _ResidentVerificationGateState extends State<ResidentVerificationGate> {
               SizedBox(height: HulamSpace.lg),
               CircularProgressIndicator(),
             ],
+          ),
+        ),
+      );
+    }
+
+    if (_loadError case final loadError?) {
+      return Scaffold(
+        appBar: ResidentAppBar(
+          title: 'HULAM',
+          actions: [
+            TextButton(
+              onPressed: widget.signingOut ? null : widget.onSignOut,
+              child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: HulamStateMessage(
+                icon: Icons.cloud_off_outlined,
+                title: 'Connection needed',
+                message: loadError,
+                actionLabel: 'Retry',
+                onAction: _checkStatus,
+                tone: HulamTone.danger,
+              ),
+            ),
           ),
         ),
       );
@@ -169,6 +205,7 @@ class BarangayIdUploadScreen extends StatefulWidget {
     required this.verificationStatus,
     required this.hasIdDocument,
     this.verificationNotes,
+    this.onPickImage,
   });
 
   final SupabaseClient client;
@@ -176,6 +213,7 @@ class BarangayIdUploadScreen extends StatefulWidget {
   final String verificationStatus;
   final bool hasIdDocument;
   final String? verificationNotes;
+  final Future<XFile?> Function(ImageSource source)? onPickImage;
 
   @override
   State<BarangayIdUploadScreen> createState() => _BarangayIdUploadScreenState();
@@ -195,12 +233,14 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
       _message = null;
     });
     try {
-      final picked = await _picker.pickImage(
-        source: source,
-        imageQuality: 80,
-        maxWidth: 1600,
-        maxHeight: 1600,
-      );
+      final picked = await (widget.onPickImage != null
+          ? widget.onPickImage!(source)
+          : _picker.pickImage(
+              source: source,
+              imageQuality: 80,
+              maxWidth: 1600,
+              maxHeight: 1600,
+            ));
       if (picked == null) return;
       setState(() => _uploading = true);
 
@@ -248,6 +288,7 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final rejected = widget.verificationStatus == 'rejected';
+    final rejectionReason = widget.verificationNotes?.trim();
 
     return PopScope(
       canPop: false,
@@ -321,36 +362,32 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                           color: colors.onSurfaceVariant,
                         ),
                       ),
-                      if (rejected && widget.verificationNotes != null) ...[
+                      if (rejected &&
+                          rejectionReason != null &&
+                          rejectionReason.isNotEmpty) ...[
                         const SizedBox(height: HulamSpace.md),
-                        HulamStatusChip(
-                          label: 'Reason: ${widget.verificationNotes}',
+                        HulamStatusBanner(
+                          message: 'Reason: $rejectionReason',
                           tone: HulamTone.danger,
                         ),
                       ],
                       if (_message != null) ...[
                         const SizedBox(height: HulamSpace.md),
-                        Text(
-                          _message!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        HulamStatusBanner(
+                          message: _message!,
+                          tone: HulamTone.success,
                         ),
                       ],
                       if (_uploadError != null) ...[
                         const SizedBox(height: HulamSpace.md),
-                        Text(
-                          _uploadError!,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: colors.error,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        HulamStatusBanner(
+                          message: _uploadError!,
+                          tone: HulamTone.danger,
                         ),
                       ],
                       const SizedBox(height: HulamSpace.xl),
-                      SizedBox(
-                        height: 48,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
                         child: FilledButton.icon(
                           onPressed: _uploading
                               ? null
@@ -369,18 +406,22 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                                 : (_hasUploaded
                                       ? 'Retake Barangay ID photo'
                                       : 'Take Barangay ID photo'),
+                            textAlign: TextAlign.center,
                           ),
                         ),
                       ),
                       const SizedBox(height: HulamSpace.sm),
-                      SizedBox(
-                        height: 48,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
                         child: OutlinedButton.icon(
                           onPressed: _uploading
                               ? null
                               : () => _pickAndUpload(ImageSource.gallery),
                           icon: const Icon(Icons.photo_library_outlined),
-                          label: const Text('Choose ID from gallery'),
+                          label: const Text(
+                            'Choose ID from gallery',
+                            textAlign: TextAlign.center,
+                          ),
                         ),
                       ),
                     ],

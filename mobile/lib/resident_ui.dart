@@ -433,3 +433,59 @@ class HulamSuccessCheck extends StatelessWidget {
     );
   }
 }
+
+/// An inline feedback banner with an icon and live-region semantics so status
+/// messages are announced to screen readers and never depend on color alone.
+class HulamStatusBanner extends StatelessWidget {
+  const HulamStatusBanner({
+    super.key,
+    required this.message,
+    required this.tone,
+    this.icon,
+  });
+
+  final String message;
+  final HulamTone tone;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = HulamStatusColors.of(context);
+    final foreground = status.foreground[tone]!;
+    return HulamFadeSlideIn(
+      key: ValueKey('$tone:$message'),
+      child: Semantics(
+        liveRegion: true,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: status.background[tone],
+            borderRadius: BorderRadius.circular(HulamRadius.md),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(HulamSpace.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  icon ?? HulamStatusChip.defaultIcon(tone),
+                  size: 20,
+                  color: foreground,
+                ),
+                const SizedBox(width: HulamSpace.sm),
+                Expanded(
+                  child: Text(
+                    message,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: foreground,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

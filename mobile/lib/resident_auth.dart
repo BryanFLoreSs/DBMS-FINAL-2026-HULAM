@@ -109,6 +109,52 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _resendOtp() async {
+    final auth = widget.auth;
+    if (_busy || auth == null) return;
+    final email = _email.text.trim();
+    if (!_emailLooksValid(email)) {
+      setState(() {
+        _error = 'Enter a full email address, like name@example.com.';
+      });
+      return;
+    }
+
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+      _failed = false;
+      _step = null;
+    });
+
+    try {
+      await auth.signInWithOtp(email: email);
+      if (!mounted) return;
+      setState(() {
+        _otpSent = true;
+        _notice =
+            'Sent a fresh 6-digit OTP code to $email via Resend. Enter it below to sign in.';
+      });
+    } on AuthException {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _shake++;
+        _error = 'Could not resend the OTP code. Try again in a moment.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _failed = true;
+        _shake++;
+        _error = 'Check your connection and try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _submit() async {
     final auth = widget.auth;
     if (_busy || auth == null) return;
@@ -215,6 +261,9 @@ class _AuthScreenState extends State<AuthScreen> {
           'email_not_confirmed' => 'Confirm your email before signing in.',
           'signup_disabled' => 'Account creation is unavailable right now.',
           'weak_password' => 'Choose a stronger password and try again.',
+          'otp_expired' =>
+            'That OTP code has expired. Tap Resend code to get a new one.',
+          _ when _otpMode && _otpSent => 'The OTP code is invalid or expired. Check your email or resend a new code.',
           _ when _resettingPassword =>
             'Could not request a reset link. Try again.',
           _ when signingUp => 'Could not create your account. Try again.',
@@ -381,6 +430,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             alignment: WrapAlignment.spaceBetween,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             spacing: HulamSpace.xs,
+                            runSpacing: HulamSpace.xs,
                             children: [
                               TextButton(
                                 onPressed: _busy
@@ -406,6 +456,41 @@ class _AuthScreenState extends State<AuthScreen> {
                                   _otpMode ? 'Use password' : 'Email OTP',
                                 ),
                               ),
+                              if (_otpMode && _otpSent) ...[
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() {
+                                          _otpSent = false;
+                                          _otpCode.clear();
+                                          _error = null;
+                                          _notice = null;
+                                        }),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: HulamSpace.xs,
+                                      vertical: HulamSpace.xs,
+                                    ),
+                                  ),
+                                  child: const Text('Change email'),
+                                ),
+                                TextButton(
+                                  onPressed: _busy ? null : _resendOtp,
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: HulamSpace.xs,
+                                      vertical: HulamSpace.xs,
+                                    ),
+                                  ),
+                                  child: const Text('Resend code'),
+                                ),
+                              ],
                               if (widget.onResetPassword != null && !_otpMode)
                                 TextButton(
                                   onPressed: _busy
@@ -454,7 +539,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   padding: const EdgeInsets.only(
                                     top: HulamSpace.md,
                                   ),
-                                  child: _Banner(
+                                  child: HulamStatusBanner(
                                     message: error,
                                     tone: HulamTone.danger,
                                   ),
@@ -462,7 +547,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               if (!configured)
                                 const Padding(
                                   padding: EdgeInsets.only(top: HulamSpace.md),
-                                  child: _Banner(
+                                  child: HulamStatusBanner(
                                     message:
                                         'Connect Supabase to enable sign-in.',
                                     tone: HulamTone.info,
@@ -473,7 +558,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   padding: const EdgeInsets.only(
                                     top: HulamSpace.md,
                                   ),
-                                  child: _Banner(
+                                  child: HulamStatusBanner(
                                     message: notice,
                                     tone: HulamTone.success,
                                   ),
@@ -482,8 +567,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                         const SizedBox(height: HulamSpace.md),
-                        SizedBox(
-                          height: 48,
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
                           child: FilledButton(
                             onPressed: _busy || !configured || _celebrate
                                 ? null
@@ -517,41 +602,61 @@ class _AuthScreenState extends State<AuthScreen> {
                             !_resettingPassword &&
                             !_otpMode) ...[
                           const SizedBox(height: HulamSpace.md),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: SizedBox(
-                                  height: 44,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _signInWithProvider(
-                                            OAuthProvider.google,
-                                          ),
-                                    icon: const Icon(
-                                      Icons.g_mobiledata,
-                                      size: 22,
-                                    ),
-                                    label: const Text('Google'),
-                                  ),
+                          Builder(
+                            builder: (context) {
+                              final stackOAuth =
+                                  MediaQuery.textScalerOf(context).scale(1) >=
+                                  1.45;
+                              final googleButton = ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
                                 ),
-                              ),
-                              const SizedBox(width: HulamSpace.sm),
-                              Expanded(
-                                child: SizedBox(
-                                  height: 44,
-                                  child: OutlinedButton.icon(
-                                    onPressed: _busy
-                                        ? null
-                                        : () => _signInWithProvider(
-                                            OAuthProvider.facebook,
-                                          ),
-                                    icon: const Icon(Icons.facebook, size: 18),
-                                    label: const Text('Facebook'),
+                                child: OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _signInWithProvider(
+                                          OAuthProvider.google,
+                                        ),
+                                  icon: const Icon(
+                                    Icons.g_mobiledata,
+                                    size: 22,
                                   ),
+                                  label: const Text('Google'),
                                 ),
-                              ),
-                            ],
+                              );
+                              final facebookButton = ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                ),
+                                child: OutlinedButton.icon(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => _signInWithProvider(
+                                          OAuthProvider.facebook,
+                                        ),
+                                  icon: const Icon(Icons.facebook, size: 18),
+                                  label: const Text('Facebook'),
+                                ),
+                              );
+                              if (stackOAuth) {
+                                return Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    googleButton,
+                                    const SizedBox(height: HulamSpace.sm),
+                                    facebookButton,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: googleButton),
+                                  const SizedBox(width: HulamSpace.sm),
+                                  Expanded(child: facebookButton),
+                                ],
+                              );
+                            },
                           ),
                         ],
                         if (session == null && configured) ...[
@@ -561,8 +666,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             color: colors.outlineVariant.withValues(alpha: 0.7),
                           ),
                           const SizedBox(height: HulamSpace.md),
-                          SizedBox(
-                            height: 48,
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
                             child: OutlinedButton(
                               onPressed: _busy
                                   ? null
@@ -591,6 +696,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                         _otpMode
                                     ? 'Back to sign in'
                                     : 'Create an account',
+                                textAlign: TextAlign.center,
                               ),
                             ),
                           ),
@@ -661,7 +767,7 @@ class _AuthScreenState extends State<AuthScreen> {
             ],
             TextFormField(
               controller: _email,
-              enabled: !_busy,
+              enabled: !_busy && !(_otpMode && _otpSent),
               decoration: InputDecoration(
                 labelText: 'Email',
                 prefixIcon: const Icon(Icons.mail_outline),
@@ -708,6 +814,7 @@ class _AuthScreenState extends State<AuthScreen> {
                   prefixIcon: Icon(Icons.pin_outlined),
                 ),
                 keyboardType: TextInputType.number,
+                autofillHints: const [AutofillHints.oneTimeCode],
                 textInputAction: TextInputAction.done,
                 validator: (value) {
                   final code = value?.trim() ?? '';
@@ -765,50 +872,6 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-/// An inline message with an icon that slides in, so feedback is not
-/// conveyed by color alone and is announced to screen readers.
-class _Banner extends StatelessWidget {
-  const _Banner({required this.message, required this.tone});
-
-  final String message;
-  final HulamTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = HulamStatusColors.of(context);
-    final foreground = status.foreground[tone]!;
-    return HulamFadeSlideIn(
-      key: ValueKey(message),
-      child: Semantics(
-        liveRegion: true,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            color: status.background[tone],
-            borderRadius: BorderRadius.circular(HulamRadius.md),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(HulamSpace.md),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(
-                  HulamStatusChip.defaultIcon(tone),
-                  size: 20,
-                  color: foreground,
-                ),
-                const SizedBox(width: HulamSpace.sm),
-                Expanded(
-                  child: Text(message, style: TextStyle(color: foreground)),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A button label that shows a spinner beside the text while busy.
 class _ButtonLabel extends StatelessWidget {
   const _ButtonLabel({required this.busy, required this.label});
@@ -832,7 +895,7 @@ class _ButtonLabel extends StatelessWidget {
               )
             : const SizedBox.shrink(),
       ),
-      Text(label),
+      Flexible(child: Text(label, textAlign: TextAlign.center)),
     ],
   );
 }

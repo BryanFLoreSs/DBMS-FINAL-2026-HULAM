@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,7 @@ import 'package:hulam/resident_dashboard.dart';
 import 'package:hulam/resident_handover_pass.dart';
 import 'package:hulam/resident_theme.dart';
 import 'package:hulam/resident_verification.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 http.Response _json(http.Request request, Object body, [int status = 200]) =>
@@ -279,6 +281,155 @@ void main() {
       expect(find.text('HULAM Admin'), findsOneWidget);
       expect(find.text('Bryan Admin · System Admin'), findsOneWidget);
       expect(find.text('Accounts'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'ResidentVerificationGate shows retryable error when account lookup fails',
+    (tester) async {
+      var attempts = 0;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path.endsWith('/user_accounts')) {
+              attempts++;
+              if (attempts == 1) {
+                return _json(request, {'message': 'Temporary outage'}, 500);
+              }
+              return _json(request, {
+                'user_id': 1,
+                'full_name': 'Bryan Admin',
+                'account_role': 'administrator',
+                'account_status': 'active',
+                'verification_status': 'verified',
+              });
+            }
+            return _json(request, []);
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: ResidentVerificationGate(
+            client: client,
+            userId: 'admin-1',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Connection needed'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('Sign out'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('HULAM Admin'), findsOneWidget);
+      expect(attempts, 2);
+    },
+  );
+
+  testWidgets(
+    'BarangayIdUploadScreen shows rejection reason, validates 5MB limit, uploads ID, and handles 1.8x text scale',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final rpcCalls = <String>[];
+      var uploadedToStorage = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path.contains('/storage/v1/object/resident-ids/')) {
+              uploadedToStorage = true;
+              return _json(request, {'Key': 'resident-ids/u1/id.jpg'});
+            }
+            if (request.url.path.endsWith('/rpc/submit_resident_id_document')) {
+              rpcCalls.add(request.body);
+              return _json(request, {});
+            }
+            return _json(request, {});
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      var pickAttempt = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: BarangayIdUploadScreen(
+            client: client,
+            userId: 'u1',
+            verificationStatus: 'rejected',
+            hasIdDocument: true,
+            verificationNotes: 'Photo is blurry. Retake in bright lighting.',
+            onPickImage: (_) async {
+              pickAttempt++;
+              if (pickAttempt == 1) {
+                return XFile.fromData(
+                  Uint8List(5 * 1024 * 1024 + 1),
+                  name: 'too_big.jpg',
+                );
+              }
+              return XFile.fromData(
+                Uint8List.fromList([1, 2, 3, 4]),
+                name: 'valid_id.jpg',
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Not verified · Rejected'), findsOneWidget);
+      expect(
+        find.text('Reason: Photo is blurry. Retake in bright lighting.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      // Oversized file shows inline error banner without uploading.
+      final retakeButton = find.text('Retake Barangay ID photo');
+      await tester.ensureVisible(retakeButton);
+      await tester.tap(retakeButton);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Choose a Barangay ID photo smaller than 5 MB.'),
+        findsOneWidget,
+      );
+      expect(uploadedToStorage, isFalse);
+
+      // Valid file uploads to resident-ids and calls submit_resident_id_document.
+      await tester.ensureVisible(retakeButton);
+      await tester.tap(retakeButton);
+      await tester.pumpAndSettle();
+      expect(uploadedToStorage, isTrue);
+      expect(rpcCalls, hasLength(1));
+      expect(
+        find.text(
+          'Barangay ID uploaded. An administrator will verify your residency shortly.',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
     },
   );
 }
