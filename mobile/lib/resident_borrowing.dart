@@ -74,6 +74,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   String _offer = 'borrow';
   String _rate = '';
   String? _error;
+  int _shake = 0;
 
   @override
   void initState() {
@@ -97,7 +98,11 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving) return;
+    if (!_form.currentState!.validate()) {
+      setState(() => _shake++);
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
@@ -118,6 +123,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _shake++;
           _error = error.code == '42501'
               ? 'Verify your Barangay 10 ID before creating a listing.'
               : 'Could not create the listing. Try again.';
@@ -127,6 +133,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
       if (mounted) {
         setState(() {
           _saving = false;
+          _shake++;
           _error = 'Could not create the listing. Try again.';
         });
       }
@@ -284,16 +291,42 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                           },
                         ),
                       ],
-                      if (_error case final error?) ...[
-                        const SizedBox(height: HulamSpace.md),
-                        HulamErrorBanner(message: error),
-                      ],
-                      const SizedBox(height: HulamSpace.lg),
-                      SizedBox(
-                        height: 52,
-                        child: FilledButton(
-                          onPressed: _saving ? null : _save,
-                          child: Text(_saving ? 'Saving…' : 'Create listing'),
+                      HulamShake(
+                        trigger: _shake,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_error case final error?) ...[
+                              const SizedBox(height: HulamSpace.md),
+                              HulamErrorBanner(message: error),
+                            ],
+                            const SizedBox(height: HulamSpace.lg),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 52),
+                              child: FilledButton(
+                                onPressed: _saving ? null : _save,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    if (_saving) ...[
+                                      const SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                        ),
+                                      ),
+                                      const SizedBox(width: HulamSpace.sm),
+                                    ],
+                                    Flexible(
+                                      child: Text(
+                                        _saving ? 'Saving…' : 'Create listing',
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: HulamSpace.sm),
@@ -557,7 +590,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final chipBarHeight =
-        44.0 + (textScale > 1.0 ? (textScale - 1.0) * 16.0 : 0.0);
+        44.0 + (textScale > 1.0 ? (textScale - 1.0) * 24.0 : 0.0);
     final today = DateUtils.dateOnly(DateTime.now());
     final tomorrow = today.add(const Duration(days: 1));
     final todayRange = DateTimeRange(start: today, end: today);
@@ -780,45 +813,34 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   if (snapshot.connectionState != ConnectionState.done) {
                     body = const _GridSkeleton(key: ValueKey('loading'));
                   } else if (snapshot.hasError) {
-                    body = HulamStateMessage(
+                    body = _scrollableState(
                       key: const ValueKey('error'),
-                      icon: Icons.cloud_off,
-                      tone: HulamTone.danger,
-                      message: 'Could not load equipment.',
-                      actionLabel: 'Retry',
-                      onAction: _refresh,
+                      child: HulamStateMessage(
+                        icon: Icons.cloud_off,
+                        tone: HulamTone.danger,
+                        title: 'Could not load equipment',
+                        message: 'Check your connection and try again.',
+                        actionLabel: 'Retry',
+                        onAction: _refresh,
+                      ),
                     );
                   } else if (snapshot.requireData.isEmpty) {
-                    body = RefreshIndicator(
+                    body = _scrollableState(
                       key: const ValueKey('empty'),
-                      onRefresh: _pullRefresh,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: constraints.maxHeight,
-                                ),
-                                child: Center(
-                                  child: HulamStateMessage(
-                                    icon: Icons.search_off,
-                                    title: _hasActiveFilters
-                                        ? 'No matching equipment'
-                                        : 'Nothing available',
-                                    message: _hasActiveFilters
-                                        ? 'No available equipment matches your current search or category filter.'
-                                        : 'No equipment available for these dates. Try other dates or switch between Borrow and Rent.',
-                                    actionLabel: _hasActiveFilters
-                                        ? 'Clear filters'
-                                        : null,
-                                    onAction: _hasActiveFilters
-                                        ? _clearFilters
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                            ),
+                      child: HulamStateMessage(
+                        icon: Icons.search_off,
+                        title: _hasActiveFilters
+                            ? 'No matching equipment'
+                            : 'Nothing available',
+                        message: _hasActiveFilters
+                            ? 'No available equipment matches your current search or category filter.'
+                            : 'No equipment available for these dates. Try other dates or switch between Borrow and Rent.',
+                        actionLabel: _hasActiveFilters
+                            ? 'Clear filters'
+                            : 'Change dates',
+                        onAction: _hasActiveFilters
+                            ? _clearFilters
+                            : _chooseDates,
                       ),
                     );
                   } else {
@@ -836,6 +858,21 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
       ),
     );
   }
+
+  Widget _scrollableState({required Key key, required Widget child}) =>
+      RefreshIndicator(
+        key: key,
+        onRefresh: _pullRefresh,
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: Center(child: child),
+            ),
+          ),
+        ),
+      );
 
   Widget _grid(BuildContext context, PostgrestList items) {
     final theme = Theme.of(context);
@@ -1047,22 +1084,28 @@ class _ProductCard extends StatelessWidget {
                   ),
                   Positioned(
                     left: HulamSpace.sm,
+                    right: HulamSpace.sm,
                     top: HulamSpace.sm,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: HulamSpace.sm + 2,
-                        vertical: HulamSpace.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surface.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: colors.outlineVariant),
-                      ),
-                      child: Text(
-                        free ? 'Borrow' : 'Rent',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: badgeFg,
-                          fontWeight: FontWeight.w700,
+                    child: Align(
+                      alignment: Alignment.topLeft,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.sm + 2,
+                          vertical: HulamSpace.xs,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.surface.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: colors.outlineVariant),
+                        ),
+                        child: Text(
+                          free ? 'Borrow' : 'Rent',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: badgeFg,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     ),
@@ -1301,20 +1344,30 @@ class _ProductPageState extends State<_ProductPage> {
                                   ? null
                                   : () => Navigator.of(context).maybePop(),
                               customBorder: const CircleBorder(),
-                              child: Container(
-                                width: 40,
-                                height: 40,
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.36),
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.28),
+                              child: SizedBox(
+                                width: 48,
+                                height: 48,
+                                child: Center(
+                                  child: Container(
+                                    width: 40,
+                                    height: 40,
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withValues(
+                                        alpha: 0.36,
+                                      ),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.28,
+                                        ),
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.arrow_back_rounded,
+                                      color: Colors.white,
+                                      size: 20,
+                                    ),
                                   ),
-                                ),
-                                child: const Icon(
-                                  Icons.arrow_back_rounded,
-                                  color: Colors.white,
-                                  size: 20,
                                 ),
                               ),
                             ),
@@ -1604,34 +1657,60 @@ class _ProductPageState extends State<_ProductPage> {
                                     ),
                                   ),
                           ),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.calendar_today_outlined,
-                                size: 15,
-                                color: colors.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  '${widget.days} ${widget.days == 1 ? 'day' : 'days'} · ${widget.dateLabel}',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.bodySmall?.copyWith(
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final stackSummary =
+                                  MediaQuery.textScalerOf(context).scale(1) >=
+                                      1.35 ||
+                                  constraints.maxWidth < 300;
+                              final dateSummary = Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.calendar_today_outlined,
+                                    size: 15,
                                     color: colors.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
                                   ),
-                                ),
-                              ),
-                              const SizedBox(width: HulamSpace.sm),
-                              Text(
+                                  const SizedBox(width: 6),
+                                  Flexible(
+                                    child: Text(
+                                      '${widget.days} ${widget.days == 1 ? 'day' : 'days'} · ${widget.dateLabel}',
+                                      maxLines: stackSummary ? 2 : 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: colors.onSurfaceVariant,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                              final totalText = Text(
                                 _total ?? 'Free',
                                 style: theme.textTheme.titleMedium?.copyWith(
                                   color: colors.primary,
                                   fontWeight: FontWeight.w700,
                                 ),
-                              ),
-                            ],
+                              );
+                              if (stackSummary) {
+                                return Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    dateSummary,
+                                    const SizedBox(height: HulamSpace.xs),
+                                    totalText,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                children: [
+                                  Expanded(child: dateSummary),
+                                  const SizedBox(width: HulamSpace.sm),
+                                  totalText,
+                                ],
+                              );
+                            },
                           ),
                           const SizedBox(height: HulamSpace.sm),
                           if (!widget.isVerified) ...[
@@ -1812,34 +1891,54 @@ class _ReviewSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    Widget row(String label, String value, {bool strong = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
+    Widget row(String label, String value, {bool strong = false}) =>
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final stackRow =
+                MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                constraints.maxWidth < 280;
+            final labelWidget = Text(
               label,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: colors.onSurfaceVariant,
               ),
-            ),
-          ),
-          Flexible(
-            child: Text(
+            );
+            final valueWidget = Text(
               value,
-              textAlign: TextAlign.end,
+              textAlign: stackRow ? TextAlign.start : TextAlign.end,
               style: strong
                   ? theme.textTheme.titleMedium?.copyWith(
                       color: colors.primary,
                       fontWeight: FontWeight.w700,
                     )
                   : theme.textTheme.bodyLarge,
-            ),
-          ),
-        ],
-      ),
-    );
+            );
+            if (stackRow) {
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    labelWidget,
+                    const SizedBox(height: 2),
+                    valueWidget,
+                  ],
+                ),
+              );
+            }
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: labelWidget),
+                  const SizedBox(width: HulamSpace.sm),
+                  Flexible(child: valueWidget),
+                ],
+              ),
+            );
+          },
+        );
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -1899,22 +1998,43 @@ class _ReviewSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: HulamSpace.lg),
-            Row(
-              children: [
-                Expanded(
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final stackActions =
+                    MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                    constraints.maxWidth < 320;
+                final cancelButton = ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(context, false),
                     child: const Text('Cancel'),
                   ),
-                ),
-                const SizedBox(width: HulamSpace.md),
-                Expanded(
+                );
+                final sendButton = ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
                   child: FilledButton(
                     onPressed: () => Navigator.pop(context, true),
                     child: const Text('Send request'),
                   ),
-                ),
-              ],
+                );
+                if (stackActions) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      sendButton,
+                      const SizedBox(height: HulamSpace.sm),
+                      cancelButton,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: cancelButton),
+                    const SizedBox(width: HulamSpace.md),
+                    Expanded(child: sendButton),
+                  ],
+                );
+              },
             ),
           ],
         ),
