@@ -2,13 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildAccountsCsv,
+  buildListingsCsv,
   buildTransactionsCsv,
   canManageAccounts,
   canReviewListings,
   csvEscape,
   filterAccounts,
+  filterListings,
   filterTransactions,
   isTransactionOverdue,
+  normalizeAdminPrefs,
+  offerLabel,
   paginateRows,
   reviewOf,
   searchAccounts,
@@ -276,5 +280,70 @@ test('validateEmail and validatePasswordReset enforce accessible field rules', (
   assert.deepEqual(validatePasswordReset('validpass1', 'validpass1'), {
     password: '',
     confirm: '',
+  });
+});
+
+test('filterListings filters by pending, approved, rejected, and all', () => {
+  const listings = [
+    { listing_id: 1, listing_reviews: [] },
+    { listing_id: 2, listing_reviews: [{ review_outcome: 'approved' }] },
+    { listing_id: 3, listing_reviews: [{ review_outcome: 'rejected' }] },
+  ];
+
+  assert.deepEqual(filterListings(listings, 'pending').map(r => r.listing_id), [1]);
+  assert.deepEqual(filterListings(listings, 'approved').map(r => r.listing_id), [2]);
+  assert.deepEqual(filterListings(listings, 'rejected').map(r => r.listing_id), [3]);
+  assert.deepEqual(filterListings(listings, 'all').map(r => r.listing_id), [1, 2, 3]);
+});
+
+test('offerLabel formats borrow, rent, and both offers', () => {
+  assert.equal(offerLabel({ offer_type: 'borrow', rental_rate: null }), 'Borrow');
+  assert.equal(offerLabel({ offer_type: 'rent', rental_rate: 150, rate_unit: 'day' }), 'Rent · ₱150.00/day');
+  assert.equal(offerLabel({ offer_type: 'both', rental_rate: 75 }), 'Borrow or rent · ₱75.00/day');
+});
+
+test('buildListingsCsv exports listing catalog with review notes and formula protection', () => {
+  const categories = { 3: 'Power Tools' };
+  const csv = buildListingsCsv([
+    {
+      listing_id: 21,
+      category_id: 3,
+      item_name: '=Drill, Pro',
+      offer_type: 'both',
+      rental_rate: 200,
+      rate_unit: 'day',
+      listing_status: 'active',
+      owner: { full_name: 'Marco Santos' },
+      listing_reviews: [{ review_outcome: 'rejected', notes: 'Missing serial photo' }],
+    },
+  ], categories);
+
+  assert.match(csv, /^Listing ID,Equipment,Owner,Category,Offer,Listing Status,Review Status,Review Notes/);
+  assert.match(csv, /21,"'=Drill, Pro",Marco Santos,Power Tools,Borrow or rent · ₱200\.00\/day,Active,rejected,Missing serial photo/);
+});
+
+test('normalizeAdminPrefs validates persisted section and filters including approved/rejected', () => {
+  assert.deepEqual(normalizeAdminPrefs({
+    section: 'listings',
+    listingFilter: 'rejected',
+    accountFilter: 'pending_id',
+    txFilter: 'overdue',
+  }), {
+    section: 'listings',
+    listingFilter: 'rejected',
+    accountFilter: 'pending_id',
+    txFilter: 'overdue',
+  });
+
+  assert.deepEqual(normalizeAdminPrefs({
+    section: 'unknown',
+    listingFilter: 'invalid',
+    accountFilter: 'invalid',
+    txFilter: 'invalid',
+  }), {
+    section: 'accounts',
+    listingFilter: 'pending',
+    accountFilter: 'all',
+    txFilter: 'all',
   });
 });
