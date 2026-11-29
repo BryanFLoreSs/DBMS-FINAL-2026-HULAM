@@ -68,11 +68,11 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _description = TextEditingController();
+  final _rate = TextEditingController();
   PostgrestList _categories = const [];
   int? _categoryId;
   bool _saving = false;
   String _offer = 'borrow';
-  String _rate = '';
   String? _error;
 
   @override
@@ -93,6 +93,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   void dispose() {
     _name.dispose();
     _description.dispose();
+    _rate.dispose();
     super.dispose();
   }
 
@@ -109,7 +110,9 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
           'equipment_name': _name.text.trim(),
           'equipment_description': _description.text.trim(),
           'offer': _offer,
-          'daily_rate': _offer == 'borrow' ? null : num.parse(_rate),
+          'daily_rate': _offer == 'borrow'
+              ? null
+              : num.parse(_rate.text.trim()),
           if (_categoryId != null) 'target_category_id': _categoryId,
         },
       );
@@ -263,6 +266,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       if (_offer != 'borrow') ...[
                         const SizedBox(height: HulamSpace.md),
                         TextFormField(
+                          controller: _rate,
                           decoration: const InputDecoration(
                             labelText: 'Daily rental rate (₱)',
                             prefixText: '₱ ',
@@ -272,9 +276,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                             decimal: true,
                           ),
                           enabled: !_saving,
-                          onChanged: (value) => _rate = value.trim(),
                           validator: (value) {
-                            final rate = num.tryParse(value ?? '');
+                            final rate = num.tryParse((value ?? '').trim());
                             return rate == null ||
                                     !rate.isFinite ||
                                     rate <= 0 ||
@@ -289,8 +292,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         HulamErrorBanner(message: error),
                       ],
                       const SizedBox(height: HulamSpace.lg),
-                      SizedBox(
-                        height: 52,
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 52),
                         child: FilledButton(
                           onPressed: _saving ? null : _save,
                           child: Text(_saving ? 'Saving…' : 'Create listing'),
@@ -555,9 +558,6 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final chipBarHeight =
-        44.0 + (textScale > 1.0 ? (textScale - 1.0) * 16.0 : 0.0);
     final today = DateUtils.dateOnly(DateTime.now());
     final tomorrow = today.add(const Duration(days: 1));
     final todayRange = DateTimeRange(start: today, end: today);
@@ -693,11 +693,13 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
               ),
             ),
             const SizedBox(height: HulamSpace.xs),
-            SizedBox(
-              height: chipBarHeight,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.lg,
+                vertical: HulamSpace.xs,
+              ),
+              child: Row(
                 children: [
                   if (_categories.isNotEmpty) ...[
                     PopupMenuButton<int>(
@@ -727,26 +729,32 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                       child: Semantics(
                         button: true,
                         label: 'Category filter: $_selectedCategoryLabel',
-                        child: Chip(
-                          avatar: Icon(
-                            Icons.category_outlined,
-                            size: 17,
-                            color: _categoryId != null ? colors.primary : null,
+                        child: ExcludeSemantics(
+                          child: Chip(
+                            avatar: Icon(
+                              Icons.category_outlined,
+                              size: 17,
+                              color: _categoryId != null
+                                  ? colors.primary
+                                  : null,
+                            ),
+                            label: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(_selectedCategoryLabel),
+                                const SizedBox(width: 2),
+                                const Icon(Icons.arrow_drop_down, size: 18),
+                              ],
+                            ),
+                            backgroundColor: _categoryId != null
+                                ? colors.primaryContainer.withValues(
+                                    alpha: 0.45,
+                                  )
+                                : null,
+                            side: _categoryId != null
+                                ? BorderSide(color: colors.primary)
+                                : null,
                           ),
-                          label: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(_selectedCategoryLabel),
-                              const SizedBox(width: 2),
-                              const Icon(Icons.arrow_drop_down, size: 18),
-                            ],
-                          ),
-                          backgroundColor: _categoryId != null
-                              ? colors.primaryContainer.withValues(alpha: 0.45)
-                              : null,
-                          side: _categoryId != null
-                              ? BorderSide(color: colors.primary)
-                              : null,
                         ),
                       ),
                     ),
@@ -784,7 +792,8 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                       key: const ValueKey('error'),
                       icon: Icons.cloud_off,
                       tone: HulamTone.danger,
-                      message: 'Could not load equipment.',
+                      title: 'Could not load equipment',
+                      message: 'Check your connection and try again.',
                       actionLabel: 'Retry',
                       onAction: _refresh,
                     );
@@ -1321,15 +1330,18 @@ class _ProductPageState extends State<_ProductPage> {
                           ),
                         ),
                       ),
-                      title: AnimatedOpacity(
-                        opacity: _showBarTitle ? 1 : 0,
-                        duration: HulamMotion.of(context, HulamMotion.quick),
-                        child: Text(
-                          _name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(
-                            color: Colors.white,
+                      title: ExcludeSemantics(
+                        excluding: !_showBarTitle,
+                        child: AnimatedOpacity(
+                          opacity: _showBarTitle ? 1 : 0,
+                          duration: HulamMotion.of(context, HulamMotion.quick),
+                          child: Text(
+                            _name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ),
@@ -1577,31 +1589,7 @@ class _ProductPageState extends State<_ProductPage> {
                                     padding: const EdgeInsets.only(
                                       bottom: HulamSpace.sm,
                                     ),
-                                    child: Semantics(
-                                      liveRegion: true,
-                                      child: Container(
-                                        padding: const EdgeInsets.all(
-                                          HulamSpace.sm + 2,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: status
-                                              .background[HulamTone.danger],
-                                          borderRadius: BorderRadius.circular(
-                                            HulamRadius.sm,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          _error!,
-                                          style: theme.textTheme.bodySmall
-                                              ?.copyWith(
-                                                color:
-                                                    status.foreground[HulamTone
-                                                        .danger],
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                        ),
-                                      ),
-                                    ),
+                                    child: HulamErrorBanner(message: _error!),
                                   ),
                           ),
                           Row(
@@ -1716,7 +1704,8 @@ class _ProductPageState extends State<_ProductPage> {
                                                   ? 'Request · $_total'
                                                   : 'Request to rent')
                                             : 'Request to borrow',
-                                        maxLines: 1,
+                                        maxLines: 2,
+                                        textAlign: TextAlign.center,
                                         overflow: TextOverflow.ellipsis,
                                       ),
                                     ),
@@ -1726,12 +1715,16 @@ class _ProductPageState extends State<_ProductPage> {
                             ),
                             const SizedBox(height: HulamSpace.sm),
                             Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(
-                                  Icons.shield_outlined,
-                                  size: 14,
-                                  color: colors.onSurfaceVariant,
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 1),
+                                  child: Icon(
+                                    Icons.shield_outlined,
+                                    size: 14,
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                                 const SizedBox(width: 6),
                                 Flexible(
@@ -1812,34 +1805,45 @@ class _ReviewSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    Widget row(String label, String value, {bool strong = false}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
+    final stackFields = MediaQuery.textScalerOf(context).scale(1) >= 1.5;
+    Widget row(String label, String value, {bool strong = false}) {
+      final valueStyle = strong
+          ? theme.textTheme.titleMedium?.copyWith(
+              color: colors.primary,
+              fontWeight: FontWeight.w700,
+            )
+          : theme.textTheme.bodyLarge;
+      final labelStyle = theme.textTheme.bodyMedium?.copyWith(
+        color: colors.onSurfaceVariant,
+      );
+      if (stackFields) {
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: labelStyle),
+              const SizedBox(height: 2),
+              Text(value, style: valueStyle),
+            ],
           ),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: strong
-                  ? theme.textTheme.titleMedium?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                    )
-                  : theme.textTheme.bodyLarge,
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: Text(label, style: labelStyle)),
+            const SizedBox(width: HulamSpace.md),
+            Flexible(
+              child: Text(value, textAlign: TextAlign.end, style: valueStyle),
             ),
-          ),
-        ],
-      ),
-    );
+          ],
+        ),
+      );
+    }
+
     return SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(
@@ -1899,22 +1903,37 @@ class _ReviewSheet extends StatelessWidget {
               ],
             ),
             const SizedBox(height: HulamSpace.lg),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context, false),
-                    child: const Text('Cancel'),
-                  ),
-                ),
-                const SizedBox(width: HulamSpace.md),
-                Expanded(
-                  child: FilledButton(
-                    onPressed: () => Navigator.pop(context, true),
-                    child: const Text('Send request'),
-                  ),
-                ),
-              ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final stackActions =
+                    MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                    constraints.maxWidth < 300;
+                final cancelButton = OutlinedButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                );
+                final sendButton = FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Send request'),
+                );
+                if (stackActions) {
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      sendButton,
+                      const SizedBox(height: HulamSpace.sm),
+                      cancelButton,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: cancelButton),
+                    const SizedBox(width: HulamSpace.md),
+                    Expanded(child: sendButton),
+                  ],
+                );
+              },
             ),
           ],
         ),
