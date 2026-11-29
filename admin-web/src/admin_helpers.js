@@ -4,6 +4,45 @@ const peso = new Intl.NumberFormat('en-PH', {
   maximumFractionDigits: 2,
 });
 
+export function validateEmail(value) {
+  const trimmed = String(value ?? '').trim();
+  if (!trimmed) return 'Enter your email address.';
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed)) {
+    return 'Enter a full email address, like name@example.com.';
+  }
+  return '';
+}
+
+export function validatePasswordReset(password, confirm) {
+  const next = String(password ?? '');
+  const repeated = String(confirm ?? '');
+  const errors = { password: '', confirm: '' };
+  if (!next) {
+    errors.password = 'Enter a new password.';
+  } else if (next.length < 8) {
+    errors.password = 'Use at least 8 characters.';
+  }
+  if (!repeated) {
+    errors.confirm = 'Confirm your new password.';
+  } else if (next !== repeated) {
+    errors.confirm = 'The passwords do not match.';
+  }
+  return errors;
+}
+
+export function paginateRows(rows, page, pageSize) {
+  const safeSize = Math.max(1, Number(pageSize) || 25);
+  const totalPages = Math.max(1, Math.ceil(rows.length / safeSize));
+  const currentPage = Math.min(Math.max(0, Number(page) || 0), totalPages - 1);
+  const start = currentPage * safeSize;
+  return {
+    items: rows.slice(start, start + safeSize),
+    page: currentPage,
+    totalPages,
+    hasNext: rows.length > start + safeSize,
+  };
+}
+
 export function canManageAccounts(role) {
   return role === 'administrator';
 }
@@ -150,6 +189,80 @@ export function csvEscape(value) {
   return safe;
 }
 
+function roundCents(value) {
+  return Math.round(value * 100) / 100;
+}
+
+export function summarizeTransactionsLedger(rows, now = new Date()) {
+  let collectedServiceFees = 0;
+  let pendingServiceFees = 0;
+  let paidRentalVolume = 0;
+  let totalRentalVolume = 0;
+  let totalServiceFees = 0;
+  let paidTransactionCount = 0;
+  let unpaidRentalCount = 0;
+  let overdueCount = 0;
+
+  for (const row of rows) {
+    const requestType = row.equipment_requests?.request_type;
+    const paymentStatus = row.payment_status || (requestType === 'rent' ? 'unpaid' : 'waived');
+    const rentalFee = Number(row.agreed_rental_fee || 0);
+    const serviceFee = Number(row.service_fee || 0);
+
+    totalRentalVolume += rentalFee;
+    totalServiceFees += serviceFee;
+
+    if (paymentStatus === 'paid') {
+      paidTransactionCount += 1;
+      paidRentalVolume += rentalFee;
+      collectedServiceFees += serviceFee;
+    } else if (requestType === 'rent') {
+      unpaidRentalCount += 1;
+      pendingServiceFees += serviceFee;
+    }
+
+    if (isTransactionOverdue(row, now)) {
+      overdueCount += 1;
+    }
+  }
+
+  return {
+    count: rows.length,
+    overdueCount,
+    paidTransactionCount,
+    unpaidRentalCount,
+    collectedServiceFees: roundCents(collectedServiceFees),
+    pendingServiceFees: roundCents(pendingServiceFees),
+    paidRentalVolume: roundCents(paidRentalVolume),
+    totalRentalVolume: roundCents(totalRentalVolume),
+    totalServiceFees: roundCents(totalServiceFees),
+  };
+}
+
+export function buildAccountsCsv(rows) {
+  const header = [
+    'User ID',
+    'Full Name',
+    'Role',
+    'Account Status',
+    'Barangay ID Status',
+    'ID Notes',
+  ];
+  const lines = [header.map(csvEscape).join(',')];
+  for (const row of rows) {
+    const cells = [
+      row.user_id ?? '',
+      row.full_name || '',
+      row.account_role || '',
+      row.account_status || '',
+      row.verification_status || 'verified',
+      row.verification_notes || '',
+    ];
+    lines.push(cells.map(csvEscape).join(','));
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
 export function buildTransactionsCsv(rows, now = new Date()) {
   const header = [
     'Ref',
@@ -164,11 +277,19 @@ export function buildTransactionsCsv(rows, now = new Date()) {
     'Return Due (ISO)',
     'Paid At (ISO)',
     'Overdue',
+    'Booking Dates',
+    'Payment Method',
+    'Deposit Confirmed (ISO)',
+    'Released (ISO)',
+    'Returned (ISO)',
   ];
   const lines = [header.map(csvEscape).join(',')];
   for (const row of rows) {
     const request = row.equipment_requests || {};
     const listing = request.equipment_listings || {};
+    const start = request.requested_start_date;
+    const end = request.requested_end_date;
+    const bookingDates = start && end ? (start === end ? start : `${start} to ${end}`) : start || '';
     const cells = [
       row.transaction_id ?? '',
       listing.item_name || 'Equipment',
@@ -182,6 +303,11 @@ export function buildTransactionsCsv(rows, now = new Date()) {
       row.return_due_at || '',
       row.paid_at || '',
       isTransactionOverdue(row, now) ? 'Yes' : 'No',
+      bookingDates,
+      row.payment_method || (request.request_type === 'rent' ? 'paymongo' : ''),
+      row.deposit_confirmed_at || '',
+      row.released_at || '',
+      row.returned_at || '',
     ];
     lines.push(cells.map(csvEscape).join(','));
   }
