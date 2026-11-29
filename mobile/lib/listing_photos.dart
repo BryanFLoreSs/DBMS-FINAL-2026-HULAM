@@ -64,6 +64,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
       final photo = await ImagePicker().pickImage(
         source: ImageSource.gallery,
         maxWidth: 1600,
+        maxHeight: 1600,
         imageQuality: 85,
       );
       if (photo == null) return;
