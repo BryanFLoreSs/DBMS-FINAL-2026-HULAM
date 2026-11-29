@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -6,6 +7,69 @@ import 'listing_photos.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+
+/// Escapes a CSV cell and neutralizes spreadsheet formula prefixes.
+String escapeCsvField(Object? value) {
+  final raw = value == null ? '' : '$value';
+  final safe = RegExp(r'^[=+\-@\t\r]').hasMatch(raw) ? "'$raw" : raw;
+  if (RegExp(r'[",\n\r]').hasMatch(safe)) {
+    return '"${safe.replaceAll('"', '""')}"';
+  }
+  return safe;
+}
+
+/// Builds a RFC-4180 CSV export matching the HULAM admin web ledger columns.
+String buildAdminTransactionsCsv(
+  List<Map<String, dynamic>> rows, {
+  DateTime? now,
+}) {
+  const header = [
+    'Ref',
+    'Equipment',
+    'Type',
+    'Borrower',
+    'Owner',
+    'Rental Fee (PHP)',
+    'Maintainer Service Fee (PHP)',
+    'Payment Status',
+    'Transaction Status',
+    'Return Due (ISO)',
+    'Paid At (ISO)',
+    'Overdue',
+  ];
+  final referenceNow = now ?? DateTime.now();
+  final lines = <String>[header.map(escapeCsvField).join(',')];
+  for (final row in rows) {
+    final request = (row['equipment_requests'] as Map?) ?? const {};
+    final listing = (request['equipment_listings'] as Map?) ?? const {};
+    final requestType = request['request_type'] as String?;
+    final isRent = requestType == 'rent';
+    final agreedFee = num.tryParse('${row['agreed_rental_fee'] ?? ''}');
+    final serviceFee = num.tryParse('${row['service_fee'] ?? 0}') ?? 0;
+    final status = '${row['transaction_status'] ?? ''}';
+    final dueRaw = row['return_due_at'] as String?;
+    final due = dueRaw == null ? null : DateTime.tryParse(dueRaw);
+    final isOverdue =
+        status == 'released' && due != null && due.isBefore(referenceNow);
+
+    final cells = [
+      row['transaction_id'] ?? '',
+      listing['item_name'] ?? 'Equipment',
+      isRent ? 'Rental' : 'Borrowing',
+      (request['requester'] as Map?)?['full_name'] ?? 'Borrower',
+      (listing['owner'] as Map?)?['full_name'] ?? 'Owner',
+      agreedFee == null ? '0.00' : agreedFee.toStringAsFixed(2),
+      serviceFee.toStringAsFixed(2),
+      row['payment_status'] ?? (isRent ? 'unpaid' : 'waived'),
+      status,
+      dueRaw ?? '',
+      row['paid_at'] ?? '',
+      isOverdue ? 'Yes' : 'No',
+    ];
+    lines.add(cells.map(escapeCsvField).join(','));
+  }
+  return '${lines.join('\r\n')}\r\n';
+}
 
 /// Secure phone-native Admin console for both System Admins (`administrator`)
 /// and Web Admins (`web_admin`), backed by the same Supabase RBAC policies.
@@ -56,17 +120,41 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     super.dispose();
   }
 
-  static String _reviewOutcomeOf(Map<String, dynamic> row) {
-    final reviews = row['listing_reviews'];
-    return reviews is List && reviews.isNotEmpty
-        ? (reviews.first as Map)['review_outcome'] as String? ?? 'pending'
-        : 'pending';
-  }
-
-  static String? _reviewNotesOf(Map<String, dynamic> row) {
+  static Map? _latestReviewOf(Map<String, dynamic> row) {
     final reviews = row['listing_reviews'];
     if (reviews is! List || reviews.isEmpty) return null;
-    final raw = (reviews.first as Map)['notes'] as String?;
+    Map? best;
+    DateTime? bestAt;
+    int? bestId;
+    for (final entry in reviews) {
+      if (entry is! Map) continue;
+      final at = DateTime.tryParse('${entry['reviewed_at'] ?? ''}');
+      final id = entry['review_id'] is int
+          ? entry['review_id'] as int
+          : int.tryParse('${entry['review_id'] ?? ''}');
+      if (best == null) {
+        best = entry;
+        bestAt = at;
+        bestId = id;
+        continue;
+      }
+      final newerDate = at != null && (bestAt == null || at.isAfter(bestAt));
+      final sameDate = at == bestAt;
+      final higherId = id != null && (bestId == null || id > bestId);
+      if (newerDate || (sameDate && higherId)) {
+        best = entry;
+        bestAt = at;
+        bestId = id;
+      }
+    }
+    return best;
+  }
+
+  static String _reviewOutcomeOf(Map<String, dynamic> row) =>
+      _latestReviewOf(row)?['review_outcome'] as String? ?? 'pending';
+
+  static String? _reviewNotesOf(Map<String, dynamic> row) {
+    final raw = _latestReviewOf(row)?['notes'] as String?;
     final trimmed = raw?.trim();
     return (trimmed == null || trimmed.isEmpty) ? null : trimmed;
   }
@@ -171,9 +259,20 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
             .select(
               'listing_id, item_name, description, offer_type, rental_rate, '
               'rate_unit, listing_status, owner:user_accounts(full_name), '
-              'listing_reviews(review_outcome, notes)',
+              'listing_reviews(review_id, review_outcome, notes, reviewed_at)',
             )
             .order('listing_id', ascending: false)
+            .order(
+              'reviewed_at',
+              referencedTable: 'listing_reviews',
+              ascending: false,
+            )
+            .order(
+              'review_id',
+              referencedTable: 'listing_reviews',
+              ascending: false,
+            )
+            .limit(1, referencedTable: 'listing_reviews')
             .limit(100);
         if (!mounted) return;
         setState(() {
@@ -280,18 +379,67 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     );
   }
 
-  Future<void> _openIdDoc(String path) async {
+  Future<void> _launchExternalUrl(String url) async {
     try {
-      final url = await widget.client.storage
-          .from('resident-ids')
-          .createSignedUrl(path, 600);
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open Barangay ID photo.')),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open Barangay ID photo.')),
       );
     }
+  }
+
+  Future<void> _openIdDoc(String residentName, String path) async {
+    if (_acting) return;
+    setState(() => _acting = true);
+    String url;
+    try {
+      url = await widget.client.storage
+          .from('resident-ids')
+          .createSignedUrl(path, 600);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _acting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not open Barangay ID photo.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    setState(() => _acting = false);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _BarangayIdPreviewDialog(
+        residentName: residentName,
+        signedUrl: url,
+        onOpenExternal: () => _launchExternalUrl(url),
+      ),
+    );
+  }
+
+  Future<void> _copyTransactionsCsv(List<Map<String, dynamic>> rows) async {
+    if (rows.isEmpty) return;
+    final csv = buildAdminTransactionsCsv(rows);
+    await Clipboard.setData(ClipboardData(text: csv));
+    if (!mounted) return;
+    final count = rows.length;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Copied $count ${count == 1 ? 'transaction' : 'transactions'} as CSV.',
+        ),
+      ),
+    );
   }
 
   static String _peso(num? value) {
@@ -302,7 +450,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
   String get _searchHint => switch (_tab) {
     0 => 'Search equipment, owner, or description…',
     1 => 'Search item, borrower, owner, or ref #…',
-    _ => 'Search resident name or ID #…',
+    _ => 'Search name, role, status, or ID #…',
   };
 
   bool get _hasActiveFilters {
@@ -312,6 +460,22 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       1 => _txFilter != 'all',
       _ => _accountFilter != 'all',
     };
+  }
+
+  String? get _emptyActionLabel {
+    if (_rows.isEmpty) return null;
+    if (_hasActiveFilters) return 'Clear filters';
+    if (_tab == 0 && _listingFilter == 'pending') return 'View all listings';
+    return null;
+  }
+
+  VoidCallback? get _emptyActionCallback {
+    if (_rows.isEmpty) return null;
+    if (_hasActiveFilters) return _clearFilters;
+    if (_tab == 0 && _listingFilter == 'pending') {
+      return () => setState(() => _listingFilter = 'all');
+    }
+    return null;
   }
 
   void _clearFilters() {
@@ -380,37 +544,47 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     final colors = theme.colorScheme;
     final roleLabel = _isSystemAdmin ? 'System Admin' : 'Web Admin';
     final visibleRows = _visibleRows;
+    final compactAppBar =
+        MediaQuery.sizeOf(context).width < 380 ||
+        MediaQuery.textScalerOf(context).scale(1) >= 1.35;
 
     return Scaffold(
       appBar: ResidentAppBar(
         title: 'HULAM Admin',
-        titleWidget: Row(
-          children: [
-            const ResidentBrandMark(size: 32),
-            const SizedBox(width: HulamSpace.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    'HULAM Admin',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  Text(
-                    '${widget.adminName} · $roleLabel',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ),
+        titleWidget: LayoutBuilder(
+          builder: (context, constraints) {
+            final showBrand = constraints.maxWidth >= 120;
+            return Row(
+              children: [
+                if (showBrand) ...[
+                  const ResidentBrandMark(size: 32),
+                  const SizedBox(width: HulamSpace.sm),
                 ],
-              ),
-            ),
-          ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'HULAM Admin',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      Text(
+                        '${widget.adminName} · $roleLabel',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
         ),
         actions: [
           IconButton(
@@ -418,10 +592,17 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
             onPressed: _loading || _acting ? null : _load,
             icon: const Icon(Icons.refresh),
           ),
-          TextButton(
-            onPressed: widget.signingOut ? null : widget.onSignOut,
-            child: const Text('Sign out'),
-          ),
+          if (compactAppBar)
+            IconButton(
+              tooltip: 'Sign out',
+              onPressed: widget.signingOut ? null : widget.onSignOut,
+              icon: const Icon(Icons.logout),
+            )
+          else
+            TextButton(
+              onPressed: widget.signingOut ? null : widget.onSignOut,
+              child: const Text('Sign out'),
+            ),
         ],
       ),
       body: SafeArea(
@@ -553,6 +734,26 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                           ),
                         ],
                       ),
+                      if (visibleRows.isNotEmpty) ...[
+                        const SizedBox(height: HulamSpace.xs),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Semantics(
+                            button: true,
+                            label:
+                                'Copy ${visibleRows.length} visible transactions as CSV',
+                            child: OutlinedButton.icon(
+                              onPressed: () =>
+                                  _copyTransactionsCsv(visibleRows),
+                              icon: const Icon(
+                                Icons.copy_all_outlined,
+                                size: 18,
+                              ),
+                              label: Text('Copy CSV (${visibleRows.length})'),
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: HulamSpace.sm),
                     ],
                     if (_tab == 2 && _rows.isNotEmpty) ...[
@@ -613,12 +814,8 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                             ? Icons.search_off
                             : Icons.check_circle_outline,
                         message: _emptyStateMessage,
-                        actionLabel: _rows.isNotEmpty && _hasActiveFilters
-                            ? 'Clear filters'
-                            : null,
-                        onAction: _rows.isNotEmpty && _hasActiveFilters
-                            ? _clearFilters
-                            : null,
+                        actionLabel: _emptyActionLabel,
+                        onAction: _emptyActionCallback,
                       )
                     else
                       for (final row in visibleRows) _buildRow(context, row),
@@ -814,9 +1011,17 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       }
       final fullName = '${row['full_name'] ?? ''}'.toLowerCase();
       final userId = '${row['user_id'] ?? ''}'.toLowerCase();
+      final role = '${row['account_role'] ?? ''}'.toLowerCase();
+      final vStatus = '${row['verification_status'] ?? ''}'.toLowerCase();
+      final aStatus = '${row['account_status'] ?? ''}'.toLowerCase();
+      final notes = '${row['verification_notes'] ?? ''}'.toLowerCase();
       return fullName.contains(q) ||
           userId.contains(q) ||
-          '#$userId'.contains(q);
+          '#$userId'.contains(q) ||
+          role.contains(q) ||
+          vStatus.contains(q) ||
+          aStatus.contains(q) ||
+          notes.contains(q);
     }).toList();
   }
 
@@ -886,18 +1091,28 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                 runSpacing: HulamSpace.xs,
                 children: [
                   if (latestOutcome != 'approved')
-                    FilledButton(
-                      onPressed: _acting
-                          ? null
-                          : () => _reviewListing(row, 'approved'),
-                      child: const Text('Approve'),
+                    Semantics(
+                      button: true,
+                      label: 'Approve ${row['item_name']}',
+                      excludeSemantics: true,
+                      child: FilledButton(
+                        onPressed: _acting
+                            ? null
+                            : () => _reviewListing(row, 'approved'),
+                        child: const Text('Approve'),
+                      ),
                     ),
                   if (latestOutcome != 'rejected')
-                    OutlinedButton(
-                      onPressed: _acting
-                          ? null
-                          : () => _reviewListing(row, 'rejected'),
-                      child: const Text('Reject'),
+                    Semantics(
+                      button: true,
+                      label: 'Reject ${row['item_name']}',
+                      excludeSemantics: true,
+                      child: OutlinedButton(
+                        onPressed: _acting
+                            ? null
+                            : () => _reviewListing(row, 'rejected'),
+                        child: const Text('Reject'),
+                      ),
                     ),
                   if (listingId != null)
                     TextButton.icon(
@@ -1110,57 +1325,77 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
               runSpacing: HulamSpace.xs,
               children: [
                 if (docPath != null && docPath.isNotEmpty)
-                  OutlinedButton(
-                    onPressed: _acting ? null : () => _openIdDoc(docPath),
-                    child: const Text('View ID'),
+                  Semantics(
+                    button: true,
+                    label: 'View Barangay ID for ${row['full_name']}',
+                    excludeSemantics: true,
+                    child: OutlinedButton(
+                      onPressed: _acting
+                          ? null
+                          : () => _openIdDoc(
+                              '${row['full_name'] ?? 'Resident'}',
+                              docPath,
+                            ),
+                      child: const Text('View ID'),
+                    ),
                   ),
                 if (vStatus != 'verified')
-                  FilledButton(
-                    onPressed: _acting
-                        ? null
-                        : () async {
-                            final confirmed = await _confirmAction(
-                              title: 'Verify ${row['full_name']}?',
-                              message: 'Confirm that their Barangay 10 ID is valid and mark this account as verified.',
-                              confirmLabel: 'Verify ID',
-                            );
-                            if (!confirmed) return;
-                            await _runAction(
-                              () => widget.client.rpc(
-                                'review_resident_verification',
-                                params: {
-                                  'target_user_id': row['user_id'],
-                                  'decision': 'verified',
-                                },
-                              ),
-                              '${row['full_name']} verified.',
-                            );
-                          },
-                    child: const Text('Verify ID'),
+                  Semantics(
+                    button: true,
+                    label: 'Verify Barangay ID for ${row['full_name']}',
+                    excludeSemantics: true,
+                    child: FilledButton(
+                      onPressed: _acting
+                          ? null
+                          : () async {
+                              final confirmed = await _confirmAction(
+                                title: 'Verify ${row['full_name']}?',
+                                message: 'Confirm that their Barangay 10 ID is valid and mark this account as verified.',
+                                confirmLabel: 'Verify ID',
+                              );
+                              if (!confirmed) return;
+                              await _runAction(
+                                () => widget.client.rpc(
+                                  'review_resident_verification',
+                                  params: {
+                                    'target_user_id': row['user_id'],
+                                    'decision': 'verified',
+                                  },
+                                ),
+                                '${row['full_name']} verified.',
+                              );
+                            },
+                      child: const Text('Verify ID'),
+                    ),
                   ),
                 if (vStatus == 'pending')
-                  OutlinedButton(
-                    onPressed: _acting
-                        ? null
-                        : () async {
-                            final reason = await _promptReason(
-                              'Reject Barangay ID',
-                              'Enter reason (required)',
-                            );
-                            if (reason == null || reason.isEmpty) return;
-                            await _runAction(
-                              () => widget.client.rpc(
-                                'review_resident_verification',
-                                params: {
-                                  'target_user_id': row['user_id'],
-                                  'decision': 'rejected',
-                                  'notes': reason,
-                                },
-                              ),
-                              'Barangay ID rejected.',
-                            );
-                          },
-                    child: const Text('Reject ID'),
+                  Semantics(
+                    button: true,
+                    label: 'Reject Barangay ID for ${row['full_name']}',
+                    excludeSemantics: true,
+                    child: OutlinedButton(
+                      onPressed: _acting
+                          ? null
+                          : () async {
+                              final reason = await _promptReason(
+                                'Reject Barangay ID',
+                                'Enter reason (required)',
+                              );
+                              if (reason == null || reason.isEmpty) return;
+                              await _runAction(
+                                () => widget.client.rpc(
+                                  'review_resident_verification',
+                                  params: {
+                                    'target_user_id': row['user_id'],
+                                    'decision': 'rejected',
+                                    'notes': reason,
+                                  },
+                                ),
+                                'Barangay ID rejected.',
+                              );
+                            },
+                      child: const Text('Reject ID'),
+                    ),
                   ),
                 if (!isWebAdmin)
                   OutlinedButton(
@@ -1318,6 +1553,112 @@ class _AdminCardHeader extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _BarangayIdPreviewDialog extends StatelessWidget {
+  const _BarangayIdPreviewDialog({
+    required this.residentName,
+    required this.signedUrl,
+    required this.onOpenExternal,
+  });
+
+  final String residentName;
+  final String signedUrl;
+  final VoidCallback onOpenExternal;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Dialog(
+      insetPadding: const EdgeInsets.all(HulamSpace.md),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(HulamSpace.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        '$residentName · Barangay ID',
+                        style: theme.textTheme.titleMedium,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Close',
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: HulamSpace.sm),
+              Flexible(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(HulamRadius.md),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      border: Border.all(color: colors.outlineVariant),
+                    ),
+                    child: InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 4,
+                      child: Image.network(
+                        signedUrl,
+                        fit: BoxFit.contain,
+                        semanticLabel: 'Barangay ID photo for $residentName',
+                        loadingBuilder: (context, child, progress) {
+                          if (progress == null) return child;
+                          return const SizedBox(
+                            height: 220,
+                            child: Center(child: CircularProgressIndicator()),
+                          );
+                        },
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Padding(
+                              padding: EdgeInsets.all(HulamSpace.lg),
+                              child: HulamStateMessage(
+                                icon: Icons.broken_image_outlined,
+                                message: 'Could not display the Barangay ID photo inline. You can still open it in your browser.',
+                              ),
+                            ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: HulamSpace.md),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: HulamSpace.sm,
+                runSpacing: HulamSpace.xs,
+                children: [
+                  OutlinedButton.icon(
+                    onPressed: onOpenExternal,
+                    icon: const Icon(Icons.open_in_new, size: 18),
+                    label: const Text('Open externally'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
