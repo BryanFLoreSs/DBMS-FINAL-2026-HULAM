@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -12,7 +13,9 @@ void main() {
   Future<SupabaseClient> buildMockClient(
     WidgetTester tester, {
     List<({String method, String path, Object? body})>? recordedRequests,
+    List<Map<String, String>>? recordedListingQueries,
     bool failListingsOnce = false,
+    List<Map<String, dynamic>>? overrideListings,
     List<Map<String, dynamic>> extraTransactions = const [],
   }) async {
     var listingAttempts = 0;
@@ -37,6 +40,7 @@ void main() {
           ));
 
           if (path.endsWith('/equipment_listings')) {
+            recordedListingQueries?.add(request.url.queryParameters);
             listingAttempts++;
             if (failListingsOnce && listingAttempts == 1) {
               return http.Response(
@@ -47,35 +51,38 @@ void main() {
               );
             }
             return http.Response(
-              jsonEncode([
-                {
-                  'listing_id': 1,
-                  'item_name': 'Cordless Drill',
-                  'description': 'Heavy duty drill',
-                  'offer_type': 'rent',
-                  'rental_rate': 200,
-                  'rate_unit': 'day',
-                  'listing_status': 'active',
-                  'owner': {'full_name': 'Marco Reyes'},
-                  'listing_reviews': [],
-                },
-                {
-                  'listing_id': 2,
-                  'item_name': 'Folding Table',
-                  'description': 'Event table',
-                  'offer_type': 'borrow',
-                  'rental_rate': null,
-                  'rate_unit': null,
-                  'listing_status': 'active',
-                  'owner': {'full_name': 'Elena Cruz'},
-                  'listing_reviews': [
-                    {
-                      'review_outcome': 'approved',
-                      'notes': 'Verified in person',
-                    },
-                  ],
-                },
-              ]),
+              jsonEncode(
+                overrideListings ??
+                    [
+                      {
+                        'listing_id': 1,
+                        'item_name': 'Cordless Drill',
+                        'description': 'Heavy duty drill',
+                        'offer_type': 'rent',
+                        'rental_rate': 200,
+                        'rate_unit': 'day',
+                        'listing_status': 'active',
+                        'owner': {'full_name': 'Marco Reyes'},
+                        'listing_reviews': [],
+                      },
+                      {
+                        'listing_id': 2,
+                        'item_name': 'Folding Table',
+                        'description': 'Event table',
+                        'offer_type': 'borrow',
+                        'rental_rate': null,
+                        'rate_unit': null,
+                        'listing_status': 'active',
+                        'owner': {'full_name': 'Elena Cruz'},
+                        'listing_reviews': [
+                          {
+                            'review_outcome': 'approved',
+                            'notes': 'Verified in person',
+                          },
+                        ],
+                      },
+                    ],
+              ),
               200,
               headers: {'content-type': 'application/json'},
               request: request,
@@ -198,6 +205,17 @@ void main() {
           if (path.endsWith('/rpc/review_resident_verification')) {
             return http.Response(
               'null',
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+
+          if (path.endsWith('/storage/v1/object/sign/resident-ids/11/id.jpg')) {
+            return http.Response(
+              jsonEncode({
+                'signedURL': '/object/sign/resident-ids/11/id.jpg?token=signed',
+              }),
               200,
               headers: {'content-type': 'application/json'},
               request: request,
@@ -573,6 +591,269 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       expect(find.text('Carlos Mendoza'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  test(
+    'escapeCsvField neutralizes formula prefixes and quotes special characters',
+    () {
+      expect(escapeCsvField('=SUM(A1:A2)'), "'=SUM(A1:A2)");
+      expect(escapeCsvField('+123'), "'+123");
+      expect(escapeCsvField('-cmd'), "'-cmd");
+      expect(escapeCsvField('@cmd'), "'@cmd");
+      expect(escapeCsvField('Drill, "18V"'), '"Drill, ""18V"""');
+      expect(escapeCsvField(null), '');
+    },
+  );
+
+  test(
+    'buildAdminTransactionsCsv formats header and transaction ledger rows',
+    () {
+      final csv = buildAdminTransactionsCsv([
+        {
+          'transaction_id': 7,
+          'transaction_status': 'released',
+          'agreed_rental_fee': 300,
+          'service_fee': 15,
+          'payment_status': 'paid',
+          'return_due_at': '2026-11-19T15:59:00Z',
+          'paid_at': '2026-11-18T02:00:00Z',
+          'equipment_requests': {
+            'request_type': 'rent',
+            'requester': {'full_name': 'Ana Santos'},
+            'equipment_listings': {
+              'item_name': 'Pressure Washer',
+              'owner': {'full_name': '=Marco Reyes'},
+            },
+          },
+        },
+        {
+          'transaction_id': 8,
+          'transaction_status': 'returned',
+          'agreed_rental_fee': null,
+          'service_fee': 0,
+          'payment_status': 'waived',
+          'return_due_at': '2026-11-20T15:59:00Z',
+          'equipment_requests': {
+            'request_type': 'borrow',
+            'requester': {'full_name': 'Lito Gomez'},
+            'equipment_listings': {
+              'item_name': 'Step Ladder',
+              'owner': {'full_name': 'Elena Cruz'},
+            },
+          },
+        },
+      ], now: DateTime.utc(2026, 11, 21));
+
+      final lines = csv.trimRight().split('\r\n');
+      expect(lines.length, 3);
+      expect(
+        lines.first,
+        'Ref,Equipment,Type,Borrower,Owner,Rental Fee (PHP),'
+        'Maintainer Service Fee (PHP),Payment Status,Transaction Status,'
+        'Return Due (ISO),Paid At (ISO),Overdue',
+      );
+      expect(
+        lines[1],
+        "7,Pressure Washer,Rental,Ana Santos,'=Marco Reyes,300.00,15.00,"
+        'paid,released,2026-11-19T15:59:00Z,2026-11-18T02:00:00Z,Yes',
+      );
+      expect(
+        lines[2],
+        '8,Step Ladder,Borrowing,Lito Gomez,Elena Cruz,0.00,0.00,'
+        'waived,returned,2026-11-20T15:59:00Z,,No',
+      );
+    },
+  );
+
+  testWidgets(
+    'Listings orders embedded reviews newest-first and offers View all listings on empty pending queue',
+    (tester) async {
+      final queries = <Map<String, String>>[];
+      final client = await buildMockClient(
+        tester,
+        recordedListingQueries: queries,
+        overrideListings: [
+          {
+            'listing_id': 2,
+            'item_name': 'Folding Table',
+            'description': 'Event table',
+            'offer_type': 'borrow',
+            'rental_rate': null,
+            'rate_unit': null,
+            'listing_status': 'active',
+            'owner': {'full_name': 'Elena Cruz'},
+            'listing_reviews': [
+              {
+                'review_id': 1,
+                'review_outcome': 'rejected',
+                'notes': 'Add clearer photo',
+                'reviewed_at': '2026-11-18T08:00:00Z',
+              },
+              {
+                'review_id': 2,
+                'review_outcome': 'approved',
+                'notes': 'Updated photo verified',
+                'reviewed_at': '2026-11-19T08:00:00Z',
+              },
+            ],
+          },
+        ],
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 1,
+            adminName: 'Bryan Admin',
+            accountRole: 'administrator',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // PostgREST query orders and limits embedded listing_reviews.
+      expect(queries, isNotEmpty);
+      expect(
+        queries.first['listing_reviews.order'],
+        'reviewed_at.desc.nullslast,review_id.desc.nullslast',
+      );
+      expect(queries.first['listing_reviews.limit'], '1');
+
+      // Empty pending queue provides a one-tap View all listings action.
+      expect(find.text('No listings are waiting for review.'), findsOneWidget);
+      await tester.tap(find.text('View all listings'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Folding Table'), findsOneWidget);
+      expect(find.text('Approved'), findsOneWidget);
+      expect(find.text('Note: Updated photo verified'), findsOneWidget);
+      expect(find.text('Rejected'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'Transactions Copy CSV copies visible rows and Accounts supports role/status search and inline Barangay ID dialog',
+    (tester) async {
+      String? copiedCsv;
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'Clipboard.setData') {
+            copiedCsv = (call.arguments as Map)['text'] as String?;
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+
+      final client = await buildMockClient(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 1,
+            adminName: 'Bryan Admin',
+            accountRole: 'administrator',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Transactions: filter to Overdue (1) and copy CSV.
+      await tester.tap(find.text('Transactions'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Overdue (1)'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Copy CSV (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Copied 1 transaction as CSV.'), findsOneWidget);
+      expect(copiedCsv, isNotNull);
+      expect(copiedCsv, contains('Pressure Washer'));
+      expect(copiedCsv, isNot(contains('Step Ladder')));
+
+      // Accounts: search by role and verification notes, then open View ID dialog.
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextField), 'web_admin');
+      await tester.pumpAndSettle();
+      expect(find.text('Web Mod'), findsOneWidget);
+      expect(find.text('Carlos Mendoza'), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'Blurry ID');
+      await tester.pumpAndSettle();
+      expect(find.text('Rosa Villanueva'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('View ID').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Carlos Mendoza · Barangay ID'), findsOneWidget);
+      expect(find.text('Open externally'), findsOneWidget);
+      await tester.tap(find.text('Close').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Carlos Mendoza · Barangay ID'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'MobileAdminScreen lays out cleanly on narrow 320x640 phone at 1.8x text scale',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final client = await buildMockClient(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: MobileAdminScreen(
+            client: client,
+            adminUserId: 1,
+            adminName: 'Bryan Administrator',
+            accountRole: 'administrator',
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Transactions'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Copy CSV (2)'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Copy CSV (2)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Accounts'));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     },
   );
