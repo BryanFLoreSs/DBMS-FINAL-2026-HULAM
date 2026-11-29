@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
 import {
+  buildAccountConfirmConfig,
   buildAccountsCsv,
+  buildListingsCsv,
   buildTransactionsCsv,
   canManageAccounts,
   filterAccounts,
+  filterListings,
   filterTransactions,
   isTransactionOverdue,
   offerLabel,
@@ -625,7 +628,7 @@ function readAdminPrefs() {
       section: ['accounts', 'listings', 'transactions'].includes(parsed.section)
         ? parsed.section
         : 'accounts',
-      listingFilter: ['pending', 'all'].includes(parsed.listingFilter)
+      listingFilter: ['pending', 'approved', 'rejected', 'all'].includes(parsed.listingFilter)
         ? parsed.listingFilter
         : 'pending',
       accountFilter: ['all', 'pending_id', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
@@ -646,6 +649,274 @@ function writeAdminPrefs(next) {
   } catch {
     // Ignore storage quota / private-mode restrictions.
   }
+}
+
+function ConfirmDialog({ dialog, busy, onConfirm, onCancel }) {
+  const cancelRef = useRef(null);
+  const onCancelRef = useRef(onCancel);
+  onCancelRef.current = onCancel;
+  const isOpen = Boolean(dialog);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement;
+    cancelRef.current?.focus();
+    return () => {
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
+      }
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape' && !busy) {
+        event.preventDefault();
+        onCancelRef.current();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, busy]);
+
+  if (!dialog) return null;
+
+  return (
+    <div
+      className="modal-backdrop"
+      onClick={event => {
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+    >
+      <div
+        className="modal-card confirm-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="confirm-dialog-title"
+        aria-describedby="confirm-dialog-message"
+      >
+        <h2 id="confirm-dialog-title">{dialog.title}</h2>
+        <p id="confirm-dialog-message" className="muted">{dialog.message}</p>
+        <div className="modal-actions">
+          <button
+            ref={cancelRef}
+            type="button"
+            className="quiet"
+            disabled={busy}
+            onClick={onCancel}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={dialog.tone === 'danger' ? 'danger-solid' : 'primary'}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {busy ? 'Saving…' : dialog.confirmLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ResidentIdPreviewModal({ preview, busy, onRetry, onClose, onVerify, onReject }) {
+  const closeRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const [imgError, setImgError] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [notes, setNotes] = useState('');
+  const [noteError, setNoteError] = useState('');
+  const isOpen = Boolean(preview);
+
+  useEffect(() => {
+    setImgError(false);
+    setRejecting(false);
+    setNotes('');
+    setNoteError('');
+  }, [preview?.account?.user_id, preview?.url]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousFocus = document.activeElement;
+    closeRef.current?.focus();
+    return () => {
+      if (previousFocus && typeof previousFocus.focus === 'function') {
+        previousFocus.focus();
+      }
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    function handleKeyDown(event) {
+      if (event.key === 'Escape' && !busy) {
+        event.preventDefault();
+        if (rejecting) {
+          setRejecting(false);
+          setNoteError('');
+        } else {
+          onCloseRef.current();
+        }
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, busy, rejecting]);
+
+  if (!preview) return null;
+
+  const { account, url, loading, error } = preview;
+  const vStatus = account.verification_status || 'verified';
+  const vBadge = vStatus === 'verified' ? 'verified' : vStatus === 'rejected' ? 'rejected_id' : 'pending_id';
+
+  async function submitReject(event) {
+    event.preventDefault();
+    const trimmed = notes.trim();
+    if (!trimmed) {
+      setNoteError('Enter a rejection reason.');
+      return;
+    }
+    setNoteError('');
+    const ok = await onReject(account, trimmed);
+    if (ok !== false) onClose();
+  }
+
+  return (
+    <div
+      className="modal-backdrop"
+      onClick={event => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        className="modal-card id-preview-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="id-preview-title"
+      >
+        <div className="modal-header">
+          <div>
+            <h2 id="id-preview-title">{account.full_name} · Barangay ID</h2>
+            <div className="modal-meta">
+              <span className="muted">User #{account.user_id}</span>
+              <Badge value={vBadge} />
+            </div>
+          </div>
+          <button
+            ref={closeRef}
+            type="button"
+            className="quiet compact"
+            disabled={busy}
+            aria-label="Close Barangay ID preview"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </div>
+
+        {account.verification_notes && (
+          <p className="muted modal-note">Current note: {account.verification_notes}</p>
+        )}
+
+        <div className="id-preview-frame">
+          {loading && (
+            <div className="id-preview-state" role="status">
+              <span className="spinner" aria-hidden="true" />
+              <span>Loading Barangay ID photo…</span>
+            </div>
+          )}
+          {!loading && (error || imgError) && (
+            <div className="id-preview-state">
+              <p className="muted">Could not load Barangay ID photo.</p>
+              <button type="button" className="primary compact" disabled={busy} onClick={onRetry}>
+                Retry
+              </button>
+            </div>
+          )}
+          {!loading && !error && !imgError && url && (
+            <img
+              src={url}
+              alt={`${account.full_name}'s Barangay 10 ID`}
+              className="id-preview-img"
+              onError={() => setImgError(true)}
+            />
+          )}
+        </div>
+
+        {!loading && !error && url && (
+          <div className="id-preview-link-row">
+            <a href={url} target="_blank" rel="noreferrer" className="link-inline">
+              Open full size in new tab
+            </a>
+          </div>
+        )}
+
+        {rejecting ? (
+          <form className="modal-reject-form" onSubmit={submitReject}>
+            <label htmlFor="modal-id-reject-notes">Reason for rejecting Barangay ID</label>
+            <input
+              id="modal-id-reject-notes"
+              type="text"
+              placeholder="e.g., Photo is blurry or address is outside Barangay 10"
+              aria-invalid={Boolean(noteError) || undefined}
+              aria-describedby={noteError ? 'modal-id-reject-error' : undefined}
+              value={notes}
+              onChange={event => {
+                setNotes(event.target.value);
+                if (noteError && event.target.value.trim()) setNoteError('');
+              }}
+              disabled={busy}
+              autoFocus
+            />
+            {noteError && <span className="field-error" id="modal-id-reject-error">{noteError}</span>}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy}
+                onClick={() => { setRejecting(false); setNoteError(''); }}
+              >
+                Back
+              </button>
+              <button type="submit" className="danger-solid" disabled={busy}>
+                {busy ? 'Rejecting…' : 'Confirm reject'}
+              </button>
+            </div>
+          </form>
+        ) : (
+          <div className="modal-actions">
+            {vStatus === 'pending' && (
+              <button
+                type="button"
+                className="danger"
+                disabled={busy}
+                onClick={() => { setRejecting(true); setNoteError(''); }}
+              >
+                Reject ID
+              </button>
+            )}
+            {vStatus !== 'verified' && (
+              <button
+                type="button"
+                className="primary"
+                disabled={busy}
+                onClick={async () => {
+                  const ok = await onVerify(account);
+                  if (ok !== false) onClose();
+                }}
+              >
+                {busy ? 'Verifying…' : 'Verify ID'}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 function StatusAlert({ kind, children }) {
@@ -685,6 +956,8 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState(0);
+  const [confirmDialog, setConfirmDialog] = useState(null);
+  const [idPreview, setIdPreview] = useState(null);
 
   useEffect(() => {
     if (!client) { setChecking(false); return; }
@@ -818,49 +1091,69 @@ function App() {
 
   function toggleAccount(account) {
     const deactivate = account.account_status === 'active';
-    const message = deactivate
-      ? `Deactivate ${account.full_name}? They will not be able to use HULAM until an administrator activates the account again.`
-      : `Activate ${account.full_name}? They will be able to sign in and use HULAM again.`;
-    if (!window.confirm(message)) return;
-    perform(() => client.rpc('set_resident_account_status', {
-      target_user_id: account.user_id, new_status: deactivate ? 'inactive' : 'active',
-    }), `${account.full_name} is now ${deactivate ? 'inactive' : 'active'}.`);
+    setConfirmDialog({
+      ...buildAccountConfirmConfig('toggleStatus', account),
+      onConfirm: async () => {
+        const ok = await perform(() => client.rpc('set_resident_account_status', {
+          target_user_id: account.user_id, new_status: deactivate ? 'inactive' : 'active',
+        }), `${account.full_name} is now ${deactivate ? 'inactive' : 'active'}.`);
+        if (ok) setConfirmDialog(null);
+      },
+    });
   }
 
   function toggleWebAdmin(account) {
     const makeWebAdmin = account.account_role !== 'web_admin';
-    const message = makeWebAdmin
-      ? `Promote ${account.full_name} to Web Admin? They will be able to review listings and view transactions in the web dashboard, without account management access.`
-      : `Revoke Web Admin access from ${account.full_name}? They will return to a regular resident account.`;
-    if (!window.confirm(message)) return;
-    perform(() => client.rpc('set_resident_web_admin_role', {
-      target_user_id: account.user_id, make_web_admin: makeWebAdmin,
-    }), makeWebAdmin ? `${account.full_name} is now a Web Admin.` : `${account.full_name} is now a Resident.`);
+    setConfirmDialog({
+      ...buildAccountConfirmConfig('toggleWebAdmin', account),
+      onConfirm: async () => {
+        const ok = await perform(() => client.rpc('set_resident_web_admin_role', {
+          target_user_id: account.user_id, make_web_admin: makeWebAdmin,
+        }), makeWebAdmin ? `${account.full_name} is now a Web Admin.` : `${account.full_name} is now a Resident.`);
+        if (ok) setConfirmDialog(null);
+      },
+    });
   }
 
-  async function openResidentId(account) {
-    if (!account.id_document_path) return;
+  async function loadResidentIdPreview(account) {
+    if (!account?.id_document_path) return;
     setError('');
+    setIdPreview({ account, url: '', loading: true, error: false });
     try {
       const { data, error: signError } = await client.storage
         .from('resident-ids')
         .createSignedUrl(account.id_document_path, 600);
       if (signError || !data?.signedUrl) throw signError || new Error('Missing URL');
-      window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+      setIdPreview(current => (
+        current && current.account.user_id === account.user_id
+          ? { account, url: data.signedUrl, loading: false, error: false }
+          : current
+      ));
     } catch {
-      setError(`Could not open Barangay ID for ${account.full_name}.`);
+      setIdPreview(current => (
+        current && current.account.user_id === account.user_id
+          ? { account, url: '', loading: false, error: true }
+          : current
+      ));
     }
   }
 
-  function verifyResidentId(account) {
-    if (!window.confirm(`Verify ${account.full_name} as a Barangay 10 resident?`)) {
-      return;
-    }
-    perform(() => client.rpc('review_resident_verification', {
+  function verifyResidentIdDirect(account) {
+    return perform(() => client.rpc('review_resident_verification', {
       target_user_id: account.user_id,
       decision: 'verified',
       notes: null,
     }), `${account.full_name}'s Barangay ID is now verified.`);
+  }
+
+  function verifyResidentId(account) {
+    setConfirmDialog({
+      ...buildAccountConfirmConfig('verifyId', account),
+      onConfirm: async () => {
+        const ok = await verifyResidentIdDirect(account);
+        if (ok) setConfirmDialog(null);
+      },
+    });
   }
 
   function rejectResidentId(account, notes) {
@@ -931,8 +1224,9 @@ function App() {
     : rows;
 
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
-  const baseListings = section === 'listings' && listingFilter === 'pending'
-    ? rows.filter(row => reviewOf(row) === 'pending') : rows;
+  const approvedListingsCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'approved').length : 0;
+  const rejectedListingsCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'rejected').length : 0;
+  const baseListings = section === 'listings' ? filterListings(rows, listingFilter) : rows;
   const listingRows = section === 'listings'
     ? searchListings(baseListings, searchQuery, categoryNames)
     : rows;
@@ -963,6 +1257,14 @@ function App() {
       'hulam-accounts',
       buildAccountsCsv(accountRows),
       `Exported ${accountRows.length} account${accountRows.length === 1 ? '' : 's'} to CSV.`,
+    );
+  }
+
+  function exportListingsCsv() {
+    downloadCsv(
+      'hulam-listings',
+      buildListingsCsv(listingRows, categoryNames),
+      `Exported ${listingRows.length} listing${listingRows.length === 1 ? '' : 's'} to CSV.`,
     );
   }
 
@@ -1019,7 +1321,12 @@ function App() {
             : accountFilter === 'pending_id'
               ? 'No accounts with pending Barangay IDs.'
               : `No ${accountFilter} accounts.`,
-        listings: listingFilter === 'pending' ? 'No listings are waiting for review.' : 'No listings yet.',
+        listings: {
+          pending: 'No listings are waiting for review.',
+          approved: 'No approved listings yet.',
+          rejected: 'No rejected listings.',
+          all: 'No listings yet.',
+        }[listingFilter] || 'No listings yet.',
         transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions.',
       }[section];
 
@@ -1065,10 +1372,22 @@ function App() {
       )}
     </div>}
 
-    {section === 'listings' && <div className="segmented" role="group" aria-label="Show listings">
-      <button aria-pressed={listingFilter === 'pending'} onClick={() => { setListingFilter('pending'); setPage(0); }}>
-        Needs review{busy ? '' : ` (${pendingCount})`}</button>
-      <button aria-pressed={listingFilter === 'all'} onClick={() => { setListingFilter('all'); setPage(0); }}>All listings</button>
+    {section === 'listings' && <div className="row">
+      <div className="segmented" role="group" aria-label="Show listings">
+        <button aria-pressed={listingFilter === 'pending'} onClick={() => { setListingFilter('pending'); setPage(0); }}>
+          Needs review{busy ? '' : ` (${pendingCount})`}</button>
+        <button aria-pressed={listingFilter === 'approved'} onClick={() => { setListingFilter('approved'); setPage(0); }}>
+          Approved{busy ? '' : ` (${approvedListingsCount})`}</button>
+        <button aria-pressed={listingFilter === 'rejected'} onClick={() => { setListingFilter('rejected'); setPage(0); }}>
+          Rejected{busy ? '' : ` (${rejectedListingsCount})`}</button>
+        <button aria-pressed={listingFilter === 'all'} onClick={() => { setListingFilter('all'); setPage(0); }}>
+          All{busy ? '' : ` (${rows.length})`}</button>
+      </div>
+      {listingRows.length > 0 && (
+        <button type="button" className="compact quiet" disabled={busy} onClick={exportListingsCsv}>
+          Export CSV
+        </button>
+      )}
     </div>}
 
     {section === 'transactions' && <div className="row">
@@ -1215,7 +1534,7 @@ function App() {
                           className="compact quiet"
                           disabled={busy}
                           aria-label={`View Barangay ID for ${row.full_name}`}
-                          onClick={() => openResidentId(row)}
+                          onClick={() => loadResidentIdPreview(row)}
                         >
                           View ID
                         </button>
@@ -1355,6 +1674,11 @@ function App() {
       </div>}
 
       {section === 'transactions' && shown.length > 0 && <p className="timezone-note">All timestamps shown in Asia/Manila.</p>}
+      {!busy && rows.length >= BATCH_SIZE && (
+        <p className="timezone-note" role="status">
+          Showing the latest {BATCH_SIZE} {section} records. Narrow search or filters to inspect specific entries.
+        </p>
+      )}
 
       {(currentPage > 0 || hasNext) && <footer>
         <button disabled={busy || currentPage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>Previous</button>
@@ -1362,7 +1686,22 @@ function App() {
         <button disabled={busy || !hasNext} onClick={() => setPage(value => value + 1)}>Next</button>
       </footer>}
     </section>
-  </main></>;
+  </main>
+  <ConfirmDialog
+    dialog={confirmDialog}
+    busy={busy}
+    onCancel={() => setConfirmDialog(null)}
+    onConfirm={() => confirmDialog?.onConfirm()}
+  />
+  <ResidentIdPreviewModal
+    preview={idPreview}
+    busy={busy}
+    onClose={() => setIdPreview(null)}
+    onRetry={() => idPreview && loadResidentIdPreview(idPreview.account)}
+    onVerify={verifyResidentIdDirect}
+    onReject={rejectResidentId}
+  />
+  </>;
 }
 
 createRoot(document.getElementById('root')).render(<App />);

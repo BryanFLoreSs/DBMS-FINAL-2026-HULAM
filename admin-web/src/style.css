@@ -285,6 +285,98 @@ form.shake-1 { animation: shake-b 280ms var(--ease-out-fluid); }
 
 footer { display: flex; align-items: center; gap: var(--space-3); justify-content: center; }
 
+/* Accessible confirmation & Barangay ID preview modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgb(15 22 19 / 64%);
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  overflow-y: auto;
+}
+.modal-card {
+  width: 100%;
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+  padding: var(--space-5);
+  display: grid;
+  gap: var(--space-3);
+  animation: rise 180ms var(--ease-out-fluid) both;
+}
+.confirm-modal { max-width: 440px; }
+.id-preview-modal { max-width: 640px; }
+.modal-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.modal-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: 6px;
+  font-size: 13px;
+}
+.modal-note { margin: 0; font-size: 14px; }
+.id-preview-frame {
+  min-height: 220px;
+  max-height: 60vh;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: var(--space-2);
+}
+.id-preview-img {
+  max-width: 100%;
+  max-height: calc(60vh - var(--space-4));
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  display: block;
+}
+.id-preview-state {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
+  padding: var(--space-5);
+  text-align: center;
+  color: var(--muted);
+}
+.id-preview-link-row { display: flex; justify-content: flex-end; }
+.link-inline {
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+}
+.modal-reject-form { display: grid; gap: var(--space-2); }
+.modal-reject-form label { margin-bottom: 0; font-size: 14px; }
+.modal-reject-form input { margin-top: 0; }
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  margin-top: var(--space-1);
+}
+
+@media (max-width: 520px) {
+  .modal-card { padding: var(--space-4); }
+  .modal-actions button { flex: 1 1 auto; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }

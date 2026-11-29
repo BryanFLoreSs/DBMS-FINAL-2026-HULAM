@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAccountConfirmConfig,
   buildAccountsCsv,
+  buildListingsCsv,
   buildTransactionsCsv,
   canManageAccounts,
   canReviewListings,
   csvEscape,
   filterAccounts,
+  filterListings,
   filterTransactions,
   isTransactionOverdue,
   paginateRows,
@@ -277,4 +280,86 @@ test('validateEmail and validatePasswordReset enforce accessible field rules', (
     password: '',
     confirm: '',
   });
+});
+
+test('filterListings splits pending, approved, rejected, and all listings', () => {
+  const sample = [
+    { listing_id: 1, listing_reviews: [] },
+    { listing_id: 2, listing_reviews: [{ review_outcome: 'approved' }] },
+    { listing_id: 3, listing_reviews: [{ review_outcome: 'rejected' }] },
+  ];
+
+  assert.deepEqual(filterListings(sample, 'pending').map(r => r.listing_id), [1]);
+  assert.deepEqual(filterListings(sample, 'approved').map(r => r.listing_id), [2]);
+  assert.deepEqual(filterListings(sample, 'rejected').map(r => r.listing_id), [3]);
+  assert.deepEqual(filterListings(sample, 'all').map(r => r.listing_id), [1, 2, 3]);
+});
+
+test('buildListingsCsv exports catalog review rows and neutralizes formulas', () => {
+  const categories = { 3: 'Power Tools', 5: 'Event Gear' };
+  const csv = buildListingsCsv([
+    {
+      listing_id: 21,
+      category_id: 3,
+      item_name: '=CMD|calc',
+      owner: { full_name: 'Marco, Santos' },
+      offer_type: 'both',
+      rental_rate: 150,
+      rate_unit: 'day',
+      listing_status: 'active',
+      listing_reviews: [{ review_outcome: 'approved', notes: 'Checked photos' }],
+    },
+    {
+      listing_id: 22,
+      category_id: 5,
+      item_name: 'Folding Table',
+      owner: { full_name: 'Ana Reyes' },
+      offer_type: 'borrow',
+      rental_rate: null,
+      rate_unit: null,
+      listing_status: 'inactive',
+      listing_reviews: [],
+    },
+  ], categories);
+
+  assert.match(csv, /^Listing ID,Equipment,Category,Owner,Offer,Rental Rate \(PHP\),Rate Unit,Visibility,Review Status,Review Notes/);
+  assert.match(csv, /21,'=CMD\|calc,Power Tools,"Marco, Santos",both,150\.00,day,Active,approved,Checked photos/);
+  assert.match(csv, /22,Folding Table,Event Gear,Ana Reyes,borrow,,,Hidden by owner,pending,/);
+});
+
+test('buildAccountConfirmConfig returns accessible copy and tone for each account action', () => {
+  const deactivateCfg = buildAccountConfirmConfig('toggleStatus', {
+    full_name: 'Ana Reyes',
+    account_status: 'active',
+  });
+  assert.equal(deactivateCfg.tone, 'danger');
+  assert.equal(deactivateCfg.confirmLabel, 'Deactivate account');
+  assert.match(deactivateCfg.title, /Deactivate Ana Reyes/);
+
+  const activateCfg = buildAccountConfirmConfig('toggleStatus', {
+    full_name: 'Ana Reyes',
+    account_status: 'inactive',
+  });
+  assert.equal(activateCfg.tone, 'primary');
+  assert.equal(activateCfg.confirmLabel, 'Activate account');
+
+  const promoteCfg = buildAccountConfirmConfig('toggleWebAdmin', {
+    full_name: 'Marco Santos',
+    account_role: 'resident',
+  });
+  assert.equal(promoteCfg.tone, 'primary');
+  assert.equal(promoteCfg.confirmLabel, 'Make Web Admin');
+
+  const revokeCfg = buildAccountConfirmConfig('toggleWebAdmin', {
+    full_name: 'Marco Santos',
+    account_role: 'web_admin',
+  });
+  assert.equal(revokeCfg.tone, 'danger');
+  assert.equal(revokeCfg.confirmLabel, 'Revoke Web Admin');
+
+  const verifyCfg = buildAccountConfirmConfig('verifyId', {
+    full_name: 'Liza Cruz',
+  });
+  assert.equal(verifyCfg.tone, 'primary');
+  assert.equal(verifyCfg.confirmLabel, 'Verify ID');
 });
