@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_borrowing.dart';
+import 'package:hulam/resident_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -231,6 +232,132 @@ void main() {
       await tester.tap(find.text('Request · ₱250'));
       await tester.pumpAndSettle();
       expect(find.textContaining('5% platform fee, min ₱10'), findsOneWidget);
+
+      final sendRect = tester.getRect(
+        find.widgetWithText(FilledButton, 'Send request'),
+      );
+      final cancelRect = tester.getRect(
+        find.widgetWithText(OutlinedButton, 'Cancel'),
+      );
+      expect(sendRect.height, greaterThanOrEqualTo(48));
+      expect(cancelRect.height, greaterThanOrEqualTo(48));
+      expect(sendRect.bottom, lessThanOrEqualTo(cancelRect.top));
+    },
+  );
+
+  testWidgets(
+    'Explore error state retries cleanly and ProductPage shows accessible back target and error banner',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var searchAttempts = 0;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_categories') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path ==
+                '/storage/v1/object/list/equipment-photos') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/search_equipment_listings') {
+              searchAttempts += 1;
+              if (searchAttempts == 1) {
+                return http.Response(
+                  jsonEncode({'message': 'network failure'}),
+                  500,
+                  headers: {'content-type': 'application/json'},
+                  request: request,
+                );
+              }
+              return http.Response(
+                jsonEncode([
+                  {
+                    'listing_id': 9,
+                    'item_name': 'Extension Cord 15m',
+                    'description': 'Outdoor heavy-duty extension cord.',
+                    'rental_rate': null,
+                    'rate_unit': null,
+                  },
+                ]),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/request_equipment_listing') {
+              return http.Response(
+                jsonEncode({
+                  'code': 'P0001',
+                  'message': 'This item is unavailable on those dates.',
+                }),
+                400,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(home: BrowseBorrowListings(client: client)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Could not load equipment'), findsOneWidget);
+      expect(find.text('Check your connection and try again.'), findsOneWidget);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text('Extension Cord 15m'), findsOneWidget);
+
+      await tester.tap(find.text('View details'));
+      await tester.pumpAndSettle();
+
+      final backTarget = find.byTooltip(
+        MaterialLocalizations.of(tester.element(find.byType(SliverAppBar)))
+            .backButtonTooltip,
+      );
+      final backRect = tester.getRect(backTarget);
+      expect(backRect.width, greaterThanOrEqualTo(48));
+      expect(backRect.height, greaterThanOrEqualTo(48));
+
+      await tester.tap(find.text('Request to borrow'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HulamErrorBanner), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(HulamErrorBanner),
+          matching: find.byIcon(Icons.error_outline),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('This item is unavailable on those dates.'),
+        findsOneWidget,
+      );
     },
   );
 }
