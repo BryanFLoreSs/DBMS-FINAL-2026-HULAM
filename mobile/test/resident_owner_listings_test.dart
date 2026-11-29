@@ -135,6 +135,109 @@ void main() {
       expect(find.text('Please add clearer lighting'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'My listings scales cleanly at 1.6x text and updates review status on pull-to-refresh',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      var approvedOnRefresh = false;
+      var statusFetches = 0;
+
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_categories':
+                return _jsonResponse(request, []);
+              case '/rest/v1/rpc/search_equipment_listings':
+                return _jsonResponse(request, []);
+              case '/rest/v1/equipment_listings':
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 21,
+                    'item_name': 'Folding Event Table 6ft',
+                    'description': 'Sturdy folding table for barangay events.',
+                    'offer_type': 'rent',
+                    'listing_status': 'active',
+                    'rental_rate': 150,
+                    'rate_unit': 'day',
+                  },
+                ]);
+              case '/rest/v1/rpc/my_listing_review_statuses':
+                statusFetches++;
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 21,
+                    'review_outcome': approvedOnRefresh
+                        ? 'approved'
+                        : 'pending',
+                    'notes': null,
+                  },
+                ]);
+              default:
+                throw StateError('Unexpected path: ${request.url.path}');
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: ResidentOwnerListings(
+            client: client,
+            userId: authUserId,
+            signingOut: false,
+            onSignOut: () {},
+            verificationStatus: 'pending',
+            hasIdDocument: false,
+            onOpenVerification: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.descendant(
+          of: find.byType(NavigationBar),
+          matching: find.text('My listings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(find.text('Pending review'), 200);
+      expect(find.text('Pending review'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Incoming requests'), 200);
+      expect(find.text('Incoming requests'), findsOneWidget);
+
+      approvedOnRefresh = true;
+      await tester.scrollUntilVisible(find.text('Live now'), -500);
+      await tester.drag(find.byType(RefreshIndicator), const Offset(0, 800));
+      await tester.pumpAndSettle();
+      await tester.drag(find.byType(RefreshIndicator), const Offset(0, 300));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(statusFetches, 2);
+      await tester.scrollUntilVisible(find.text('Live'), 200);
+      expect(find.text('Live'), findsOneWidget);
+    },
+  );
 }
 
 http.Response _jsonResponse(

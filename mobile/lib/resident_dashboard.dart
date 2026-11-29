@@ -50,6 +50,24 @@ class ResidentDashboardSummary extends StatelessWidget {
       (sum, item) => sum + (item.agreedRentalFee ?? 0),
     );
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final stackTiles = textScale >= 1.5;
+    final activeTile = _MetricTile(
+      label: 'Active',
+      value: '${activeItems.length}',
+      detail: '$rentalCount rent · $borrowCount borrow',
+    );
+    final secondaryTile = _MetricTile(
+      label: isOwner ? 'Rental volume' : 'PayMongo due',
+      value: isOwner ? _peso(totalFees) : '$unpaidRentals',
+      detail: isOwner
+          ? '${items.where((i) => i.isReturned).length} completed'
+          : (unpaidRentals == 0 ? 'All rentals settled' : 'Tap a pass to pay'),
+      highlightColor: !isOwner && unpaidRentals > 0
+          ? status.foreground[HulamTone.attention]
+          : colors.primary,
+    );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
       child: Container(
@@ -73,7 +91,7 @@ class ResidentDashboardSummary extends StatelessWidget {
                 Expanded(
                   child: Text(
                     isOwner ? 'Lending dashboard' : 'Borrow & rental dashboard',
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
@@ -97,10 +115,11 @@ class ResidentDashboardSummary extends StatelessWidget {
             ),
             if (!isVerified) ...[
               const SizedBox(height: HulamSpace.xs + 2),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
+              if (textScale >= 1.35)
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
                       hasIdDocument
                           ? 'Barangay 10 ID submitted — waiting for admin approval.'
                           : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
@@ -108,45 +127,59 @@ class ResidentDashboardSummary extends StatelessWidget {
                         color: colors.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  if (onVerifyId != null)
-                    TextButton(
-                      onPressed: onVerifyId,
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
+                    if (onVerifyId != null)
+                      TextButton(
+                        onPressed: onVerifyId,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: EdgeInsets.zero,
+                        ),
+                        child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
                       ),
-                      child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
+                  ],
+                )
+              else
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        hasIdDocument
+                            ? 'Barangay 10 ID submitted — waiting for admin approval.'
+                            : 'Account not verified. Upload your Barangay 10 ID photo to borrow or list.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                ],
-              ),
+                    if (onVerifyId != null)
+                      TextButton(
+                        onPressed: onVerifyId,
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: Text(hasIdDocument ? 'Update ID' : 'Upload ID'),
+                      ),
+                  ],
+                ),
             ],
             const SizedBox(height: HulamSpace.sm + 2),
-            Row(
-              children: [
-                Expanded(
-                  child: _MetricTile(
-                    label: 'Active',
-                    value: '${activeItems.length}',
-                    detail: '$rentalCount rent · $borrowCount borrow',
-                  ),
-                ),
-                const SizedBox(width: HulamSpace.sm),
-                Expanded(
-                  child: _MetricTile(
-                    label: isOwner ? 'Rental volume' : 'PayMongo due',
-                    value: isOwner ? _peso(totalFees) : '$unpaidRentals',
-                    detail: isOwner
-                        ? '${items.where((i) => i.isReturned).length} completed'
-                        : (unpaidRentals == 0
-                              ? 'All rentals settled'
-                              : 'Tap a pass to pay'),
-                    highlightColor: !isOwner && unpaidRentals > 0
-                        ? status.foreground[HulamTone.attention]
-                        : colors.primary,
-                  ),
-                ),
-              ],
-            ),
+            if (stackTiles)
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  activeTile,
+                  const SizedBox(height: HulamSpace.sm),
+                  secondaryTile,
+                ],
+              )
+            else
+              Row(
+                children: [
+                  Expanded(child: activeTile),
+                  const SizedBox(width: HulamSpace.sm),
+                  Expanded(child: secondaryTile),
+                ],
+              ),
           ],
         ),
       ),
@@ -197,7 +230,7 @@ class _MetricTile extends StatelessWidget {
           ),
           Text(
             detail,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,

@@ -168,6 +168,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     required String title,
     required String confirmLabel,
     required String rpcName,
+    required String successMessage,
     required String errorMessage,
   }) async {
     if (_declining) return;
@@ -194,7 +195,10 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         rpcName,
         params: {'target_request_id': requestId},
       );
-      if (mounted) await _reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(successMessage)));
+      await _reload();
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -210,6 +214,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     title: 'Decline this request?',
     confirmLabel: 'Decline',
     rpcName: 'decline_equipment_request',
+    successMessage: 'Request declined.',
     errorMessage: 'Could not decline the request.',
   );
 
@@ -218,6 +223,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     title: 'Cancel this request?',
     confirmLabel: 'Cancel request',
     rpcName: 'cancel_equipment_request',
+    successMessage: 'Request cancelled.',
     errorMessage: 'Could not cancel the request.',
   );
 
@@ -229,7 +235,17 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         'advance_equipment_request',
         params: {'target_request_id': requestId, 'action': action},
       );
-      if (mounted) await _reload();
+      if (!mounted) return;
+      final successMessage = switch (action) {
+        'approve' => 'Request approved. Awaiting deposit before pickup.',
+        'confirm_deposit' => 'Deposit confirmed. Ready to release.',
+        'release' => 'Item marked released.',
+        'return' => 'Return recorded.',
+        _ => 'Action saved.',
+      };
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(successMessage)));
+      await _reload();
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -365,13 +381,22 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                         horizontal: HulamSpace.lg,
                       ),
                       child: HulamStateMessage(
-                        icon: Icons.event_note_outlined,
-                        title: allItems.isEmpty ? 'No bookings yet' : null,
+                        icon: allItems.isEmpty
+                            ? Icons.event_note_outlined
+                            : Icons.filter_list_off,
+                        title: allItems.isEmpty
+                            ? 'No bookings yet'
+                            : 'No matching requests',
                         message: allItems.isEmpty
                             ? (_pageStarts.length == 1
                                   ? 'No requests yet.'
                                   : 'No older requests found.')
                             : 'No requests in this view.',
+                        actionLabel: allItems.isEmpty ? null : 'Show all',
+                        onAction: allItems.isEmpty
+                            ? null
+                            : () =>
+                                  setState(() => _tab = _ActivityQueueTab.all),
                       ),
                     )
                   else
@@ -505,20 +530,17 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          item.displayTitle,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                  HulamTitleStatusHeader(
+                    title: Text(
+                      item.displayTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
-                      const SizedBox(width: HulamSpace.sm),
-                      HulamStatusChip(label: item.statusLabel, tone: tone),
-                    ],
+                    ),
+                    status: HulamStatusChip(
+                      label: item.statusLabel,
+                      tone: tone,
+                    ),
                   ),
                   if (item.itemName != null) ...[
                     const SizedBox(height: HulamSpace.xs),
@@ -613,42 +635,74 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       item.canDecline ||
                       item.canCancel) ...[
                     const SizedBox(height: HulamSpace.md),
-                    Row(
-                      children: [
-                        if (primaryAction case (final label, final action))
-                          Expanded(
-                            child: FilledButton(
-                              onPressed: _declining
-                                  ? null
-                                  : () => _advance(item.requestId, action),
-                              child: Text(label),
-                            ),
-                          ),
-                        if (primaryAction != null && item.canDecline)
-                          const SizedBox(width: HulamSpace.sm),
-                        if (item.canDecline)
-                          OutlinedButton(
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final textScale = MediaQuery.textScalerOf(context)
+                            .scale(1);
+                        final stackActions =
+                            primaryAction != null &&
+                            item.canDecline &&
+                            (textScale >= 1.35 || constraints.maxWidth < 340);
+
+                        Widget? primaryButton;
+                        if (primaryAction case (final label, final action)) {
+                          primaryButton = FilledButton(
                             onPressed: _declining
                                 ? null
-                                : () => _decline(item.requestId),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: colors.error,
-                            ),
-                            child: const Text('Decline'),
-                          ),
-                        if (item.canCancel)
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: _declining
-                                  ? null
-                                  : () => _cancel(item.requestId),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: colors.error,
-                              ),
-                              child: const Text('Cancel request'),
-                            ),
-                          ),
-                      ],
+                                : () => _advance(item.requestId, action),
+                            child: Text(label),
+                          );
+                        }
+                        final declineButton = item.canDecline
+                            ? OutlinedButton(
+                                onPressed: _declining
+                                    ? null
+                                    : () => _decline(item.requestId),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: colors.error,
+                                ),
+                                child: const Text('Decline'),
+                              )
+                            : null;
+                        final cancelButton = item.canCancel
+                            ? OutlinedButton(
+                                onPressed: _declining
+                                    ? null
+                                    : () => _cancel(item.requestId),
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: colors.error,
+                                ),
+                                child: const Text('Cancel request'),
+                              )
+                            : null;
+
+                        if (stackActions) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              ?primaryButton,
+                              const SizedBox(height: HulamSpace.sm),
+                              ?declineButton,
+                              if (cancelButton != null) ...[
+                                const SizedBox(height: HulamSpace.sm),
+                                cancelButton,
+                              ],
+                            ],
+                          );
+                        }
+
+                        return Row(
+                          children: [
+                            if (primaryButton != null)
+                              Expanded(child: primaryButton),
+                            if (primaryButton != null && declineButton != null)
+                              const SizedBox(width: HulamSpace.sm),
+                            ?declineButton,
+                            if (cancelButton != null)
+                              Expanded(child: cancelButton),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ],
@@ -719,6 +773,7 @@ class _QueueFilterBar extends StatelessWidget {
       return ChoiceChip(
         label: Text(label),
         selected: active,
+        showCheckmark: false,
         onSelected: (_) => onChanged(tab),
         selectedColor: colors.primary,
         side: BorderSide(
@@ -731,11 +786,10 @@ class _QueueFilterBar extends StatelessWidget {
       );
     }
 
-    return SizedBox(
-      height: 44,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+      child: Row(
         children: [
           chip(_ActivityQueueTab.all, 'All ($allCount)'),
           const SizedBox(width: HulamSpace.sm),

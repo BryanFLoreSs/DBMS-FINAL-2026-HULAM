@@ -158,6 +158,46 @@ class HulamSectionHeader extends StatelessWidget {
   );
 }
 
+/// Renders a card title beside a status badge, stacking them when space is tight
+/// or system text scaling is enlarged to avoid horizontal overflow.
+class HulamTitleStatusHeader extends StatelessWidget {
+  const HulamTitleStatusHeader({
+    super.key,
+    required this.title,
+    required this.status,
+  });
+
+  final Widget title;
+  final Widget status;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final stackHeader =
+          MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+          constraints.maxWidth < 260;
+      if (stackHeader) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            status,
+            const SizedBox(height: HulamSpace.xs),
+            title,
+          ],
+        );
+      }
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: title),
+          const SizedBox(width: HulamSpace.sm),
+          status,
+        ],
+      );
+    },
+  );
+}
+
 /// Fades and slides a child up once when it first appears. [index] staggers
 /// list items by 30 ms each, capped so long lists don't wait.
 class HulamFadeSlideIn extends StatelessWidget {

@@ -560,6 +560,19 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               ? 'Your Barangay 10 ID is under review.'
               : 'Upload your Barangay 10 ID photo to borrow or list items.');
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final actionButton = widget.onOpenVerification == null
+        ? null
+        : TextButton(
+            onPressed: widget.onOpenVerification,
+            style: TextButton.styleFrom(
+              foregroundColor: fg,
+              visualDensity: VisualDensity.compact,
+              padding: textScale >= 1.35 ? EdgeInsets.zero : null,
+            ),
+            child: Text(widget.hasIdDocument ? 'Update ID' : 'Upload ID'),
+          );
+
     return Container(
       width: double.infinity,
       color: bg,
@@ -568,11 +581,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         vertical: HulamSpace.sm,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            rejected ? Icons.error_outline : Icons.verified_user_outlined,
-            size: 18,
-            color: fg,
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(
+              rejected ? Icons.error_outline : Icons.verified_user_outlined,
+              size: 18,
+              color: fg,
+            ),
           ),
           const SizedBox(width: HulamSpace.sm),
           Expanded(
@@ -589,22 +606,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 ),
                 Text(
                   subtitle,
-                  maxLines: 2,
+                  maxLines: textScale >= 1.35 ? 3 : 2,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall?.copyWith(color: fg),
                 ),
+                if (textScale >= 1.35 && actionButton != null) actionButton,
               ],
             ),
           ),
-          if (widget.onOpenVerification != null)
-            TextButton(
-              onPressed: widget.onOpenVerification,
-              style: TextButton.styleFrom(
-                foregroundColor: fg,
-                visualDensity: VisualDensity.compact,
-              ),
-              child: Text(widget.hasIdDocument ? 'Update ID' : 'Upload ID'),
-            ),
+          if (textScale < 1.35 && actionButton != null) actionButton,
         ],
       ),
     );
@@ -680,6 +690,27 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     );
   }
 
+  void _retryListings() {
+    setState(() {
+      _listings = _load();
+    });
+  }
+
+  Future<void> _reloadListings() async {
+    try {
+      final fresh = await _load();
+      if (!mounted) return;
+      setState(() {
+        _listings = Future.value(fresh);
+      });
+    } catch (error, stackTrace) {
+      if (!mounted) return;
+      setState(() {
+        _listings = Future.error(error, stackTrace);
+      });
+    }
+  }
+
   Widget _listingList() {
     return FutureBuilder<PostgrestList>(
       future: _listings,
@@ -694,9 +725,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           ),
           child: _ownerSummaryHeader(context, listings),
         );
-        Widget below(Widget child) => ListView(
-          padding: const EdgeInsets.only(bottom: HulamSpace.xl),
-          children: [header, child],
+        Widget below(Widget child) => RefreshIndicator(
+          onRefresh: _reloadListings,
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: HulamSpace.xl),
+            children: [header, child],
+          ),
         );
 
         if (snapshot.connectionState != ConnectionState.done) {
@@ -718,9 +753,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   ? 'Your HULAM profile is not active. Contact the project owner for access.'
                   : 'Could not load your listings.',
               actionLabel: 'Try again',
-              onAction: () => setState(() {
-                _listings = _load();
-              }),
+              onAction: _retryListings,
             ),
           );
         }
@@ -737,29 +770,33 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             ),
           );
         }
-        return ListView.builder(
-          padding: const EdgeInsets.only(bottom: HulamSpace.xl),
-          itemCount: items.length + 1,
-          itemBuilder: (context, index) {
-            if (index == 0) return header;
-            final listing = items[index - 1];
-            return Padding(
-              padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
-              child: HulamFadeSlideIn(
-                index: index,
-                child: _ListingCard(
-                  listing: listing,
-                  onEdit: widget.signingOut ? null : () => _edit(listing),
-                  onRequests: widget.signingOut
-                      ? null
-                      : () => setState(
-                          () =>
-                              _incomingListingId = listing['listing_id'] as int,
-                        ),
+        return RefreshIndicator(
+          onRefresh: _reloadListings,
+          child: ListView.builder(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.only(bottom: HulamSpace.xl),
+            itemCount: items.length + 1,
+            itemBuilder: (context, index) {
+              if (index == 0) return header;
+              final listing = items[index - 1];
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+                child: HulamFadeSlideIn(
+                  index: index,
+                  child: _ListingCard(
+                    listing: listing,
+                    onEdit: widget.signingOut ? null : () => _edit(listing),
+                    onRequests: widget.signingOut
+                        ? null
+                        : () => setState(
+                            () => _incomingListingId =
+                                listing['listing_id'] as int,
+                          ),
+                  ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         );
       },
     );
@@ -1260,7 +1297,7 @@ class _StatusCountTile extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.labelSmall?.copyWith(
               color: foreground,
@@ -1337,24 +1374,18 @@ class _ListingCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          name,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                  HulamTitleStatusHeader(
+                    title: Text(
+                      name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(width: HulamSpace.sm),
-                      HulamStatusChip(
-                        label: chipLabel,
-                        tone: chipTone,
-                        icon: chipIcon,
-                      ),
-                    ],
+                    ),
+                    status: HulamStatusChip(
+                      label: chipLabel,
+                      tone: chipTone,
+                      icon: chipIcon,
+                    ),
                   ),
                   const SizedBox(height: HulamSpace.xs),
                   Text(
@@ -1418,9 +1449,12 @@ class _ListingCard extends StatelessWidget {
                 HulamSpace.md,
                 HulamSpace.md,
               ),
-              child: Row(
-                children: [
-                  OutlinedButton.icon(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1);
+                  final stackButtons =
+                      textScale >= 1.35 || constraints.maxWidth < 310;
+                  final editButton = OutlinedButton.icon(
                     onPressed: onEdit,
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(0, 40),
@@ -1435,30 +1469,44 @@ class _ListingCard extends StatelessWidget {
                     ),
                     icon: const Icon(Icons.edit_outlined, size: 17),
                     label: const Text('Edit'),
-                  ),
-                  const SizedBox(width: HulamSpace.sm),
-                  Expanded(
-                    child: FilledButton.tonalIcon(
-                      onPressed: onRequests,
-                      style: FilledButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: HulamSpace.md,
-                          vertical: HulamSpace.sm,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                  );
+                  final requestsButton = FilledButton.tonalIcon(
+                    onPressed: onRequests,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 40),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HulamSpace.md,
+                        vertical: HulamSpace.sm,
                       ),
-                      icon: const Icon(Icons.inbox_outlined, size: 17),
-                      label: const Text(
-                        'Incoming requests',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                  ),
-                ],
+                    icon: const Icon(Icons.inbox_outlined, size: 17),
+                    label: Text(
+                      'Incoming requests',
+                      maxLines: stackButtons ? 2 : 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  );
+                  if (stackButtons) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        requestsButton,
+                        const SizedBox(height: HulamSpace.sm),
+                        editButton,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      editButton,
+                      const SizedBox(width: HulamSpace.sm),
+                      Expanded(child: requestsButton),
+                    ],
+                  );
+                },
               ),
             ),
           ],
