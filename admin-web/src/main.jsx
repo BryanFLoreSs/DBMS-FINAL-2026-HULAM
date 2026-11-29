@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createClient } from '@supabase/supabase-js';
+import {
+  buildTransactionsCsv,
+  canManageAccounts,
+  filterAccounts,
+  filterTransactions,
+  offerLabel,
+  reviewOf,
+} from './admin_helpers.js';
 import './style.css';
 
 const url = import.meta.env.VITE_SUPABASE_URL;
@@ -34,15 +42,6 @@ function day(date) {
 
 function dateRange(start, end) {
   return start === end ? day(start) : `${day(start)} – ${day(end)}`;
-}
-
-function offerLabel(listing) {
-  const rate = listing.rental_rate == null ? '' : `${peso.format(listing.rental_rate)}/${listing.rate_unit || 'day'}`;
-  return { borrow: 'Borrow', rent: `Rent · ${rate}`, both: `Borrow or rent · ${rate}` }[listing.offer_type] || listing.offer_type;
-}
-
-function reviewOf(listing) {
-  return listing.listing_reviews?.[0]?.review_outcome || 'pending';
 }
 
 const TONES = {
@@ -655,7 +654,7 @@ function App() {
       <button onClick={() => client.auth.signOut()}>Sign out</button>{messages}</div>
   </main>;
 
-  const isSystemAdmin = administrator.account_role === 'administrator';
+  const isSystemAdmin = canManageAccounts(administrator.account_role);
   const visibleSections = isSystemAdmin ? SECTIONS : SECTIONS.filter(item => item.id !== 'accounts');
 
   const pendingIdCount = section === 'accounts'
@@ -663,15 +662,7 @@ function App() {
   const webAdminCount = section === 'accounts' ? rows.filter(row => row.account_role === 'web_admin').length : 0;
   const activeAccounts = section === 'accounts' ? rows.filter(row => row.account_status === 'active').length : 0;
   const inactiveAccounts = section === 'accounts' ? rows.length - activeAccounts : 0;
-  const accountRows = section === 'accounts'
-    ? (accountFilter === 'pending_id'
-      ? rows.filter(row => row.verification_status === 'pending')
-      : accountFilter === 'web_admin'
-        ? rows.filter(row => row.account_role === 'web_admin')
-        : accountFilter === 'all'
-          ? rows
-          : rows.filter(row => row.account_status === accountFilter))
-    : rows;
+  const accountRows = section === 'accounts' ? filterAccounts(rows, accountFilter) : rows;
 
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
   const listingRows = section === 'listings' && listingFilter === 'pending'
@@ -679,13 +670,21 @@ function App() {
 
   const txAttentionCount = section === 'transactions' ? rows.filter(row => row.transaction_status !== 'returned').length : 0;
   const txCompletedCount = section === 'transactions' ? rows.length - txAttentionCount : 0;
-  const txRows = section === 'transactions'
-    ? (txFilter === 'attention'
-      ? rows.filter(row => row.transaction_status !== 'returned')
-      : txFilter === 'completed'
-        ? rows.filter(row => row.transaction_status === 'returned')
-        : rows)
-    : rows;
+  const txRows = section === 'transactions' ? filterTransactions(rows, txFilter) : rows;
+
+  function exportTransactionsCsv() {
+    const csv = buildTransactionsCsv(txRows);
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const blobUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = blobUrl;
+    link.download = `hulam-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(blobUrl);
+    setNotice(`Exported ${txRows.length} transaction${txRows.length === 1 ? '' : 's'} to CSV.`);
+  }
 
   const shown = section === 'listings'
     ? listingRows.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE)
@@ -736,13 +735,20 @@ function App() {
       <button aria-pressed={listingFilter === 'all'} onClick={() => { setListingFilter('all'); setPage(0); }}>All listings</button>
     </div>}
 
-    {section === 'transactions' && <div className="segmented" role="group" aria-label="Filter transactions">
-      <button aria-pressed={txFilter === 'all'} onClick={() => setTxFilter('all')}>
-        All{busy ? '' : ` (${rows.length})`}</button>
-      <button aria-pressed={txFilter === 'attention'} onClick={() => setTxFilter('attention')}>
-        Needs attention{busy ? '' : ` (${txAttentionCount})`}</button>
-      <button aria-pressed={txFilter === 'completed'} onClick={() => setTxFilter('completed')}>
-        Completed{busy ? '' : ` (${txCompletedCount})`}</button>
+    {section === 'transactions' && <div className="row">
+      <div className="segmented" role="group" aria-label="Filter transactions">
+        <button aria-pressed={txFilter === 'all'} onClick={() => setTxFilter('all')}>
+          All{busy ? '' : ` (${rows.length})`}</button>
+        <button aria-pressed={txFilter === 'attention'} onClick={() => setTxFilter('attention')}>
+          Needs attention{busy ? '' : ` (${txAttentionCount})`}</button>
+        <button aria-pressed={txFilter === 'completed'} onClick={() => setTxFilter('completed')}>
+          Completed{busy ? '' : ` (${txCompletedCount})`}</button>
+      </div>
+      {txRows.length > 0 && (
+        <button type="button" className="compact quiet" disabled={busy} onClick={exportTransactionsCsv}>
+          Export CSV
+        </button>
+      )}
     </div>}
 
     {messages}
