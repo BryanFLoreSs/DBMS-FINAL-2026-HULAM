@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_borrowing.dart';
+import 'package:hulam/resident_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -231,6 +232,234 @@ void main() {
       await tester.tap(find.text('Request · ₱250'));
       await tester.pumpAndSettle();
       expect(find.textContaining('5% platform fee, min ₱10'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Explore shows retryable error state, _ProductPage uses HulamErrorBanner on conflict, and _ReviewSheet stacks cleanly at 1.8x text scale',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var searchAttempt = 0;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_categories') {
+              return http.Response(
+                jsonEncode([
+                  {'category_id': 1, 'category_name': 'Power tools'},
+                ]),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path ==
+                '/storage/v1/object/list/equipment-photos') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/search_equipment_listings') {
+              searchAttempt++;
+              if (searchAttempt == 1) {
+                return http.Response(
+                  jsonEncode({'message': 'network timeout'}),
+                  500,
+                  headers: {'content-type': 'application/json'},
+                  request: request,
+                );
+              }
+              return http.Response(
+                jsonEncode([
+                  {
+                    'listing_id': 20,
+                    'item_name': 'Circular Saw 7-inch',
+                    'description': 'Heavy duty saw with guide.',
+                    'rental_rate': null,
+                    'rate_unit': null,
+                  },
+                ]),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/request_equipment_listing') {
+              return http.Response(
+                jsonEncode({
+                  'code': 'P0001',
+                  'message': 'This item is unavailable on those dates.',
+                }),
+                400,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: BrowseBorrowListings(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Error state renders structured title, message, and Retry action.
+      expect(find.text('Could not load equipment'), findsOneWidget);
+      expect(find.text('Check your connection and try again.'), findsOneWidget);
+      await tester.ensureVisible(find.text('Retry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      // Category and quick-date chips render without vertical clipping at 1.8x.
+      expect(find.text('All categories'), findsOneWidget);
+      expect(find.text('Today'), findsOneWidget);
+      expect(find.text('Circular Saw 7-inch'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('View details'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View details'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Request to borrow'));
+      await tester.pumpAndSettle();
+      // Stacked action buttons in _ReviewSheet place Send request above Cancel.
+      final sendTop = tester.getTopLeft(find.text('Send request')).dy;
+      final cancelTop = tester.getTopLeft(find.text('Cancel')).dy;
+      expect(sendTop, lessThan(cancelTop));
+
+      await tester.ensureVisible(find.text('Send request'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Send request'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(HulamErrorBanner), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsOneWidget);
+      expect(
+        find.text('This item is unavailable on those dates.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'CreateBorrowListing keeps daily rate synced across offer toggles and scales at 1.8x',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      late Map<String, dynamic> createdParams;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/equipment_categories') {
+              return http.Response(
+                '[]',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            if (request.url.path == '/rest/v1/rpc/create_equipment_listing') {
+              createdParams = jsonDecode(request.body) as Map<String, dynamic>;
+              return http.Response(
+                '42',
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.8)),
+            child: child!,
+          ),
+          home: CreateBorrowListing(client: client),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Equipment name'),
+        'Pressure Washer',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Description'),
+        'Includes 5m hose and nozzle.',
+      );
+
+      // Switch to Rental and enter daily rate.
+      await tester.ensureVisible(find.text('Borrowing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Borrowing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rental').last);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Daily rental rate (₱)'),
+        '350',
+      );
+
+      // Toggle away to Borrowing and back to Rental: field still shows 350.
+      await tester.tap(find.text('Rental'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Borrowing').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Borrowing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rental').last);
+      await tester.pumpAndSettle();
+
+      expect(
+        find.widgetWithText(TextFormField, 'Daily rental rate (₱)'),
+        findsOneWidget,
+      );
+      final rateField = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, 'Daily rental rate (₱)'),
+      );
+      expect(rateField.controller?.text, '350');
+
+      await tester.ensureVisible(find.text('Create listing'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create listing'));
+      await tester.pumpAndSettle();
+
+      expect(createdParams['offer'], 'rent');
+      expect(createdParams['daily_rate'], 350);
+      expect(tester.takeException(), isNull);
     },
   );
 }

@@ -81,51 +81,54 @@ class HulamStateMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final status = HulamStatusColors.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(HulamSpace.xl),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
-          child: Semantics(
-            liveRegion: tone == HulamTone.danger,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: status.background[tone],
-                    shape: BoxShape.circle,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(HulamSpace.lg),
-                    child: Icon(icon, size: 32, color: status.foreground[tone]),
-                  ),
+    final content = Padding(
+      padding: const EdgeInsets.all(HulamSpace.xl),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Semantics(
+          liveRegion: tone == HulamTone.danger,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: status.background[tone],
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: HulamSpace.lg),
-                if (title case final title?) ...[
-                  Text(
-                    title,
-                    style: theme.textTheme.titleMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: HulamSpace.xs),
-                ],
+                child: Padding(
+                  padding: const EdgeInsets.all(HulamSpace.lg),
+                  child: Icon(icon, size: 32, color: status.foreground[tone]),
+                ),
+              ),
+              const SizedBox(height: HulamSpace.lg),
+              if (title case final title?) ...[
                 Text(
-                  message,
+                  title,
+                  style: theme.textTheme.titleMedium,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
                 ),
-                if (actionLabel case final label? when onAction != null) ...[
-                  const SizedBox(height: HulamSpace.lg),
-                  OutlinedButton(onPressed: onAction, child: Text(label)),
-                ],
+                const SizedBox(height: HulamSpace.xs),
               ],
-            ),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (actionLabel case final label? when onAction != null) ...[
+                const SizedBox(height: HulamSpace.lg),
+                OutlinedButton(onPressed: onAction, child: Text(label)),
+              ],
+            ],
           ),
         ),
       ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) => constraints.hasBoundedHeight
+          ? Center(child: SingleChildScrollView(child: content))
+          : Center(child: content),
     );
   }
 }
