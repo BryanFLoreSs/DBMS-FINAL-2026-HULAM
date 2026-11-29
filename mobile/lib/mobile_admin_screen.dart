@@ -35,7 +35,8 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
   int _tab =
       0; // 0 = Listings, 1 = Transactions, 2 = Accounts (System Admin only)
   String _listingFilter = 'pending'; // 'pending' or 'all'
-  String _txFilter = 'all'; // 'all', 'attention', 'completed'
+  String _txFilter =
+      'all'; // 'all', 'attention', 'overdue', 'unpaid', 'completed'
   String _accountFilter =
       'all'; // 'all', 'pending_id', 'web_admin', 'active', 'inactive'
   final TextEditingController _search = TextEditingController();
@@ -90,13 +91,27 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     };
   }
 
-  static (String, HulamTone) _transactionBadge(Map<String, dynamic> row) {
+  static bool _isTransactionOverdue(Map<String, dynamic> row, {DateTime? now}) {
     final status = '${row['transaction_status'] ?? ''}';
     final dueRaw = row['return_due_at'] as String?;
     final due = dueRaw == null ? null : DateTime.tryParse(dueRaw);
-    final isOverdue =
-        status == 'released' && due != null && due.isBefore(DateTime.now());
-    if (isOverdue) return ('Overdue', HulamTone.danger);
+    return status == 'released' &&
+        due != null &&
+        due.isBefore(now ?? DateTime.now());
+  }
+
+  static bool _isTransactionUnpaid(Map<String, dynamic> row) {
+    if (row['transaction_status'] == 'returned') return false;
+    final req = row['equipment_requests'];
+    final requestType = req is Map ? req['request_type'] as String? : null;
+    if (requestType != 'rent') return false;
+    final paymentStatus = (row['payment_status'] as String?) ?? 'unpaid';
+    return paymentStatus != 'paid';
+  }
+
+  static (String, HulamTone) _transactionBadge(Map<String, dynamic> row) {
+    final status = '${row['transaction_status'] ?? ''}';
+    if (_isTransactionOverdue(row)) return ('Overdue', HulamTone.danger);
     return switch (status) {
       'awaiting_release' => ('Awaiting pickup', HulamTone.attention),
       'released' => ('With borrower', HulamTone.info),
@@ -331,11 +346,40 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     return '${loc.formatMediumDate(local)} · $time';
   }
 
+  String get _emptyStateMessage {
+    final trimmed = _searchQuery.trim();
+    if (trimmed.isNotEmpty) {
+      return 'No records match "$trimmed".';
+    }
+    if (_tab == 0) {
+      return _listingFilter == 'pending'
+          ? 'No listings are waiting for review.'
+          : 'No listings yet.';
+    }
+    if (_tab == 1) {
+      return switch (_txFilter) {
+        'overdue' => 'No overdue transactions right now.',
+        'unpaid' => 'No unpaid rental transactions right now.',
+        'attention' => 'No transactions need attention.',
+        'completed' => 'No completed transactions yet.',
+        _ => 'No transactions yet.',
+      };
+    }
+    return switch (_accountFilter) {
+      'pending_id' => 'No accounts with pending Barangay IDs.',
+      'web_admin' => 'No Web Admin accounts.',
+      'active' => 'No active accounts.',
+      'inactive' => 'No inactive accounts.',
+      _ => 'No accounts in this section.',
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final roleLabel = _isSystemAdmin ? 'System Admin' : 'Web Admin';
+    final visibleRows = _visibleRows;
 
     return Scaffold(
       appBar: ResidentAppBar(
@@ -349,7 +393,12 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text('HULAM Admin', style: theme.textTheme.titleMedium),
+                  Text(
+                    'HULAM Admin',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleMedium,
+                  ),
                   Text(
                     '${widget.adminName} · $roleLabel',
                     maxLines: 1,
@@ -415,6 +464,18 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 ),
                         ),
                       ),
+                      if (_searchQuery.trim().isNotEmpty) ...[
+                        const SizedBox(height: HulamSpace.xs),
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            '${visibleRows.length} ${visibleRows.length == 1 ? 'result' : 'results'}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: HulamSpace.sm),
                     ],
                     if (_tab == 0 && _rows.isNotEmpty) ...[
@@ -423,6 +484,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                         runSpacing: HulamSpace.xs,
                         children: [
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'Needs review (${_rows.where((r) => _reviewOutcomeOf(r) == 'pending').length})',
                             ),
@@ -431,6 +493,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 setState(() => _listingFilter = 'pending'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text('All listings (${_rows.length})'),
                             selected: _listingFilter == 'all',
                             onSelected: (_) =>
@@ -446,12 +509,14 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                         runSpacing: HulamSpace.xs,
                         children: [
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text('All (${_rows.length})'),
                             selected: _txFilter == 'all',
                             onSelected: (_) =>
                                 setState(() => _txFilter = 'all'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'Needs attention (${_rows.where((r) => r['transaction_status'] != 'returned').length})',
                             ),
@@ -460,6 +525,25 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 setState(() => _txFilter = 'attention'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
+                            label: Text(
+                              'Overdue (${_rows.where(_isTransactionOverdue).length})',
+                            ),
+                            selected: _txFilter == 'overdue',
+                            onSelected: (_) =>
+                                setState(() => _txFilter = 'overdue'),
+                          ),
+                          ChoiceChip(
+                            showCheckmark: false,
+                            label: Text(
+                              'Unpaid (${_rows.where(_isTransactionUnpaid).length})',
+                            ),
+                            selected: _txFilter == 'unpaid',
+                            onSelected: (_) =>
+                                setState(() => _txFilter = 'unpaid'),
+                          ),
+                          ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'Completed (${_rows.where((r) => r['transaction_status'] == 'returned').length})',
                             ),
@@ -477,12 +561,14 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                         runSpacing: HulamSpace.xs,
                         children: [
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text('All (${_rows.length})'),
                             selected: _accountFilter == 'all',
                             onSelected: (_) =>
                                 setState(() => _accountFilter = 'all'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'ID Pending (${_rows.where((r) => r['verification_status'] == 'pending').length})',
                             ),
@@ -491,6 +577,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 setState(() => _accountFilter = 'pending_id'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'Web Admins (${_rows.where((r) => r['account_role'] == 'web_admin').length})',
                             ),
@@ -499,6 +586,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 setState(() => _accountFilter = 'web_admin'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'Active (${_rows.where((r) => r['account_status'] == 'active').length})',
                             ),
@@ -507,6 +595,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 setState(() => _accountFilter = 'active'),
                           ),
                           ChoiceChip(
+                            showCheckmark: false,
                             label: Text(
                               'Inactive (${_rows.where((r) => r['account_status'] != 'active').length})',
                             ),
@@ -518,16 +607,12 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                       ),
                       const SizedBox(height: HulamSpace.sm),
                     ],
-                    if (_visibleRows.isEmpty)
+                    if (visibleRows.isEmpty)
                       HulamStateMessage(
                         icon: _searchQuery.trim().isNotEmpty
                             ? Icons.search_off
                             : Icons.check_circle_outline,
-                        message: _searchQuery.trim().isNotEmpty
-                            ? 'No records match "${_searchQuery.trim()}".'
-                            : _tab == 0 && _listingFilter == 'pending'
-                            ? 'No listings are waiting for review.'
-                            : 'No records in this section.',
+                        message: _emptyStateMessage,
                         actionLabel: _rows.isNotEmpty && _hasActiveFilters
                             ? 'Clear filters'
                             : null,
@@ -536,7 +621,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                             : null,
                       )
                     else
-                      for (final row in _visibleRows) _buildRow(context, row),
+                      for (final row in visibleRows) _buildRow(context, row),
                   ],
                 ),
               ),
@@ -611,30 +696,53 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
         borderRadius: BorderRadius.circular(HulamRadius.md),
         border: Border.all(color: colors.outlineVariant),
       ),
-      child: Column(
-        children: [
-          Row(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final textScale = MediaQuery.textScalerOf(context).scale(1);
+          final stacked = constraints.maxWidth < 340 || textScale >= 1.35;
+          final items = [
+            metric(
+              'Maintainer fees collected',
+              _peso(collected),
+              valueColor: colors.primary,
+            ),
+            metric('Pending fees', _peso(pending)),
+            metric('Paid rental volume', _peso(volume)),
+            metric('Paid via PayMongo', '$paidCount'),
+          ];
+          if (stacked) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var i = 0; i < items.length; i++) ...[
+                  if (i > 0) const SizedBox(height: HulamSpace.sm),
+                  items[i],
+                ],
+              ],
+            );
+          }
+          return Column(
             children: [
-              Expanded(
-                child: metric(
-                  'Maintainer fees collected',
-                  _peso(collected),
-                  valueColor: colors.primary,
-                ),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: items[0]),
+                  const SizedBox(width: HulamSpace.sm),
+                  Expanded(child: items[1]),
+                ],
               ),
-              const SizedBox(width: HulamSpace.sm),
-              Expanded(child: metric('Pending fees', _peso(pending))),
+              const SizedBox(height: HulamSpace.sm),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: items[2]),
+                  const SizedBox(width: HulamSpace.sm),
+                  Expanded(child: items[3]),
+                ],
+              ),
             ],
-          ),
-          const SizedBox(height: HulamSpace.sm),
-          Row(
-            children: [
-              Expanded(child: metric('Paid rental volume', _peso(volume))),
-              const SizedBox(width: HulamSpace.sm),
-              Expanded(child: metric('Paid via PayMongo', '$paidCount')),
-            ],
-          ),
-        ],
+          );
+        },
       ),
     );
   }
@@ -646,6 +754,10 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     } else if (_tab == 1) {
       if (_txFilter == 'attention') {
         filtered = filtered.where((r) => r['transaction_status'] != 'returned');
+      } else if (_txFilter == 'overdue') {
+        filtered = filtered.where(_isTransactionOverdue);
+      } else if (_txFilter == 'unpaid') {
+        filtered = filtered.where(_isTransactionUnpaid);
       } else if (_txFilter == 'completed') {
         filtered = filtered.where((r) => r['transaction_status'] == 'returned');
       }
@@ -670,7 +782,14 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
         final desc = '${row['description'] ?? ''}'.toLowerCase();
         final owner = '${(row['owner'] as Map?)?['full_name'] ?? ''}'
             .toLowerCase();
-        return name.contains(q) || desc.contains(q) || owner.contains(q);
+        final listingId = '${row['listing_id'] ?? ''}'.toLowerCase();
+        final outcome = _reviewOutcomeOf(row).toLowerCase();
+        return name.contains(q) ||
+            desc.contains(q) ||
+            owner.contains(q) ||
+            listingId == q ||
+            '#$listingId' == q ||
+            outcome.contains(q);
       }
       if (_tab == 1) {
         final req = (row['equipment_requests'] as Map?) ?? const {};
@@ -681,11 +800,17 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
         final owner = '${(listing['owner'] as Map?)?['full_name'] ?? ''}'
             .toLowerCase();
         final ref = '${row['transaction_id'] ?? ''}'.toLowerCase();
+        final payStatus = '${row['payment_status'] ?? ''}'.toLowerCase();
+        final txStatus = '${row['transaction_status'] ?? ''}'.toLowerCase();
+        final overdueLabel = _isTransactionOverdue(row) ? 'overdue' : '';
         return item.contains(q) ||
             borrower.contains(q) ||
             owner.contains(q) ||
             ref.contains(q) ||
-            '#$ref'.contains(q);
+            '#$ref'.contains(q) ||
+            payStatus.contains(q) ||
+            txStatus.contains(q) ||
+            overdueLabel.contains(q);
       }
       final fullName = '${row['full_name'] ?? ''}'.toLowerCase();
       final userId = '${row['user_id'] ?? ''}'.toLowerCase();
@@ -714,23 +839,19 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${row['item_name']}',
-                      style: theme.textTheme.titleMedium,
-                    ),
-                  ),
-                  HulamStatusChip(
-                    label: _reviewLabel(latestOutcome),
-                    tone: latestOutcome == 'approved'
-                        ? HulamTone.success
-                        : latestOutcome == 'rejected'
-                        ? HulamTone.danger
-                        : HulamTone.attention,
-                  ),
-                ],
+              _AdminCardHeader(
+                title: Text(
+                  '${row['item_name']}',
+                  style: theme.textTheme.titleMedium,
+                ),
+                badge: HulamStatusChip(
+                  label: _reviewLabel(latestOutcome),
+                  tone: latestOutcome == 'approved'
+                      ? HulamTone.success
+                      : latestOutcome == 'rejected'
+                      ? HulamTone.danger
+                      : HulamTone.attention,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -831,29 +952,23 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '${listing['item_name'] ?? 'Equipment'}',
-                          style: theme.textTheme.titleMedium,
-                        ),
-                        Text(
-                          'Ref #${row['transaction_id']} · ${isRent ? 'Rental' : 'Borrowing'}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
+              _AdminCardHeader(
+                title: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${listing['item_name'] ?? 'Equipment'}',
+                      style: theme.textTheme.titleMedium,
                     ),
-                  ),
-                  const SizedBox(width: HulamSpace.sm),
-                  HulamStatusChip(label: txLabel, tone: txTone),
-                ],
+                    Text(
+                      'Ref #${row['transaction_id']} · ${isRent ? 'Rental' : 'Borrowing'}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+                badge: HulamStatusChip(label: txLabel, tone: txTone),
               ),
               const SizedBox(height: HulamSpace.xs),
               Text(
@@ -933,30 +1048,26 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${row['full_name']}',
-                        style: theme.textTheme.titleMedium,
-                      ),
-                      Text(
-                        'ID #${row['user_id']}',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
+            _AdminCardHeader(
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${row['full_name']}',
+                    style: theme.textTheme.titleMedium,
                   ),
-                ),
-                HulamStatusChip(
-                  label: isWebAdmin ? 'Web Admin' : 'Resident',
-                  tone: isWebAdmin ? HulamTone.info : HulamTone.neutral,
-                ),
-              ],
+                  Text(
+                    'ID #${row['user_id']}',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+              badge: HulamStatusChip(
+                label: isWebAdmin ? 'Web Admin' : 'Resident',
+                tone: isWebAdmin ? HulamTone.info : HulamTone.neutral,
+              ),
             ),
             const SizedBox(height: 6),
             Wrap(
@@ -1007,16 +1118,24 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                   FilledButton(
                     onPressed: _acting
                         ? null
-                        : () => _runAction(
-                            () => widget.client.rpc(
-                              'review_resident_verification',
-                              params: {
-                                'target_user_id': row['user_id'],
-                                'decision': 'verified',
-                              },
-                            ),
-                            '${row['full_name']} verified.',
-                          ),
+                        : () async {
+                            final confirmed = await _confirmAction(
+                              title: 'Verify ${row['full_name']}?',
+                              message: 'Confirm that their Barangay 10 ID is valid and mark this account as verified.',
+                              confirmLabel: 'Verify ID',
+                            );
+                            if (!confirmed) return;
+                            await _runAction(
+                              () => widget.client.rpc(
+                                'review_resident_verification',
+                                params: {
+                                  'target_user_id': row['user_id'],
+                                  'decision': 'verified',
+                                },
+                              ),
+                              '${row['full_name']} verified.',
+                            );
+                          },
                     child: const Text('Verify ID'),
                   ),
                 if (vStatus == 'pending')
@@ -1167,4 +1286,38 @@ class _ReasonPromptDialogState extends State<_ReasonPromptDialog> {
       FilledButton(onPressed: _submit, child: const Text('Submit')),
     ],
   );
+}
+
+class _AdminCardHeader extends StatelessWidget {
+  const _AdminCardHeader({required this.title, required this.badge});
+
+  final Widget title;
+  final Widget badge;
+
+  @override
+  Widget build(BuildContext context) {
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 340 || textScale >= 1.35) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              badge,
+              const SizedBox(height: HulamSpace.xs),
+              title,
+            ],
+          );
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: title),
+            const SizedBox(width: HulamSpace.sm),
+            badge,
+          ],
+        );
+      },
+    );
+  }
 }
