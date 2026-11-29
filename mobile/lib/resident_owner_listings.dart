@@ -396,14 +396,19 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           .select('listing_id')
           .maybeSingle();
       if (!mounted) return;
-      setState(() {
-        if (saved == null) {
+      if (saved == null) {
+        setState(() {
           _saveError = 'You no longer have access to edit this listing.';
-        } else {
+        });
+      } else {
+        setState(() {
           _editingId = null;
           _listings = _load();
-        }
-      });
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Listing changes saved.')));
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() => _saveError = 'Could not save the listing. Try again.');
@@ -1043,26 +1048,22 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Listing visibility',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                HulamTitleStatusHeader(
+                  title: Text(
+                    'Listing visibility',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    HulamStatusChip(
-                      label: _editingStatus == 'inactive' ? 'Hidden' : 'Active',
-                      tone: _editingStatus == 'inactive'
-                          ? HulamTone.neutral
-                          : HulamTone.success,
-                      icon: _editingStatus == 'inactive'
-                          ? Icons.visibility_off_outlined
-                          : Icons.visibility_outlined,
-                    ),
-                  ],
+                  ),
+                  status: HulamStatusChip(
+                    label: _editingStatus == 'inactive' ? 'Hidden' : 'Active',
+                    tone: _editingStatus == 'inactive'
+                        ? HulamTone.neutral
+                        : HulamTone.success,
+                    icon: _editingStatus == 'inactive'
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
                 ),
                 const SizedBox(height: HulamSpace.xs),
                 Text(
@@ -1121,21 +1122,21 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Blocked dates',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final stackHeader =
+                        MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                        constraints.maxWidth < 320;
+                    final title = Text(
+                      'Blocked dates',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
                       ),
-                    ),
-                    const SizedBox(width: HulamSpace.sm),
-                    OutlinedButton.icon(
+                    );
+                    final action = OutlinedButton.icon(
                       onPressed: _saving || _removingBlock ? null : _addBlock,
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 40),
+                        minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(
                           horizontal: HulamSpace.md,
                           vertical: HulamSpace.sm,
@@ -1143,8 +1144,25 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                       ),
                       icon: const Icon(Icons.event_busy_outlined, size: 18),
                       label: const Text('Block dates'),
-                    ),
-                  ],
+                    );
+                    if (stackHeader) {
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          title,
+                          const SizedBox(height: HulamSpace.sm),
+                          action,
+                        ],
+                      );
+                    }
+                    return Row(
+                      children: [
+                        Expanded(child: title),
+                        const SizedBox(width: HulamSpace.sm),
+                        action,
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: HulamSpace.xs),
                 Text(
@@ -1219,26 +1237,38 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                             Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: HulamSpace.md,
-                                vertical: HulamSpace.xs,
+                                vertical: HulamSpace.sm,
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.calendar_today_outlined,
-                                    size: 16,
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: HulamSpace.sm),
-                                  Expanded(
-                                    child: Text(
-                                      _formatDateRange(localizations, range),
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                              child: LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final stackRow =
+                                      MediaQuery.textScalerOf(context)
+                                              .scale(1) >=
+                                          1.35 ||
+                                      constraints.maxWidth < 310;
+                                  final rangeInfo = Row(
+                                    children: [
+                                      Icon(
+                                        Icons.calendar_today_outlined,
+                                        size: 16,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: HulamSpace.sm),
+                                      Expanded(
+                                        child: Text(
+                                          _formatDateRange(
+                                            localizations,
+                                            range,
                                           ),
-                                    ),
-                                  ),
-                                  TextButton(
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w600,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  );
+                                  final removeButton = TextButton(
                                     onPressed:
                                         _removingBlock ||
                                             _saving ||
@@ -1250,14 +1280,32 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                                           ),
                                     style: TextButton.styleFrom(
                                       foregroundColor: colors.error,
-                                      minimumSize: const Size(0, 40),
+                                      minimumSize: const Size(48, 44),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: HulamSpace.sm,
                                       ),
                                     ),
                                     child: const Text('Remove block'),
-                                  ),
-                                ],
+                                  );
+                                  if (stackRow) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        rangeInfo,
+                                        const SizedBox(height: HulamSpace.xs),
+                                        removeButton,
+                                      ],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(child: rangeInfo),
+                                      const SizedBox(width: HulamSpace.sm),
+                                      removeButton,
+                                    ],
+                                  );
+                                },
                               ),
                             ),
                           ],
@@ -1286,13 +1334,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         : '$firstDay – ${localizations.formatMediumDate(end)}';
   }
 
-  Widget _errorText(BuildContext context, String message) => Semantics(
-    liveRegion: true,
-    child: Text(
-      message,
-      style: TextStyle(color: Theme.of(context).colorScheme.error),
-    ),
-  );
+  Widget _errorText(BuildContext context, String message) =>
+      HulamErrorBanner(message: message);
 }
 
 class _ProfileUnavailable implements Exception {

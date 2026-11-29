@@ -138,24 +138,94 @@ class HulamSectionHeader extends StatelessWidget {
   final Widget? trailing;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(top: HulamSpace.lg, bottom: HulamSpace.sm),
-    child: Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700),
-            ),
-          ),
+  Widget build(BuildContext context) {
+    final heading = Semantics(
+      header: true,
+      child: Text(
+        title,
+        style: Theme.of(context).textTheme.titleMedium
+            ?.copyWith(fontWeight: FontWeight.w700),
+      ),
+    );
+    if (trailing == null) {
+      return Padding(
+        padding: const EdgeInsets.only(
+          top: HulamSpace.lg,
+          bottom: HulamSpace.sm,
         ),
-        ?trailing,
-      ],
-    ),
-  );
+        child: heading,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: HulamSpace.lg, bottom: HulamSpace.sm),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final stack =
+              MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+              constraints.maxWidth < 280;
+          if (stack) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                heading,
+                const SizedBox(height: HulamSpace.sm),
+                trailing!,
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: heading),
+              const SizedBox(width: HulamSpace.sm),
+              trailing!,
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// An accessible inline error banner with an icon, tinted danger background,
+/// and live-region announcement so errors never rely on color alone.
+class HulamErrorBanner extends StatelessWidget {
+  const HulamErrorBanner({super.key, required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final status = HulamStatusColors.of(context);
+    final foreground = status.foreground[HulamTone.danger]!;
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(HulamSpace.md),
+        decoration: BoxDecoration(
+          color: status.background[HulamTone.danger],
+          borderRadius: BorderRadius.circular(HulamRadius.sm),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.error_outline, size: 18, color: foreground),
+            const SizedBox(width: HulamSpace.sm),
+            Expanded(
+              child: Text(
+                message,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: foreground,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Renders a card title beside a status badge, stacking them when space is tight

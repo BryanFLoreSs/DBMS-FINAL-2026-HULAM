@@ -422,6 +422,97 @@ void main() {
       expect(find.text('Pay ₱315 via GCash (PayMongo)'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Handover Pass scales cleanly at 1.6x text with completed steps and confirms advance action',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      var released = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/advance_equipment_request') {
+              released = true;
+              return _jsonResponse(request, {});
+            }
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              return _jsonResponse(request, {
+                'request_id': 95,
+                'request_type': 'borrow',
+                'request_status': 'approved',
+                'requested_start_date': '2026-11-28',
+                'requested_end_date': '2026-11-29',
+                'equipment_transactions': [
+                  {
+                    'transaction_status': released
+                        ? 'released'
+                        : 'awaiting_release',
+                    'deposit_confirmed_at': '2026-11-28T10:00:00Z',
+                    'released_at': released ? '2026-11-28T10:30:00Z' : null,
+                    'return_due_at': '2026-11-29T15:59:00Z',
+                  },
+                ],
+                'equipment_listings': {'item_name': 'Cordless Drill Set'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final readyToRelease = HandoverPassData.fromRow({
+        'request_id': 95,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'deposit_confirmed_at': '2026-11-28T10:00:00Z',
+            'return_due_at': '2026-11-29T15:59:00Z',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Cordless Drill Set'},
+      }, isOwner: true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: readyToRelease,
+          ),
+        ),
+      );
+
+      expect(find.text('2. In-person deposit confirmed'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Release item now'),
+        200,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Release item now'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Item marked released.'), findsOneWidget);
+      expect(find.text('Your turn · Step 4 of 4'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 http.Response _jsonResponse(
