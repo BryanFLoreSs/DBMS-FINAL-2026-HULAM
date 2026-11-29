@@ -11,6 +11,7 @@ import {
   filterListings,
   filterTransactions,
   isTransactionOverdue,
+  normalizeAdminPrefs,
   offerLabel,
   paginateRows,
   reviewOf,
@@ -109,6 +110,38 @@ function StepProgress({ step, failed }) {
   </div>;
 }
 
+function PasswordInput({ label, name, autoComplete, value, onChange, onBlur, error, errorId, disabled }) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <label>{label}
+      <span className="password-field">
+        <input
+          name={name}
+          type={visible ? 'text' : 'password'}
+          autoComplete={autoComplete}
+          value={value}
+          onChange={onChange}
+          onBlur={onBlur}
+          aria-invalid={Boolean(error) || undefined}
+          aria-describedby={error ? errorId : undefined}
+          disabled={disabled}
+        />
+        <button
+          type="button"
+          className="quiet compact password-toggle"
+          aria-label={visible ? `Hide ${label.toLowerCase()}` : `Show ${label.toLowerCase()}`}
+          aria-pressed={visible}
+          disabled={disabled}
+          onClick={() => setVisible(current => !current)}
+        >
+          {visible ? 'Hide' : 'Show'}
+        </button>
+      </span>
+      {error && <span className="field-error" id={errorId}>{error}</span>}
+    </label>
+  );
+}
+
 function LoginForm({ client, onForgot }) {
   const [values, setValues] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
@@ -171,11 +204,17 @@ function LoginForm({ client, onForgot }) {
       </span>
       {errors.email && <span className="field-error" id="email-error">{errors.email}</span>}
     </label>
-    <label>Password
-      <input name="password" type="password" autoComplete="current-password" value={values.password} onChange={change} onBlur={blur}
-        aria-invalid={Boolean(errors.password) || undefined} aria-describedby={errors.password ? 'password-error' : undefined} disabled={busy} />
-      {errors.password && <span className="field-error" id="password-error">{errors.password}</span>}
-    </label>
+    <PasswordInput
+      label="Password"
+      name="password"
+      autoComplete="current-password"
+      value={values.password}
+      onChange={change}
+      onBlur={blur}
+      error={errors.password}
+      errorId="password-error"
+      disabled={busy}
+    />
     <button className="primary" disabled={busy}>{busy && <span className="spinner" aria-hidden="true" />}{busy ? 'Signing in…' : 'Sign in'}</button>
     {step !== null && <StepProgress step={step} failed={failed} />}
     {error && <p className="error" role="alert">{error}</p>}
@@ -248,44 +287,38 @@ function UpdatePasswordForm({ busy, onSubmit, messages }) {
 
   return (
     <form className="card" onSubmit={submit} noValidate>
-      <label>New password
-        <input
-          type="password"
-          name="password"
-          autoComplete="new-password"
-          value={password}
-          onChange={event => {
-            const next = event.target.value;
-            setPassword(next);
-            if (errors.password || errors.confirm) {
-              setErrors(validatePasswordReset(next, confirm));
-            }
-          }}
-          aria-invalid={Boolean(errors.password) || undefined}
-          aria-describedby={errors.password ? 'new-password-error' : undefined}
-          disabled={busy}
-        />
-        {errors.password && <span className="field-error" id="new-password-error">{errors.password}</span>}
-      </label>
-      <label>Confirm password
-        <input
-          type="password"
-          name="confirm"
-          autoComplete="new-password"
-          value={confirm}
-          onChange={event => {
-            const next = event.target.value;
-            setConfirm(next);
-            if (errors.confirm) {
-              setErrors(validatePasswordReset(password, next));
-            }
-          }}
-          aria-invalid={Boolean(errors.confirm) || undefined}
-          aria-describedby={errors.confirm ? 'confirm-password-error' : undefined}
-          disabled={busy}
-        />
-        {errors.confirm && <span className="field-error" id="confirm-password-error">{errors.confirm}</span>}
-      </label>
+      <PasswordInput
+        label="New password"
+        name="password"
+        autoComplete="new-password"
+        value={password}
+        onChange={event => {
+          const next = event.target.value;
+          setPassword(next);
+          if (errors.password || errors.confirm) {
+            setErrors(validatePasswordReset(next, confirm));
+          }
+        }}
+        error={errors.password}
+        errorId="new-password-error"
+        disabled={busy}
+      />
+      <PasswordInput
+        label="Confirm password"
+        name="confirm"
+        autoComplete="new-password"
+        value={confirm}
+        onChange={event => {
+          const next = event.target.value;
+          setConfirm(next);
+          if (errors.confirm) {
+            setErrors(validatePasswordReset(password, next));
+          }
+        }}
+        error={errors.confirm}
+        errorId="confirm-password-error"
+        disabled={busy}
+      />
       <button className="primary" disabled={busy}>
         {busy && <span className="spinner" aria-hidden="true" />}
         {busy ? 'Updating…' : 'Update password'}
@@ -402,10 +435,21 @@ function ListingActions({ listing, review, onSubmit, busy }) {
             Approve
           </button>
         )}
-        <button type="submit" className="danger-solid compact" disabled={busy}>
+        <button
+          type="submit"
+          className="danger-solid compact"
+          disabled={busy}
+          aria-label={`Confirm reject ${listing.item_name}`}
+        >
           {mode === 'reject' ? 'Confirm reject' : 'Reject'}
         </button>
-        <button type="button" className="quiet compact" disabled={busy} onClick={reset}>
+        <button
+          type="button"
+          className="quiet compact"
+          disabled={busy}
+          aria-label={`Cancel review for ${listing.item_name}`}
+          onClick={reset}
+        >
           Cancel
         </button>
       </div>
@@ -472,10 +516,21 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
         />
         {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
         <div className="table-actions">
-          <button type="submit" className="danger-solid compact" disabled={busy}>
+          <button
+            type="submit"
+            className="danger-solid compact"
+            disabled={busy}
+            aria-label={`Confirm reject Barangay ID for ${account.full_name}`}
+          >
             Confirm reject
           </button>
-          <button type="button" className="quiet compact" disabled={busy} onClick={reset}>
+          <button
+            type="button"
+            className="quiet compact"
+            disabled={busy}
+            aria-label={`Cancel rejecting Barangay ID for ${account.full_name}`}
+            onClick={reset}
+          >
             Cancel
           </button>
         </div>
@@ -527,6 +582,107 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
       >
         {isWebAdminRow ? 'Revoke Web Admin' : 'Make Web Admin'}
       </button>
+    </div>
+  );
+}
+
+function ResidentIdPreview({ client, account, refreshKey, disabled }) {
+  const [open, setOpen] = useState(false);
+  const [signedUrl, setSignedUrl] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [broken, setBroken] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const previewId = `resident-id-preview-${account.user_id}`;
+
+  useEffect(() => {
+    setSignedUrl('');
+    setBroken(false);
+    setFailed(false);
+  }, [account.id_document_path, refreshKey]);
+
+  useEffect(() => {
+    if (!open || !account.id_document_path) return;
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setFailed(false);
+      setBroken(false);
+      try {
+        const { data, error: signError } = await client.storage
+          .from('resident-ids')
+          .createSignedUrl(account.id_document_path, 600);
+        if (signError || !data?.signedUrl) throw signError || new Error('Missing URL');
+        if (active) setSignedUrl(data.signedUrl);
+      } catch {
+        if (active) setFailed(true);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, [client, open, account.id_document_path, retryCount, refreshKey]);
+
+  return (
+    <div className="id-preview-wrap">
+      <button
+        type="button"
+        className="compact quiet"
+        disabled={disabled}
+        aria-expanded={open}
+        aria-controls={previewId}
+        aria-label={`${open ? 'Hide' : 'View'} Barangay ID for ${account.full_name}`}
+        onClick={() => setOpen(current => !current)}
+      >
+        {open ? 'Hide ID' : 'View ID'}
+      </button>
+      {open && (
+        <div id={previewId} className="id-preview-card">
+          {loading && <p className="muted photo-note" role="status">Loading ID photo…</p>}
+          {!loading && failed && (
+            <div className="photo-error">
+              <p className="muted photo-note">Could not load Barangay ID photo.</p>
+              <button
+                type="button"
+                className="compact quiet"
+                onClick={() => setRetryCount(value => value + 1)}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          {!loading && !failed && signedUrl && (
+            <>
+              {broken ? (
+                <p className="muted photo-note">Preview unavailable in this browser.</p>
+              ) : (
+                <a
+                  className="id-preview-link"
+                  href={signedUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Open full Barangay ID image for ${account.full_name}`}
+                >
+                  <img
+                    src={signedUrl}
+                    alt={`Barangay ID for ${account.full_name}`}
+                    onError={() => setBroken(true)}
+                  />
+                </a>
+              )}
+              <a
+                className="id-open-link"
+                href={signedUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Open full image
+              </a>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -623,21 +779,7 @@ function readAdminPrefs() {
   try {
     const raw = window.localStorage.getItem(ADMIN_PREFS_KEY);
     if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return {
-      section: ['accounts', 'listings', 'transactions'].includes(parsed.section)
-        ? parsed.section
-        : 'accounts',
-      listingFilter: ['pending', 'approved', 'rejected', 'all'].includes(parsed.listingFilter)
-        ? parsed.listingFilter
-        : 'pending',
-      accountFilter: ['all', 'pending_id', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
-        ? parsed.accountFilter
-        : 'all',
-      txFilter: ['all', 'attention', 'overdue', 'unpaid', 'completed'].includes(parsed.txFilter)
-        ? parsed.txFilter
-        : 'all',
-    };
+    return normalizeAdminPrefs(JSON.parse(raw));
   } catch {
     return {};
   }
@@ -1115,31 +1257,11 @@ function App() {
     });
   }
 
-  async function loadResidentIdPreview(account) {
-    if (!account?.id_document_path) return;
-    setError('');
-    setIdPreview({ account, url: '', loading: true, error: false });
-    try {
-      const { data, error: signError } = await client.storage
-        .from('resident-ids')
-        .createSignedUrl(account.id_document_path, 600);
-      if (signError || !data?.signedUrl) throw signError || new Error('Missing URL');
-      setIdPreview(current => (
-        current && current.account.user_id === account.user_id
-          ? { account, url: data.signedUrl, loading: false, error: false }
-          : current
-      ));
-    } catch {
-      setIdPreview(current => (
-        current && current.account.user_id === account.user_id
-          ? { account, url: '', loading: false, error: true }
-          : current
-      ));
+  function verifyResidentId(account) {
+    if (!window.confirm(`Verify ${account.full_name} as a Barangay 10 resident?`)) {
+      return;
     }
-  }
-
-  function verifyResidentIdDirect(account) {
-    return perform(() => client.rpc('review_resident_verification', {
+    perform(() => client.rpc('review_resident_verification', {
       target_user_id: account.user_id,
       decision: 'verified',
       notes: null,
@@ -1224,9 +1346,11 @@ function App() {
     : rows;
 
   const pendingCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'pending').length : 0;
-  const approvedListingsCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'approved').length : 0;
-  const rejectedListingsCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'rejected').length : 0;
-  const baseListings = section === 'listings' ? filterListings(rows, listingFilter) : rows;
+  const approvedCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'approved').length : 0;
+  const rejectedCount = section === 'listings' ? rows.filter(row => reviewOf(row) === 'rejected').length : 0;
+  const baseListings = section === 'listings'
+    ? filterListings(rows, listingFilter)
+    : rows;
   const listingRows = section === 'listings'
     ? searchListings(baseListings, searchQuery, categoryNames)
     : rows;
@@ -1321,12 +1445,13 @@ function App() {
             : accountFilter === 'pending_id'
               ? 'No accounts with pending Barangay IDs.'
               : `No ${accountFilter} accounts.`,
-        listings: {
-          pending: 'No listings are waiting for review.',
-          approved: 'No approved listings yet.',
-          rejected: 'No rejected listings.',
-          all: 'No listings yet.',
-        }[listingFilter] || 'No listings yet.',
+        listings: listingFilter === 'pending'
+          ? 'No listings are waiting for review.'
+          : listingFilter === 'approved'
+            ? 'No approved listings yet.'
+            : listingFilter === 'rejected'
+              ? 'No rejected listings.'
+              : 'No listings yet.',
         transactions: txFilter === 'all' ? 'No transactions yet.' : 'No matching transactions.',
       }[section];
 
@@ -1377,11 +1502,11 @@ function App() {
         <button aria-pressed={listingFilter === 'pending'} onClick={() => { setListingFilter('pending'); setPage(0); }}>
           Needs review{busy ? '' : ` (${pendingCount})`}</button>
         <button aria-pressed={listingFilter === 'approved'} onClick={() => { setListingFilter('approved'); setPage(0); }}>
-          Approved{busy ? '' : ` (${approvedListingsCount})`}</button>
+          Approved{busy ? '' : ` (${approvedCount})`}</button>
         <button aria-pressed={listingFilter === 'rejected'} onClick={() => { setListingFilter('rejected'); setPage(0); }}>
-          Rejected{busy ? '' : ` (${rejectedListingsCount})`}</button>
+          Rejected{busy ? '' : ` (${rejectedCount})`}</button>
         <button aria-pressed={listingFilter === 'all'} onClick={() => { setListingFilter('all'); setPage(0); }}>
-          All{busy ? '' : ` (${rows.length})`}</button>
+          All listings{busy ? '' : ` (${rows.length})`}</button>
       </div>
       {listingRows.length > 0 && (
         <button type="button" className="compact quiet" disabled={busy} onClick={exportListingsCsv}>
@@ -1529,15 +1654,12 @@ function App() {
                     <div className="cell-stack">
                       <div><Badge value={vBadge} /></div>
                       {row.id_document_path && (
-                        <button
-                          type="button"
-                          className="compact quiet"
+                        <ResidentIdPreview
+                          client={client}
+                          account={row}
+                          refreshKey={refresh}
                           disabled={busy}
-                          aria-label={`View Barangay ID for ${row.full_name}`}
-                          onClick={() => loadResidentIdPreview(row)}
-                        >
-                          View ID
-                        </button>
+                        />
                       )}
                       {row.verification_notes && <span className="muted">Note: {row.verification_notes}</span>}
                     </div>
@@ -1680,11 +1802,11 @@ function App() {
         </p>
       )}
 
-      {(currentPage > 0 || hasNext) && <footer>
-        <button disabled={busy || currentPage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>Previous</button>
-        <span>Page {currentPage + 1} of {totalPages}</span>
-        <button disabled={busy || !hasNext} onClick={() => setPage(value => value + 1)}>Next</button>
-      </footer>}
+      {(currentPage > 0 || hasNext) && <nav className="pagination" aria-label="Pagination">
+        <button type="button" disabled={busy || currentPage === 0} onClick={() => setPage(value => Math.max(0, value - 1))}>Previous</button>
+        <span aria-live="polite">Page {currentPage + 1} of {totalPages}</span>
+        <button type="button" disabled={busy || !hasNext} onClick={() => setPage(value => value + 1)}>Next</button>
+      </nav>}
     </section>
   </main>
   <ConfirmDialog

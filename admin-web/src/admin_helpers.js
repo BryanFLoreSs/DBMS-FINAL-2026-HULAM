@@ -89,6 +89,24 @@ export function filterListings(rows, filter) {
   return rows;
 }
 
+export function normalizeAdminPrefs(parsed) {
+  if (!parsed || typeof parsed !== 'object') return {};
+  return {
+    section: ['accounts', 'listings', 'transactions'].includes(parsed.section)
+      ? parsed.section
+      : 'accounts',
+    listingFilter: ['pending', 'approved', 'rejected', 'all'].includes(parsed.listingFilter)
+      ? parsed.listingFilter
+      : 'pending',
+    accountFilter: ['all', 'pending_id', 'web_admin', 'active', 'inactive'].includes(parsed.accountFilter)
+      ? parsed.accountFilter
+      : 'all',
+    txFilter: ['all', 'attention', 'overdue', 'unpaid', 'completed'].includes(parsed.txFilter)
+      ? parsed.txFilter
+      : 'all',
+  };
+}
+
 export function isTransactionOverdue(row, now = new Date()) {
   if (!row || row.transaction_status !== 'released' || !row.return_due_at) {
     return false;
@@ -264,6 +282,34 @@ export function buildAccountsCsv(rows) {
       row.account_status || '',
       row.verification_status || 'verified',
       row.verification_notes || '',
+    ];
+    lines.push(cells.map(csvEscape).join(','));
+  }
+  return `${lines.join('\r\n')}\r\n`;
+}
+
+export function buildListingsCsv(rows, categoryNames = {}) {
+  const header = [
+    'Listing ID',
+    'Equipment',
+    'Owner',
+    'Category',
+    'Offer',
+    'Listing Status',
+    'Review Status',
+    'Review Notes',
+  ];
+  const lines = [header.map(csvEscape).join(',')];
+  for (const row of rows) {
+    const cells = [
+      row.listing_id ?? '',
+      row.item_name || '',
+      row.owner?.full_name || 'Unknown',
+      categoryNames?.[row.category_id] || '',
+      offerLabel(row),
+      row.listing_status === 'active' ? 'Active' : 'Hidden by owner',
+      reviewOf(row),
+      row.listing_reviews?.[0]?.notes || '',
     ];
     lines.push(cells.map(csvEscape).join(','));
   }

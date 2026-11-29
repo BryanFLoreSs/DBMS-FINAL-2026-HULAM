@@ -164,6 +164,8 @@ p { line-height: 1.5; overflow-wrap: anywhere; margin: var(--space-2) 0; }
     flex: 1 1 200px;
     justify-items: end;
   }
+  .data-table td .id-preview-wrap { justify-items: end; }
+  .data-table td .id-preview-card { text-align: left; }
   .data-table td.num { text-align: right; white-space: normal; }
   .inline-review { max-width: 100%; min-width: 0; width: 100%; margin-left: 0; }
   .search-field { max-width: 100%; flex-basis: 100%; }
@@ -240,7 +242,15 @@ button { font: inherit; font-weight: 600; min-height: 44px; padding: 10px 16px; 
 button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 button.danger { border-color: var(--danger); color: var(--danger); }
 button.danger-solid { background: var(--danger); border-color: var(--danger); color: var(--on-primary); }
-button.quiet { border-color: var(--line); color: var(--muted); font-weight: 500; }
+button.quiet { border-color: var(--outline); color: var(--ink); font-weight: 500; }
+.password-field { position: relative; display: block; margin-top: 6px; }
+.password-field input { margin-top: 0; padding-right: 72px; }
+.password-toggle { position: absolute; right: 6px; top: 50%; translate: 0 -50%; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+.id-preview-wrap { display: grid; gap: var(--space-2); justify-items: start; }
+.id-preview-card { display: grid; gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2); max-width: 240px; }
+.id-preview-link { display: block; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); background: var(--surface); }
+.id-preview-link img { display: block; width: 100%; max-height: 150px; object-fit: contain; }
+.id-open-link { font-size: 12px; font-weight: 600; color: var(--primary); }
 button.link { border: none; background: none; padding: 8px 0; min-height: 44px; text-decoration: underline; justify-self: start; }
 button:disabled { opacity: .5; cursor: not-allowed; }
 @media (prefers-reduced-motion: no-preference) {
@@ -283,7 +293,7 @@ form.shake-1 { animation: shake-b 280ms var(--ease-out-fluid); }
 .flash { background: var(--success-bg); color: var(--success); }
 .error { background: var(--danger-bg); color: var(--danger); }
 
-footer { display: flex; align-items: center; gap: var(--space-3); justify-content: center; }
+.pagination, footer { display: flex; align-items: center; gap: var(--space-3); justify-content: center; margin-top: var(--space-4); }
 
 /* Accessible confirmation & Barangay ID preview modals */
 .modal-backdrop {
