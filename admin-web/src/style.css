@@ -75,6 +75,12 @@ p { line-height: 1.5; overflow-wrap: anywhere; margin: var(--space-2) 0; }
 .tabs button[aria-current] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
 .segmented { display: inline-flex; gap: var(--space-2); margin-bottom: var(--space-3); flex-wrap: wrap; }
 .segmented button[aria-pressed="true"] { background: var(--primary-container); color: var(--on-primary-container); border-color: var(--primary); font-weight: 600; }
+.search-row { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; margin: var(--space-2) 0 var(--space-3); }
+.search-field { position: relative; flex: 1 1 280px; max-width: 440px; display: flex; align-items: center; }
+.search-icon { position: absolute; left: 13px; color: var(--muted); pointer-events: none; }
+.search-field input[type="search"] { margin-top: 0; padding-left: 38px; padding-right: 72px; }
+.search-clear { position: absolute; right: 6px; min-height: 32px; padding: 4px 10px; font-size: 12px; }
+.search-count { font-size: 13px; white-space: nowrap; }
 
 /* Records: tables and structured lists */
 .table-wrap, .list-surface {
@@ -153,6 +159,7 @@ p { line-height: 1.5; overflow-wrap: anywhere; margin: var(--space-2) 0; }
   }
   .data-table td.num { text-align: right; white-space: normal; }
   .inline-review { max-width: 100%; min-width: 0; width: 100%; margin-left: 0; }
+  .search-field { max-width: 100%; flex-basis: 100%; }
 }
 
 @media (hover: hover) {
