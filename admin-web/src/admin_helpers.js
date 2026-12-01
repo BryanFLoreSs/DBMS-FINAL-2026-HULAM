@@ -367,38 +367,6 @@ export function buildTransactionsCsv(rows, now = new Date()) {
   return `${lines.join('\r\n')}\r\n`;
 }
 
-export function buildListingsCsv(rows, categoryNames = {}) {
-  const header = [
-    'Listing ID',
-    'Equipment',
-    'Category',
-    'Owner',
-    'Offer',
-    'Rental Rate (PHP)',
-    'Rate Unit',
-    'Visibility',
-    'Review Status',
-    'Review Notes',
-  ];
-  const lines = [header.map(csvEscape).join(',')];
-  for (const row of rows) {
-    const cells = [
-      row.listing_id ?? '',
-      row.item_name || '',
-      categoryNames?.[row.category_id] || '',
-      row.owner?.full_name || 'Unknown',
-      row.offer_type || '',
-      row.rental_rate == null ? '' : Number(row.rental_rate).toFixed(2),
-      row.rate_unit || '',
-      row.listing_status === 'active' ? 'Active' : 'Hidden by owner',
-      reviewOf(row),
-      row.listing_reviews?.[0]?.notes || '',
-    ];
-    lines.push(cells.map(csvEscape).join(','));
-  }
-  return `${lines.join('\r\n')}\r\n`;
-}
-
 export function buildAccountConfirmConfig(kind, account) {
   const name = account?.full_name || 'this resident';
   if (kind === 'toggleStatus') {
