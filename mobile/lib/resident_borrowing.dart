@@ -645,8 +645,8 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                 sliver: SliverToBoxAdapter(
                   child: HulamAvailabilityBanner(
                     headline: _mode == 'borrow'
-                        ? 'Free neighborhood borrowing'
-                        : 'Daily equipment rentals',
+                        ? 'Borrow for free'
+                        : 'Daily rentals',
                     detail:
                         '${_dateLabel(context)} · $_days ${_days == 1 ? 'day' : 'days'}',
                     ctaLabel: 'Change dates',
@@ -662,134 +662,128 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   0,
                 ),
                 sliver: SliverToBoxAdapter(
+                  child: Wrap(
+                    spacing: HulamSpace.sm,
+                    runSpacing: HulamSpace.xs,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      for (final (mode, label, icon) in const [
+                        ('borrow', 'Borrow', Icons.volunteer_activism_outlined),
+                        ('rent', 'Rent', Icons.sell_outlined),
+                      ])
+                        ChoiceChip(
+                          avatar: Icon(icon, size: 17),
+                          label: Text(label),
+                          selected: _mode == mode,
+                          onSelected: (_) {
+                            if (_mode == mode) return;
+                            setState(() {
+                              _mode = mode;
+                              _results = _search();
+                            });
+                          },
+                        ),
+                      if (_categories.isNotEmpty)
+                        PopupMenuButton<int>(
+                          tooltip: 'Filter by category',
+                          onSelected: (value) {
+                            final next = value < 0 ? null : value;
+                            if (_categoryId == next) return;
+                            setState(() {
+                              _categoryId = next;
+                              _results = _search();
+                            });
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem<int>(
+                              value: -1,
+                              child: Text('All categories'),
+                            ),
+                            for (final category in _categories)
+                              if (category['category_id'] case final int id)
+                                PopupMenuItem<int>(
+                                  value: id,
+                                  child: Text(
+                                    category['category_name'] as String? ??
+                                        'Other',
+                                  ),
+                                ),
+                          ],
+                          child: Semantics(
+                            button: true,
+                            label: 'Category filter: $_selectedCategoryLabel',
+                            child: ExcludeSemantics(
+                              child: Chip(
+                                avatar: Icon(
+                                  Icons.category_outlined,
+                                  size: 17,
+                                  color: _categoryId != null
+                                      ? colors.primary
+                                      : null,
+                                ),
+                                label: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        _selectedCategoryLabel,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 2),
+                                    const Icon(Icons.arrow_drop_down, size: 18),
+                                  ],
+                                ),
+                                backgroundColor: _categoryId != null
+                                    ? colors.primaryContainer.withValues(
+                                        alpha: 0.45,
+                                      )
+                                    : null,
+                                side: _categoryId != null
+                                    ? BorderSide(color: colors.primary)
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  HulamSpace.lg,
+                  HulamSpace.xs,
+                  HulamSpace.lg,
+                  0,
+                ),
+                sliver: SliverToBoxAdapter(
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
                     child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        for (final (mode, label, icon) in const [
-                          (
-                            'borrow',
-                            'Borrow',
-                            Icons.volunteer_activism_outlined,
-                          ),
-                          ('rent', 'Rent', Icons.sell_outlined),
-                        ]) ...[
-                          HulamCategoryCircle(
-                            label: label,
-                            icon: icon,
-                            selected: _mode == mode,
-                            onTap: () {
-                              if (_mode == mode) return;
-                              setState(() {
-                                _mode = mode;
-                                _results = _search();
-                              });
-                            },
-                          ),
-                          const SizedBox(width: HulamSpace.sm),
-                        ],
-                        HulamCategoryCircle(
-                          label: 'Today',
-                          icon: Icons.today_outlined,
+                        ChoiceChip(
+                          label: const Text('Today'),
                           selected: sameRange(_dates, todayRange),
-                          onTap: () => _selectDateRange(todayRange),
+                          onSelected: (_) => _selectDateRange(todayRange),
                         ),
                         const SizedBox(width: HulamSpace.sm),
-                        HulamCategoryCircle(
-                          label: 'Tomorrow',
-                          icon: Icons.event_outlined,
+                        ChoiceChip(
+                          label: const Text('Tomorrow'),
                           selected: sameRange(_dates, tomorrowRange),
-                          onTap: () => _selectDateRange(tomorrowRange),
+                          onSelected: (_) => _selectDateRange(tomorrowRange),
                         ),
                         const SizedBox(width: HulamSpace.sm),
-                        HulamCategoryCircle(
-                          label: 'This weekend',
-                          icon: Icons.weekend_outlined,
+                        ChoiceChip(
+                          label: const Text('This weekend'),
                           selected: sameRange(_dates, weekendRange),
-                          onTap: () => _selectDateRange(weekendRange),
+                          onSelected: (_) => _selectDateRange(weekendRange),
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
-              if (_categories.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    HulamSpace.lg,
-                    HulamSpace.xs,
-                    HulamSpace.lg,
-                    0,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: PopupMenuButton<int>(
-                        tooltip: 'Filter by category',
-                        onSelected: (value) {
-                          final next = value < 0 ? null : value;
-                          if (_categoryId == next) return;
-                          setState(() {
-                            _categoryId = next;
-                            _results = _search();
-                          });
-                        },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem<int>(
-                            value: -1,
-                            child: Text('All categories'),
-                          ),
-                          for (final category in _categories)
-                            if (category['category_id'] case final int id)
-                              PopupMenuItem<int>(
-                                value: id,
-                                child: Text(
-                                  category['category_name'] as String? ??
-                                      'Other',
-                                ),
-                              ),
-                        ],
-                        child: Semantics(
-                          button: true,
-                          label: 'Category filter: $_selectedCategoryLabel',
-                          child: ExcludeSemantics(
-                            child: Chip(
-                              avatar: Icon(
-                                Icons.category_outlined,
-                                size: 17,
-                                color: _categoryId != null
-                                    ? colors.primary
-                                    : null,
-                              ),
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      _selectedCategoryLabel,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  const Icon(Icons.arrow_drop_down, size: 18),
-                                ],
-                              ),
-                              backgroundColor: _categoryId != null
-                                  ? colors.primaryContainer.withValues(
-                                      alpha: 0.45,
-                                    )
-                                  : null,
-                              side: _categoryId != null
-                                  ? BorderSide(color: colors.primary)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
               FutureBuilder<PostgrestList>(
                 future: _results,
                 builder: (context, snapshot) {
@@ -855,7 +849,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        244.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        252.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
     return SliverMainAxisGroup(
       slivers: [
         SliverPadding(
@@ -1155,7 +1149,7 @@ class _GridSkeleton extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        244.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        252.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
     return Semantics(
       label: 'Loading equipment',
       child: GridView.builder(

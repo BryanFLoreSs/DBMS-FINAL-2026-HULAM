@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'resident_theme.dart';
 
@@ -545,94 +546,94 @@ class HulamExploreHero extends StatelessWidget {
     final compact =
         textScale >= 1.35 || MediaQuery.sizeOf(context).height <= 740;
 
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [topColor, bottomColor],
-                ),
-              ),
-              child: ClipRect(
-                child: CustomPaint(
-                  painter: _ExploreBackdropPainter(
-                    hillBack: hillBack,
-                    hillFront: hillFront,
-                    glowColor: isDark
-                        ? const Color(0xff2f5242).withValues(alpha: 0.45)
-                        : Colors.white.withValues(alpha: 0.55),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: isDark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [topColor, bottomColor],
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      HulamSpace.lg,
-                      topInset + (compact ? HulamSpace.xs : HulamSpace.sm),
-                      HulamSpace.lg,
-                      compact
-                          ? HulamSpace.xl + HulamSpace.sm
-                          : HulamSpace.xxl + HulamSpace.xl,
+                ),
+                child: ClipRect(
+                  child: CustomPaint(
+                    painter: _ExploreBackdropPainter(
+                      hillBack: hillBack,
+                      hillFront: hillFront,
                     ),
-                    child: Column(
-                      children: [
-                        if (topBar case final bar?) ...[
-                          bar,
-                          SizedBox(
-                            height: compact ? HulamSpace.xs : HulamSpace.md,
-                          ),
-                        ],
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style:
-                              (compact
-                                      ? theme.textTheme.titleLarge
-                                      : theme.textTheme.headlineMedium)
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: colors.onSurface,
-                                  ),
-                        ),
-                        if (!compact) ...[
-                          const SizedBox(height: HulamSpace.xs),
-                          Text(
-                            subtitle,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        HulamSpace.lg,
+                        topInset + (compact ? HulamSpace.xs : HulamSpace.sm),
+                        HulamSpace.lg,
+                        compact
+                            ? HulamSpace.xl + HulamSpace.sm
+                            : HulamSpace.xxl + HulamSpace.xl,
+                      ),
+                      child: Column(
+                        children: [
+                          if (topBar case final bar?) ...[
+                            bar,
+                            SizedBox(
+                              height: compact ? HulamSpace.xs : HulamSpace.md,
                             ),
+                          ],
+                          Text(
+                            title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style:
+                                (compact
+                                        ? theme.textTheme.titleLarge
+                                        : theme.textTheme.headlineMedium)
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.onSurface,
+                                    ),
                           ),
+                          if (!compact) ...[
+                            const SizedBox(height: HulamSpace.xs),
+                            Text(
+                              subtitle,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Container(
-              height: compact ? 22 : 28,
-              decoration: BoxDecoration(
-                color: theme.scaffoldBackgroundColor,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(HulamRadius.xl),
+              Container(
+                height: compact ? 22 : 28,
+                decoration: BoxDecoration(
+                  color: theme.scaffoldBackgroundColor,
+                  borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(HulamRadius.xl),
+                  ),
                 ),
               ),
-            ),
-          ],
-        ),
-        Positioned(
-          left: HulamSpace.lg,
-          right: HulamSpace.lg,
-          bottom: 2,
-          child: searchBar,
-        ),
-      ],
+            ],
+          ),
+          Positioned(
+            left: HulamSpace.lg,
+            right: HulamSpace.lg,
+            bottom: 2,
+            child: searchBar,
+          ),
+        ],
+      ),
     );
   }
 }
@@ -641,23 +642,15 @@ class _ExploreBackdropPainter extends CustomPainter {
   const _ExploreBackdropPainter({
     required this.hillBack,
     required this.hillFront,
-    required this.glowColor,
   });
 
   final Color hillBack;
   final Color hillFront;
-  final Color glowColor;
 
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final h = size.height;
-
-    canvas.drawCircle(
-      Offset(w * 0.82, h * 0.24),
-      h * 0.26,
-      Paint()..color = glowColor,
-    );
 
     final back = Path()
       ..moveTo(0, h * 0.62)
@@ -680,9 +673,7 @@ class _ExploreBackdropPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ExploreBackdropPainter oldDelegate) =>
-      oldDelegate.hillBack != hillBack ||
-      oldDelegate.hillFront != hillFront ||
-      oldDelegate.glowColor != glowColor;
+      oldDelegate.hillBack != hillBack || oldDelegate.hillFront != hillFront;
 }
 
 /// Pill-shaped floating search input with a circular trailing action button.
@@ -840,7 +831,7 @@ class HulamAvailabilityBanner extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             detail,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
