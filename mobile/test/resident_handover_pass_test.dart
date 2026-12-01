@@ -431,6 +431,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
 
+      final futureDue = DateTime.now().toUtc().add(const Duration(days: 2));
+      final futureDueIso = futureDue.toIso8601String();
       var released = false;
       final client = (await tester.runAsync(
         () async => SupabaseClient(
@@ -455,7 +457,7 @@ void main() {
                         : 'awaiting_release',
                     'deposit_confirmed_at': '2026-11-28T10:00:00Z',
                     'released_at': released ? '2026-11-28T10:30:00Z' : null,
-                    'return_due_at': '2026-11-29T15:59:00Z',
+                    'return_due_at': futureDueIso,
                   },
                 ],
                 'equipment_listings': {'item_name': 'Cordless Drill Set'},
@@ -477,7 +479,7 @@ void main() {
           {
             'transaction_status': 'awaiting_release',
             'deposit_confirmed_at': '2026-11-28T10:00:00Z',
-            'return_due_at': '2026-11-29T15:59:00Z',
+            'return_due_at': futureDueIso,
           },
         ],
         'equipment_listings': {'item_name': 'Cordless Drill Set'},
@@ -509,6 +511,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Item marked released.'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Your turn · Step 4 of 4'),
+        -200,
+      );
+      await tester.pumpAndSettle();
       expect(find.text('Your turn · Step 4 of 4'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
