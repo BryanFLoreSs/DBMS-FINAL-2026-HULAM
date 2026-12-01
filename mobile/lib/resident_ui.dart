@@ -506,3 +506,474 @@ class HulamSuccessCheck extends StatelessWidget {
     );
   }
 }
+
+/// Atmospheric hero header with a floating search pill overlapping the rounded
+/// content sheet below.
+class HulamExploreHero extends StatelessWidget {
+  const HulamExploreHero({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.searchBar,
+    this.topInset = 0,
+    this.topBar,
+  });
+
+  final String title;
+  final String subtitle;
+  final Widget searchBar;
+  final double topInset;
+  final Widget? topBar;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = colors.brightness == Brightness.dark;
+    final topColor = isDark ? const Color(0xff13221b) : const Color(0xffeaf2ec);
+    final bottomColor = isDark
+        ? const Color(0xff1d3429)
+        : const Color(0xffcfe4d6);
+    final hillBack = isDark
+        ? const Color(0xff233d31).withValues(alpha: 0.7)
+        : const Color(0xffb8d5c2).withValues(alpha: 0.65);
+    final hillFront = isDark
+        ? const Color(0xff2a483a).withValues(alpha: 0.85)
+        : const Color(0xff9ec4ac).withValues(alpha: 0.55);
+
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final compact =
+        textScale >= 1.35 || MediaQuery.sizeOf(context).height <= 740;
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [topColor, bottomColor],
+                ),
+              ),
+              child: ClipRect(
+                child: CustomPaint(
+                  painter: _ExploreBackdropPainter(
+                    hillBack: hillBack,
+                    hillFront: hillFront,
+                    glowColor: isDark
+                        ? const Color(0xff2f5242).withValues(alpha: 0.45)
+                        : Colors.white.withValues(alpha: 0.55),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      HulamSpace.lg,
+                      topInset + (compact ? HulamSpace.xs : HulamSpace.sm),
+                      HulamSpace.lg,
+                      compact
+                          ? HulamSpace.xl + HulamSpace.sm
+                          : HulamSpace.xxl + HulamSpace.xl,
+                    ),
+                    child: Column(
+                      children: [
+                        if (topBar case final bar?) ...[
+                          bar,
+                          SizedBox(
+                            height: compact ? HulamSpace.xs : HulamSpace.md,
+                          ),
+                        ],
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style:
+                              (compact
+                                      ? theme.textTheme.titleLarge
+                                      : theme.textTheme.headlineMedium)
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.onSurface,
+                                  ),
+                        ),
+                        if (!compact) ...[
+                          const SizedBox(height: HulamSpace.xs),
+                          Text(
+                            subtitle,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Container(
+              height: compact ? 22 : 28,
+              decoration: BoxDecoration(
+                color: theme.scaffoldBackgroundColor,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(HulamRadius.xl),
+                ),
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          left: HulamSpace.lg,
+          right: HulamSpace.lg,
+          bottom: 2,
+          child: searchBar,
+        ),
+      ],
+    );
+  }
+}
+
+class _ExploreBackdropPainter extends CustomPainter {
+  const _ExploreBackdropPainter({
+    required this.hillBack,
+    required this.hillFront,
+    required this.glowColor,
+  });
+
+  final Color hillBack;
+  final Color hillFront;
+  final Color glowColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    canvas.drawCircle(
+      Offset(w * 0.82, h * 0.24),
+      h * 0.26,
+      Paint()..color = glowColor,
+    );
+
+    final back = Path()
+      ..moveTo(0, h * 0.62)
+      ..quadraticBezierTo(w * 0.26, h * 0.36, w * 0.54, h * 0.58)
+      ..quadraticBezierTo(w * 0.80, h * 0.76, w, h * 0.46)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(back, Paint()..color = hillBack);
+
+    final front = Path()
+      ..moveTo(0, h * 0.78)
+      ..quadraticBezierTo(w * 0.24, h * 0.60, w * 0.52, h * 0.74)
+      ..quadraticBezierTo(w * 0.80, h * 0.88, w, h * 0.66)
+      ..lineTo(w, h)
+      ..lineTo(0, h)
+      ..close();
+    canvas.drawPath(front, Paint()..color = hillFront);
+  }
+
+  @override
+  bool shouldRepaint(_ExploreBackdropPainter oldDelegate) =>
+      oldDelegate.hillBack != hillBack ||
+      oldDelegate.hillFront != hillFront ||
+      oldDelegate.glowColor != glowColor;
+}
+
+/// Pill-shaped floating search input with a circular trailing action button.
+class HulamFloatingSearchBar extends StatelessWidget {
+  const HulamFloatingSearchBar({
+    super.key,
+    required this.controller,
+    this.hintText = 'Search equipment',
+    this.onChanged,
+    this.onSubmitted,
+    this.onClear,
+    this.onFilterTap,
+    this.filterTooltip = 'Filter by dates',
+    this.hasActiveFilter = false,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
+  final VoidCallback? onClear;
+  final VoidCallback? onFilterTap;
+  final String filterTooltip;
+  final bool hasActiveFilter;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(HulamRadius.pill),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.55),
+        ),
+        boxShadow: HulamShadows.floating(colors),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: HulamSpace.sm,
+          vertical: HulamSpace.xs,
+        ),
+        child: Row(
+          children: [
+            IconButton(
+              tooltip: 'Search',
+              onPressed: () => onSubmitted?.call(controller.text),
+              icon: Icon(Icons.search_rounded, color: colors.onSurfaceVariant),
+            ),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                textInputAction: TextInputAction.search,
+                onChanged: onChanged,
+                onSubmitted: onSubmitted,
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    vertical: HulamSpace.sm + 2,
+                  ),
+                ),
+              ),
+            ),
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: controller,
+              builder: (context, value, _) {
+                if (value.text.isEmpty) return const SizedBox.shrink();
+                return IconButton(
+                  tooltip: 'Clear search',
+                  onPressed: onClear,
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                );
+              },
+            ),
+            if (onFilterTap != null)
+              Tooltip(
+                message: filterTooltip,
+                child: Material(
+                  color: hasActiveFilter
+                      ? colors.primaryContainer
+                      : colors.surfaceContainerLow,
+                  shape: const CircleBorder(),
+                  child: InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: onFilterTap,
+                    child: SizedBox(
+                      width: 40,
+                      height: 40,
+                      child: Icon(
+                        Icons.tune_rounded,
+                        size: 20,
+                        color: hasActiveFilter
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Soft mint-sage featured banner highlighting availability and a primary pill CTA.
+class HulamAvailabilityBanner extends StatelessWidget {
+  const HulamAvailabilityBanner({
+    super.key,
+    required this.headline,
+    required this.detail,
+    required this.ctaLabel,
+    required this.onTapCta,
+    this.ctaIcon = Icons.calendar_month_outlined,
+  });
+
+  final String headline;
+  final String detail;
+  final String ctaLabel;
+  final VoidCallback onTapCta;
+  final IconData ctaIcon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = colors.brightness == Brightness.dark;
+    final startColor = isDark
+        ? const Color(0xff192a22)
+        : const Color(0xffeaf3ed);
+    final endColor = isDark ? const Color(0xff20362b) : const Color(0xffdcece2);
+
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final stack = textScale >= 1.35;
+
+    final copy = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          headline,
+          maxLines: stack ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        if (!stack) ...[
+          const SizedBox(height: 2),
+          Text(
+            detail,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ],
+    );
+
+    final cta = FilledButton.icon(
+      onPressed: onTapCta,
+      style: FilledButton.styleFrom(
+        shape: const StadiumBorder(),
+        minimumSize: const Size(48, 38),
+        padding: const EdgeInsets.symmetric(
+          horizontal: HulamSpace.md,
+          vertical: HulamSpace.xs,
+        ),
+      ),
+      icon: Icon(ctaIcon, size: 16),
+      label: Text(ctaLabel),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [startColor, endColor],
+        ),
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: HulamSpace.md,
+          vertical: HulamSpace.sm + 2,
+        ),
+        child: stack
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  copy,
+                  const SizedBox(height: HulamSpace.sm),
+                  cta,
+                ],
+              )
+            : Row(
+                children: [
+                  Expanded(child: copy),
+                  const SizedBox(width: HulamSpace.sm),
+                  cta,
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+/// Circular category quick-filter item with an icon and centered label.
+class HulamCategoryCircle extends StatelessWidget {
+  const HulamCategoryCircle({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        child: SizedBox(
+          width: 72,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: HulamMotion.of(context, HulamMotion.quick),
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: selected ? colors.primaryContainer : colors.surface,
+                    border: Border.all(
+                      color: selected
+                          ? colors.primary
+                          : colors.outlineVariant.withValues(alpha: 0.7),
+                      width: selected ? 2 : 1,
+                    ),
+                    boxShadow: HulamShadows.card(colors),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 21,
+                    color: selected
+                        ? colors.onPrimaryContainer
+                        : colors.primary,
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.xs),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: selected ? colors.primary : colors.onSurface,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

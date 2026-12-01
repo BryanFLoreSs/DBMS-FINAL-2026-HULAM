@@ -366,3 +366,35 @@ export function buildTransactionsCsv(rows, now = new Date()) {
   }
   return `${lines.join('\r\n')}\r\n`;
 }
+
+export function buildAccountConfirmConfig(kind, account) {
+  const name = account?.full_name || 'this resident';
+  if (kind === 'toggleStatus') {
+    const deactivate = account?.account_status === 'active';
+    return {
+      title: deactivate ? `Deactivate ${name}?` : `Activate ${name}?`,
+      message: deactivate
+        ? `Deactivate ${name}? They will not be able to use HULAM until an administrator activates the account again.`
+        : `Activate ${name}? They will be able to sign in and use HULAM again.`,
+      confirmLabel: deactivate ? 'Deactivate account' : 'Activate account',
+      tone: deactivate ? 'danger' : 'primary',
+    };
+  }
+  if (kind === 'toggleWebAdmin') {
+    const makeWebAdmin = account?.account_role !== 'web_admin';
+    return {
+      title: makeWebAdmin ? `Promote ${name} to Web Admin?` : `Revoke Web Admin from ${name}?`,
+      message: makeWebAdmin
+        ? `Promote ${name} to Web Admin? They will be able to review listings and view transactions in the web dashboard, without account management access.`
+        : `Revoke Web Admin access from ${name}? They will return to a regular resident account.`,
+      confirmLabel: makeWebAdmin ? 'Make Web Admin' : 'Revoke Web Admin',
+      tone: makeWebAdmin ? 'primary' : 'danger',
+    };
+  }
+  return {
+    title: `Verify ${name}'s Barangay ID?`,
+    message: `Confirm that ${name} is a verified Barangay 10 resident so they can list and borrow equipment.`,
+    confirmLabel: 'Verify ID',
+    tone: 'primary',
+  };
+}

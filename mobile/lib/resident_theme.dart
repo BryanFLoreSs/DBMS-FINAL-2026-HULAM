@@ -18,6 +18,33 @@ abstract final class HulamRadius {
   static const sm = 10.0;
   static const md = 16.0;
   static const lg = 20.0;
+  static const xl = 28.0;
+  static const pill = 999.0;
+}
+
+/// Soft ambient shadows for elevated surfaces and floating controls.
+abstract final class HulamShadows {
+  static List<BoxShadow> card(ColorScheme colors) =>
+      colors.brightness == Brightness.light
+      ? [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: 0.05),
+            blurRadius: 16,
+            offset: const Offset(0, 6),
+          ),
+        ]
+      : const [];
+
+  static List<BoxShadow> floating(ColorScheme colors) =>
+      colors.brightness == Brightness.light
+      ? [
+          BoxShadow(
+            color: colors.shadow.withValues(alpha: 0.08),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ]
+      : const [];
 }
 
 const residentCardRadius = HulamRadius.lg;
@@ -304,7 +331,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       margin: const EdgeInsets.symmetric(vertical: HulamSpace.xs + 2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(HulamRadius.lg),
-        side: BorderSide(color: colors.outlineVariant),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
       ),
     ),
     listTileTheme: const ListTileThemeData(
@@ -316,13 +343,23 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
       indicatorColor: colors.primaryContainer,
-      height: 72,
+      indicatorShape: const StadiumBorder(),
+      height: 70,
       labelTextStyle: WidgetStatePropertyAll(
-        baseLabel.copyWith(color: ink, fontWeight: FontWeight.w600),
+        baseLabel.copyWith(
+          color: ink,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
       ),
-      iconTheme: WidgetStatePropertyAll(
-        IconThemeData(color: colors.onPrimaryContainer),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          color: states.contains(WidgetState.selected)
+              ? colors.onPrimaryContainer
+              : colors.onSurfaceVariant,
+        ),
       ),
     ),
     chipTheme: base.chipTheme.copyWith(

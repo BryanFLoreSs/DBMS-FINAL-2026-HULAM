@@ -568,362 +568,359 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         DateUtils.isSameDay(a.end, b.end);
 
     return Scaffold(
-      appBar: ResidentAppBar(
-        title: 'Explore',
-        titleWidget: widget.showBrandHeader
-            ? Row(
-                children: [
-                  const ResidentBrandMark(size: 30),
-                  const SizedBox(width: HulamSpace.sm + 2),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'HULAM',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
-                            height: 1.1,
-                          ),
-                        ),
-                        Text(
-                          'Barangay 10',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              )
-            : null,
-        actions: widget.appBarActions,
-      ),
+      appBar: widget.showBrandHeader
+          ? null
+          : ResidentAppBar(title: 'Explore', actions: widget.appBarActions),
       body: SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                HulamSpace.lg,
-                HulamSpace.sm,
-                HulamSpace.lg,
-                HulamSpace.sm,
+        top: !widget.showBrandHeader,
+        child: RefreshIndicator(
+          onRefresh: _pullRefresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: HulamExploreHero(
+                  title: 'Tools near you',
+                  subtitle: 'Borrow or rent equipment in Barangay 10',
+                  topInset: widget.showBrandHeader
+                      ? MediaQuery.paddingOf(context).top
+                      : 0,
+                  topBar: widget.showBrandHeader
+                      ? Row(
+                          children: [
+                            const ResidentBrandMark(size: 30),
+                            const SizedBox(width: HulamSpace.sm + 2),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'HULAM',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w800,
+                                          height: 1.1,
+                                        ),
+                                  ),
+                                  Text(
+                                    'Barangay 10',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            ...?widget.appBarActions,
+                          ],
+                        )
+                      : null,
+                  searchBar: HulamFloatingSearchBar(
+                    controller: _query,
+                    hintText: 'Search equipment',
+                    onSubmitted: (_) => _refresh(),
+                    onClear: () {
+                      _query.clear();
+                      _refresh();
+                    },
+                    onFilterTap: _chooseDates,
+                    filterTooltip: 'Change dates',
+                    hasActiveFilter: _hasActiveFilters,
+                  ),
+                ),
               ),
-              child: TextField(
-                controller: _query,
-                textInputAction: TextInputAction.search,
-                onSubmitted: (_) => _refresh(),
-                decoration: InputDecoration(
-                  labelText: 'Search equipment',
-                  hintText: 'Drill, ladder, folding table…',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: ValueListenableBuilder<TextEditingValue>(
-                    valueListenable: _query,
-                    builder: (context, value, _) => Row(
-                      mainAxisSize: MainAxisSize.min,
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  HulamSpace.lg,
+                  HulamSpace.sm,
+                  HulamSpace.lg,
+                  0,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: HulamAvailabilityBanner(
+                    headline: _mode == 'borrow'
+                        ? 'Free neighborhood borrowing'
+                        : 'Daily equipment rentals',
+                    detail:
+                        '${_dateLabel(context)} · $_days ${_days == 1 ? 'day' : 'days'}',
+                    ctaLabel: 'Change dates',
+                    onTapCta: _chooseDates,
+                  ),
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                  HulamSpace.lg,
+                  HulamSpace.sm,
+                  HulamSpace.lg,
+                  0,
+                ),
+                sliver: SliverToBoxAdapter(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        if (value.text.isNotEmpty)
-                          IconButton(
-                            tooltip: 'Clear search',
-                            onPressed: () {
-                              _query.clear();
-                              _refresh();
-                            },
-                            icon: const Icon(Icons.close),
+                        for (final (mode, label, icon) in const [
+                          (
+                            'borrow',
+                            'Borrow',
+                            Icons.volunteer_activism_outlined,
                           ),
-                        IconButton(
-                          tooltip: 'Search',
-                          onPressed: _refresh,
-                          icon: const Icon(Icons.arrow_forward),
+                          ('rent', 'Rent', Icons.sell_outlined),
+                        ]) ...[
+                          HulamCategoryCircle(
+                            label: label,
+                            icon: icon,
+                            selected: _mode == mode,
+                            onTap: () {
+                              if (_mode == mode) return;
+                              setState(() {
+                                _mode = mode;
+                                _results = _search();
+                              });
+                            },
+                          ),
+                          const SizedBox(width: HulamSpace.sm),
+                        ],
+                        HulamCategoryCircle(
+                          label: 'Today',
+                          icon: Icons.today_outlined,
+                          selected: sameRange(_dates, todayRange),
+                          onTap: () => _selectDateRange(todayRange),
+                        ),
+                        const SizedBox(width: HulamSpace.sm),
+                        HulamCategoryCircle(
+                          label: 'Tomorrow',
+                          icon: Icons.event_outlined,
+                          selected: sameRange(_dates, tomorrowRange),
+                          onTap: () => _selectDateRange(tomorrowRange),
+                        ),
+                        const SizedBox(width: HulamSpace.sm),
+                        HulamCategoryCircle(
+                          label: 'This weekend',
+                          icon: Icons.weekend_outlined,
+                          selected: sameRange(_dates, weekendRange),
+                          onTap: () => _selectDateRange(weekendRange),
                         ),
                       ],
                     ),
                   ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
-              child: SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  spacing: HulamSpace.sm,
-                  runSpacing: HulamSpace.xs,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    for (final (mode, label, icon) in const [
-                      ('borrow', 'Borrow', Icons.volunteer_activism_outlined),
-                      ('rent', 'Rent', Icons.sell_outlined),
-                    ])
-                      ChoiceChip(
-                        avatar: Icon(icon, size: 17),
-                        label: Text(label),
-                        selected: _mode == mode,
-                        onSelected: (_) {
-                          if (_mode == mode) return;
+              if (_categories.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    HulamSpace.lg,
+                    HulamSpace.xs,
+                    HulamSpace.lg,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: PopupMenuButton<int>(
+                        tooltip: 'Filter by category',
+                        onSelected: (value) {
+                          final next = value < 0 ? null : value;
+                          if (_categoryId == next) return;
                           setState(() {
-                            _mode = mode;
+                            _categoryId = next;
                             _results = _search();
                           });
                         },
-                      ),
-                    ActionChip(
-                      avatar: const Icon(
-                        Icons.edit_calendar_outlined,
-                        size: 17,
-                      ),
-                      label: Text(
-                        _dateLabel(context),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      tooltip: 'Change dates',
-                      onPressed: _chooseDates,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: HulamSpace.xs),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(
-                horizontal: HulamSpace.lg,
-                vertical: HulamSpace.xs,
-              ),
-              child: Row(
-                children: [
-                  if (_categories.isNotEmpty) ...[
-                    PopupMenuButton<int>(
-                      tooltip: 'Filter by category',
-                      onSelected: (value) {
-                        final next = value < 0 ? null : value;
-                        if (_categoryId == next) return;
-                        setState(() {
-                          _categoryId = next;
-                          _results = _search();
-                        });
-                      },
-                      itemBuilder: (_) => [
-                        const PopupMenuItem<int>(
-                          value: -1,
-                          child: Text('All categories'),
-                        ),
-                        for (final category in _categories)
-                          if (category['category_id'] case final int id)
-                            PopupMenuItem<int>(
-                              value: id,
-                              child: Text(
-                                category['category_name'] as String? ?? 'Other',
+                        itemBuilder: (_) => [
+                          const PopupMenuItem<int>(
+                            value: -1,
+                            child: Text('All categories'),
+                          ),
+                          for (final category in _categories)
+                            if (category['category_id'] case final int id)
+                              PopupMenuItem<int>(
+                                value: id,
+                                child: Text(
+                                  category['category_name'] as String? ??
+                                      'Other',
+                                ),
                               ),
-                            ),
-                      ],
-                      child: Semantics(
-                        button: true,
-                        label: 'Category filter: $_selectedCategoryLabel',
-                        child: ExcludeSemantics(
-                          child: Chip(
-                            avatar: Icon(
-                              Icons.category_outlined,
-                              size: 17,
-                              color: _categoryId != null
-                                  ? colors.primary
+                        ],
+                        child: Semantics(
+                          button: true,
+                          label: 'Category filter: $_selectedCategoryLabel',
+                          child: ExcludeSemantics(
+                            child: Chip(
+                              avatar: Icon(
+                                Icons.category_outlined,
+                                size: 17,
+                                color: _categoryId != null
+                                    ? colors.primary
+                                    : null,
+                              ),
+                              label: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Flexible(
+                                    child: Text(
+                                      _selectedCategoryLabel,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 2),
+                                  const Icon(Icons.arrow_drop_down, size: 18),
+                                ],
+                              ),
+                              backgroundColor: _categoryId != null
+                                  ? colors.primaryContainer.withValues(
+                                      alpha: 0.45,
+                                    )
+                                  : null,
+                              side: _categoryId != null
+                                  ? BorderSide(color: colors.primary)
                                   : null,
                             ),
-                            label: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(_selectedCategoryLabel),
-                                const SizedBox(width: 2),
-                                const Icon(Icons.arrow_drop_down, size: 18),
-                              ],
-                            ),
-                            backgroundColor: _categoryId != null
-                                ? colors.primaryContainer.withValues(
-                                    alpha: 0.45,
-                                  )
-                                : null,
-                            side: _categoryId != null
-                                ? BorderSide(color: colors.primary)
-                                : null,
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(width: HulamSpace.sm),
-                  ],
-                  ChoiceChip(
-                    label: const Text('Today'),
-                    selected: sameRange(_dates, todayRange),
-                    onSelected: (_) => _selectDateRange(todayRange),
                   ),
-                  const SizedBox(width: HulamSpace.sm),
-                  ChoiceChip(
-                    label: const Text('Tomorrow'),
-                    selected: sameRange(_dates, tomorrowRange),
-                    onSelected: (_) => _selectDateRange(tomorrowRange),
-                  ),
-                  const SizedBox(width: HulamSpace.sm),
-                  ChoiceChip(
-                    label: const Text('This weekend'),
-                    selected: sameRange(_dates, weekendRange),
-                    onSelected: (_) => _selectDateRange(weekendRange),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: FutureBuilder<PostgrestList>(
+                ),
+              FutureBuilder<PostgrestList>(
                 future: _results,
                 builder: (context, snapshot) {
-                  final Widget body;
                   if (snapshot.connectionState != ConnectionState.done) {
-                    body = const _GridSkeleton(key: ValueKey('loading'));
-                  } else if (snapshot.hasError) {
-                    body = HulamStateMessage(
-                      key: const ValueKey('error'),
-                      icon: Icons.cloud_off,
-                      tone: HulamTone.danger,
-                      title: 'Could not load equipment',
-                      message: 'Check your connection and try again.',
-                      actionLabel: 'Retry',
-                      onAction: _refresh,
+                    return const SliverToBoxAdapter(
+                      child: _GridSkeleton(key: ValueKey('loading')),
                     );
-                  } else if (snapshot.requireData.isEmpty) {
-                    body = RefreshIndicator(
-                      key: const ValueKey('empty'),
-                      onRefresh: _pullRefresh,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) =>
-                            SingleChildScrollView(
-                              physics: const AlwaysScrollableScrollPhysics(),
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  minHeight: constraints.maxHeight,
-                                ),
-                                child: Center(
-                                  child: HulamStateMessage(
-                                    icon: Icons.search_off,
-                                    title: _hasActiveFilters
-                                        ? 'No matching equipment'
-                                        : 'Nothing available',
-                                    message: _hasActiveFilters
-                                        ? 'No available equipment matches your current search or category filter.'
-                                        : 'No equipment available for these dates. Try other dates or switch between Borrow and Rent.',
-                                    actionLabel: _hasActiveFilters
-                                        ? 'Clear filters'
-                                        : null,
-                                    onAction: _hasActiveFilters
-                                        ? _clearFilters
-                                        : null,
-                                  ),
-                                ),
-                              ),
-                            ),
+                  }
+                  if (snapshot.hasError) {
+                    return SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: HulamSpace.xl,
+                        ),
+                        child: HulamStateMessage(
+                          key: const ValueKey('error'),
+                          icon: Icons.cloud_off,
+                          tone: HulamTone.danger,
+                          title: 'Could not load equipment',
+                          message: 'Check your connection and try again.',
+                          actionLabel: 'Retry',
+                          onAction: _refresh,
+                        ),
                       ),
                     );
-                  } else {
-                    body = _grid(context, snapshot.requireData);
                   }
-                  return AnimatedSwitcher(
-                    duration: HulamMotion.of(context, HulamMotion.medium),
-                    child: body,
-                  );
+                  final items = snapshot.requireData;
+                  if (items.isEmpty) {
+                    return SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: HulamSpace.xl,
+                        ),
+                        child: HulamStateMessage(
+                          key: const ValueKey('empty'),
+                          icon: Icons.search_off,
+                          title: _hasActiveFilters
+                              ? 'No matching equipment'
+                              : 'Nothing available',
+                          message: _hasActiveFilters
+                              ? 'No available equipment matches your current search or category filter.'
+                              : 'No equipment available for these dates. Try other dates or switch between Borrow and Rent.',
+                          actionLabel: _hasActiveFilters
+                              ? 'Clear filters'
+                              : null,
+                          onAction: _hasActiveFilters ? _clearFilters : null,
+                        ),
+                      ),
+                    );
+                  }
+                  return _resultsSlivers(context, items);
                 },
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _grid(BuildContext context, PostgrestList items) {
+  Widget _resultsSlivers(BuildContext context, PostgrestList items) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        276.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
-    return RefreshIndicator(
-      key: ValueKey(
-        'results-$_mode-$_categoryId-${_dates.start}-${_dates.end}',
-      ),
-      onRefresh: _pullRefresh,
-      child: CustomScrollView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              HulamSpace.lg,
-              HulamSpace.sm,
-              HulamSpace.lg,
-              HulamSpace.xs,
-            ),
-            sliver: SliverToBoxAdapter(
-              child: SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  spacing: HulamSpace.sm,
-                  runSpacing: 2,
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      '${items.length} ${items.length == 1 ? 'item' : 'items'} available',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    Text(
-                      '$_days ${_days == 1 ? 'day' : 'days'} · ${_dateLabel(context)}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+        244.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+    return SliverMainAxisGroup(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.lg,
+            HulamSpace.md,
+            HulamSpace.lg,
+            HulamSpace.xs,
           ),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              HulamSpace.lg,
-              HulamSpace.sm,
-              HulamSpace.lg,
-              HulamSpace.xl,
-            ),
-            sliver: SliverGrid.builder(
-              gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                maxCrossAxisExtent: 240,
-                mainAxisSpacing: HulamSpace.md,
-                crossAxisSpacing: HulamSpace.md,
-                mainAxisExtent: cardExtent,
-              ),
-              itemCount: items.length,
-              itemBuilder: (context, index) => HulamFadeSlideIn(
-                index: index,
-                child: HulamPressScale(
-                  child: _ProductCard(
-                    item: items[index],
-                    photoFuture: _coverPhotoFor(
-                      items[index]['listing_id'] as int,
+          sliver: SliverToBoxAdapter(
+            child: SizedBox(
+              width: double.infinity,
+              child: Wrap(
+                spacing: HulamSpace.sm,
+                runSpacing: 2,
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Available equipment',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
                     ),
-                    onOpen: () => _openProduct(items[index]),
                   ),
+                  Text(
+                    '${items.length} ${items.length == 1 ? 'item' : 'items'}',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.lg,
+            HulamSpace.sm,
+            HulamSpace.lg,
+            HulamSpace.xl,
+          ),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 240,
+              mainAxisSpacing: HulamSpace.md,
+              crossAxisSpacing: HulamSpace.md,
+              mainAxisExtent: cardExtent,
+            ),
+            itemCount: items.length,
+            itemBuilder: (context, index) => HulamFadeSlideIn(
+              index: index,
+              child: HulamPressScale(
+                child: _ProductCard(
+                  item: items[index],
+                  photoFuture: _coverPhotoFor(
+                    items[index]['listing_id'] as int,
+                  ),
+                  onOpen: () => _openProduct(items[index]),
                 ),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
@@ -1036,107 +1033,113 @@ class _ProductCard extends StatelessWidget {
     final badgeFg = free
         ? status.foreground[HulamTone.success]!
         : status.foreground[HulamTone.info]!;
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SizedBox(
-              height: 132,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _ProductThumb(
-                    name: name,
-                    id: item['listing_id'] as int,
-                    photoFuture: photoFuture,
-                  ),
-                  Positioned(
-                    left: HulamSpace.sm,
-                    top: HulamSpace.sm,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: HulamSpace.sm + 2,
-                        vertical: HulamSpace.xs,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colors.surface.withValues(alpha: 0.94),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: colors.outlineVariant),
-                      ),
-                      child: Text(
-                        free ? 'Borrow' : 'Rent',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: badgeFg,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(HulamSpace.md),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        boxShadow: HulamShadows.card(colors),
+      ),
+      child: Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SizedBox(
+                height: 112,
+                child: Stack(
+                  fit: StackFit.expand,
                   children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium,
+                    _ProductThumb(
+                      name: name,
+                      id: item['listing_id'] as int,
+                      photoFuture: photoFuture,
                     ),
-                    const SizedBox(height: HulamSpace.xs),
-                    Text.rich(
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      TextSpan(
-                        text: free ? 'Free borrow' : _price(item),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w700,
+                    Positioned(
+                      left: HulamSpace.sm,
+                      top: HulamSpace.sm,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.sm + 2,
+                          vertical: HulamSpace.xs,
                         ),
-                        children: [
-                          if (!free)
-                            TextSpan(
-                              text: ' / day',
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            'View details',
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.primary,
-                            ),
+                        decoration: BoxDecoration(
+                          color: colors.surface.withValues(alpha: 0.94),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(color: colors.outlineVariant),
+                        ),
+                        child: Text(
+                          free ? 'Borrow' : 'Rent',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: badgeFg,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
-                        const SizedBox(width: HulamSpace.xs),
-                        Icon(
-                          Icons.arrow_forward_rounded,
-                          size: 15,
-                          color: colors.primary,
-                        ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ],
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(HulamSpace.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: HulamSpace.xs),
+                      Text.rich(
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        TextSpan(
+                          text: free ? 'Free borrow' : _price(item),
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          children: [
+                            if (!free)
+                              TextSpan(
+                                text: ' / day',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const Spacer(),
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              'View details',
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.primary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: HulamSpace.xs),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 15,
+                            color: colors.primary,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1152,10 +1155,11 @@ class _GridSkeleton extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        276.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        244.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
     return Semantics(
       label: 'Loading equipment',
       child: GridView.builder(
+        shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         padding: const EdgeInsets.all(HulamSpace.lg),
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
