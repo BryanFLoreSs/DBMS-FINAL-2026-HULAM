@@ -6,9 +6,6 @@ import 'resident_ui.dart';
 import 'sample_catalog.dart';
 import 'resident_listings.dart';
 
-// Text on the forest hero card. Both stay fixed because the card is brand-colored.
-const _heroAccent = Color(0xffd8eadd);
-
 enum _Stage {
   pending('Pending'),
   declined('Declined'),
@@ -190,53 +187,60 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     };
     final isDetail = _page == _Page.details || _page == _Page.request;
     return Scaffold(
-      appBar: ResidentAppBar(
-        leading: isDetail
-            ? BackButton(
-                onPressed: () => _open(
-                  _page == _Page.request ? _Page.details : _Page.explore,
-                ),
-              )
-            : const Center(child: ResidentBrandMark()),
-        title: title,
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) => ListView(
-          controller: _scroll,
-          padding: EdgeInsets.fromLTRB(
-            constraints.maxWidth > 720 ? (constraints.maxWidth - 680) / 2 : 16,
-            12,
-            constraints.maxWidth > 720 ? (constraints.maxWidth - 680) / 2 : 16,
-            24,
-          ),
-          children: switch (_page) {
-            _Page.explore => _explore(constraints.maxWidth >= 620),
-            _Page.details => _details(),
-            _Page.request => _request(),
-            _Page.requests => _tracking(owner: false),
-            _Page.owner => [
-              _Panel(
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.inventory_2_outlined),
-                  title: const Text('My listings'),
-                  subtitle: const Text('Add or edit equipment you own'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => ResidentListings(listings: _listings),
+      appBar: _page == _Page.explore
+          ? null
+          : ResidentAppBar(
+              leading: isDetail
+                  ? BackButton(
+                      onPressed: () => _open(
+                        _page == _Page.request ? _Page.details : _Page.explore,
                       ),
-                    );
-                    if (mounted) setState(() {});
-                  },
-                ),
+                    )
+                  : const Center(child: ResidentBrandMark()),
+              title: title,
+            ),
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final horizontalPad = constraints.maxWidth > 720
+              ? (constraints.maxWidth - 680) / 2
+              : 16.0;
+          return ListView(
+            controller: _scroll,
+            padding: _page == _Page.explore
+                ? const EdgeInsets.only(bottom: 24)
+                : EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 24),
+            children: switch (_page) {
+              _Page.explore => _explore(
+                constraints.maxWidth >= 620,
+                horizontalPad: horizontalPad,
               ),
-              ..._incomingControls(),
-              ..._tracking(owner: true),
-            ],
-          },
-        ),
+              _Page.details => _details(),
+              _Page.request => _request(),
+              _Page.requests => _tracking(owner: false),
+              _Page.owner => [
+                _Panel(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: const Text('My listings'),
+                    subtitle: const Text('Add or edit equipment you own'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => ResidentListings(listings: _listings),
+                        ),
+                      );
+                      if (mounted) setState(() {});
+                    },
+                  ),
+                ),
+                ..._incomingControls(),
+                ..._tracking(owner: true),
+              ],
+            },
+          );
+        },
       ),
       bottomNavigationBar: ResidentBarSurface(
         child: SafeArea(
@@ -304,7 +308,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     );
   }
 
-  List<Widget> _explore(bool twoColumns) {
+  List<Widget> _explore(bool twoColumns, {double horizontalPad = 16}) {
     final tools = [
       ...catalog,
       for (final (index, listing) in _listings.indexed)
@@ -326,165 +330,173 @@ class _ResidentPreviewState extends State<ResidentPreview> {
     }).toList();
     final columns = twoColumns ? 2 : 1;
     return [
-      DecoratedBox(
-        decoration: BoxDecoration(
-          color: forest,
-          borderRadius: BorderRadius.circular(residentCardRadius),
+      HulamExploreHero(
+        title: 'Tools near you',
+        subtitle: 'Barangay 10 · Malaybalay City',
+        topInset: MediaQuery.paddingOf(context).top,
+        topBar: Row(
+          children: [
+            const ResidentBrandMark(size: 30),
+            const SizedBox(width: HulamSpace.sm + 2),
+            Text(
+              'HULAM',
+              style: Theme.of(context).textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w800),
+            ),
+          ],
         ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Row(
+        searchBar: HulamFloatingSearchBar(
+          controller: _search,
+          hintText: 'Search equipment',
+          onChanged: (value) => setState(() => _query = value),
+          onClear: () => setState(() {
+            _search.clear();
+            _query = '';
+          }),
+          onFilterTap: () => _chooseDates(forExplore: true),
+          filterTooltip: 'Filter by dates',
+          hasActiveFilter:
+              dates != null || _rentFilter != null || _categoryFilter != null,
+        ),
+      ),
+      const SizedBox(height: HulamSpace.sm),
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: horizontalPad),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            HulamAvailabilityBanner(
+              headline:
+                  '${results.length} ${results.length == 1 ? 'tool' : 'tools'} ready',
+              detail: dates == null
+                  ? 'Barangay 10 · Borrow or rent nearby'
+                  : 'Available ${_range(dates)}',
+              ctaLabel: dates == null ? 'Pick dates' : 'Change dates',
+              onTapCta: () => _chooseDates(forExplore: true),
+            ),
+            const SizedBox(height: HulamSpace.sm),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    Icons.location_on_outlined,
-                    color: _heroAccent,
-                    size: 16,
+                  for (final (label, value, icon) in [
+                    ('All', null, Icons.apps_rounded),
+                    ('Borrow', false, Icons.volunteer_activism_outlined),
+                    ('Rent', true, Icons.sell_outlined),
+                  ]) ...[
+                    HulamCategoryCircle(
+                      label: label,
+                      icon: icon,
+                      selected: _rentFilter == value,
+                      onTap: () => setState(() => _rentFilter = value),
+                    ),
+                    const SizedBox(width: HulamSpace.sm),
+                  ],
+                ],
+              ),
+            ),
+            const SizedBox(height: HulamSpace.xs),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                PopupMenuButton<String>(
+                  tooltip: 'Filter by category',
+                  initialValue: _categoryFilter ?? '',
+                  onSelected: (value) => setState(() {
+                    _categoryFilter = value == '' ? null : value;
+                  }),
+                  itemBuilder: (context) => [
+                    const PopupMenuItem(
+                      value: '',
+                      child: Text('All categories'),
+                    ),
+                    for (final category in categories)
+                      PopupMenuItem(value: category, child: Text(category)),
+                  ],
+                  child: Chip(
+                    avatar: const Icon(Icons.category_outlined, size: 18),
+                    label: Text(_categoryFilter ?? 'All categories'),
+                    backgroundColor: _categoryFilter == null
+                        ? null
+                        : Theme.of(context).colorScheme.primaryContainer,
                   ),
-                  SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      'Barangay 10 · Malaybalay City',
-                      style: TextStyle(color: _heroAccent),
+                ),
+                InputChip(
+                  avatar: const Icon(Icons.calendar_month_outlined, size: 18),
+                  label: Text(
+                    dates == null ? 'Filter by dates' : _range(dates),
+                  ),
+                  selected: dates != null,
+                  showCheckmark: false,
+                  onPressed: () => _chooseDates(forExplore: true),
+                  onDeleted: dates == null
+                      ? null
+                      : () => setState(() => _availabilityFilter = null),
+                  deleteButtonTooltipMessage: 'Clear date filter',
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'Equipment',
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Text(
+                    '${results.length} ${results.length == 1 ? 'listing' : 'listings'}',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Tools near you',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
+            ),
+            if (results.isEmpty)
+              _Panel(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('No tools match your search.'),
+                    TextButton(
+                      onPressed: () => setState(() {
+                        _search.clear();
+                        _query = '';
+                        _rentFilter = null;
+                        _categoryFilter = null;
+                        _availabilityFilter = null;
+                      }),
+                      child: const Text('Reset search and filters'),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _search,
-        textInputAction: TextInputAction.search,
-        decoration: InputDecoration(
-          hintText: 'Search equipment',
-          prefixIcon: const Icon(Icons.search),
-          suffixIcon: _query.isEmpty
-              ? null
-              : IconButton(
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() {
-                    _search.clear();
-                    _query = '';
-                  }),
-                ),
-        ),
-        onChanged: (value) => setState(() => _query = value),
-      ),
-      const SizedBox(height: 12),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final (label, value) in [
-            ('All', null),
-            ('Borrow', false),
-            ('Rent', true),
-          ]) ...[
-            ChoiceChip(
-              label: Text(label),
-              selected: _rentFilter == value,
-              onSelected: (_) => setState(() => _rentFilter = value),
-            ),
-          ],
-          PopupMenuButton<String>(
-            tooltip: 'Filter by category',
-            initialValue: _categoryFilter ?? '',
-            onSelected: (value) => setState(() {
-              _categoryFilter = value == '' ? null : value;
-            }),
-            itemBuilder: (context) => [
-              const PopupMenuItem(value: '', child: Text('All categories')),
-              for (final category in categories)
-                PopupMenuItem(value: category, child: Text(category)),
-            ],
-            child: Chip(
-              avatar: const Icon(Icons.category_outlined, size: 18),
-              label: Text(_categoryFilter ?? 'All categories'),
-              backgroundColor: _categoryFilter == null
-                  ? null
-                  : Theme.of(context).colorScheme.primaryContainer,
-            ),
-          ),
-          InputChip(
-            avatar: const Icon(Icons.calendar_month_outlined, size: 18),
-            label: Text(dates == null ? 'Filter by dates' : _range(dates)),
-            selected: dates != null,
-            showCheckmark: false,
-            onPressed: () => _chooseDates(forExplore: true),
-            onDeleted: dates == null
-                ? null
-                : () => setState(() => _availabilityFilter = null),
-            deleteButtonTooltipMessage: 'Clear date filter',
-          ),
-        ],
-      ),
-      const SizedBox(height: 16),
-      Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: Wrap(
-          spacing: 12,
-          runSpacing: 4,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text('Equipment', style: Theme.of(context).textTheme.titleLarge),
-            Text(
-              '${results.length} ${results.length == 1 ? 'listing' : 'listings'}',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+            for (var index = 0; index < results.length; index += columns)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final tool in results.skip(index).take(columns))
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                          right: twoColumns && tool == results[index] ? 12 : 0,
+                        ),
+                        child: _catalogCard(tool, compact: !twoColumns),
+                      ),
+                    ),
+                  if (twoColumns && index + 1 == results.length) const Spacer(),
+                ],
               ),
-            ),
           ],
         ),
       ),
-      if (results.isEmpty)
-        _Panel(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('No tools match your search.'),
-              TextButton(
-                onPressed: () => setState(() {
-                  _search.clear();
-                  _query = '';
-                  _rentFilter = null;
-                  _categoryFilter = null;
-                  _availabilityFilter = null;
-                }),
-                child: const Text('Reset search and filters'),
-              ),
-            ],
-          ),
-        ),
-      for (var index = 0; index < results.length; index += columns)
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final tool in results.skip(index).take(columns))
-              Expanded(
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    right: twoColumns && tool == results[index] ? 12 : 0,
-                  ),
-                  child: _catalogCard(tool, compact: !twoColumns),
-                ),
-              ),
-            if (twoColumns && index + 1 == results.length) const Spacer(),
-          ],
-        ),
     ];
   }
 
