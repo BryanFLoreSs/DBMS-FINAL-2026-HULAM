@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
@@ -17,6 +18,7 @@ class AuthScreen extends StatefulWidget {
     required this.sessionError,
     this.listingsClient,
     this.onResetPassword,
+    this.pickIdImage,
   });
 
   final GoTrueClient? auth;
@@ -24,6 +26,7 @@ class AuthScreen extends StatefulWidget {
   final bool sessionError;
   final SupabaseClient? listingsClient;
   final Future<void> Function(String email)? onResetPassword;
+  final Future<XFile?> Function(ImageSource source)? pickIdImage;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -34,10 +37,16 @@ class _AuthScreenState extends State<AuthScreen> {
   final _fullName = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   final _otpCode = TextEditingController();
+  final _idPicker = ImagePicker();
   bool _busy = false;
   bool _hidePassword = true;
+  bool _hideConfirmPassword = true;
   bool _creatingAccount = false;
+  int _signUpStep = 0;
+  Uint8List? _selectedIdBytes;
+  String? _selectedIdName;
   bool _resettingPassword = false;
   bool _otpMode = false;
   bool _otpSent = false;
@@ -48,6 +57,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   static const _oauthRedirectUrl = 'io.supabase.hulam://login-callback/';
   static const int _otpCooldownDurationSeconds = 60;
+  static const int _maxLowMbIdBytes = 2 * 1024 * 1024;
 
   /// Active step of the sign-in progress bar, or null when idle.
   int? _step;
@@ -113,8 +123,91 @@ class _AuthScreenState extends State<AuthScreen> {
     _fullName.dispose();
     _email.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     _otpCode.dispose();
     super.dispose();
+  }
+
+  static String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    final kb = bytes / 1024;
+    if (kb < 1024) return '${kb.toStringAsFixed(0)} KB';
+    return '${(kb / 1024).toStringAsFixed(2)} MB';
+  }
+
+  Future<void> _pickSignUpId(ImageSource source) async {
+    if (_busy) return;
+    setState(() {
+      _error = null;
+      _notice = null;
+      _failed = false;
+    });
+    try {
+      final pick =
+          widget.pickIdImage ??
+          (src) => _idPicker.pickImage(
+            source: src,
+            imageQuality: 50,
+            maxWidth: 1024,
+            maxHeight: 1024,
+          );
+      final picked = await pick(source);
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > _maxLowMbIdBytes) {
+        setState(() {
+          _error =
+              'Photo is too large (${_formatBytes(bytes.length)}). Please retake a smaller photo under 2 MB.';
+        });
+        return;
+      }
+      setState(() {
+        _selectedIdBytes = bytes;
+        _selectedIdName = picked.name;
+        _notice =
+            'ID photo ready (${_formatBytes(bytes.length)} · low-MB JPEG). Tap Finish & upload to continue.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Could not open the camera or read the photo. Try again.';
+      });
+    }
+  }
+
+  void _finishSignUpFlow({String? notice}) {
+    _clearOtpCooldown();
+    _fullName.clear();
+    _password.clear();
+    _confirmPassword.clear();
+    _otpCode.clear();
+    setState(() {
+      _creatingAccount = false;
+      _signUpStep = 0;
+      _selectedIdBytes = null;
+      _selectedIdName = null;
+      _step = null;
+      _failed = false;
+      _error = null;
+      _notice = notice;
+    });
+  }
+
+  void _previousSignUpStep() {
+    if (_busy || !_creatingAccount || _signUpStep == 0) return;
+    setState(() {
+      if (_signUpStep == 1) {
+        _signUpStep = 0;
+        _otpCode.clear();
+      } else if (_signUpStep == 2) {
+        _signUpStep = 1;
+      }
+      _step = null;
+      _failed = false;
+      _error = null;
+      _notice = null;
+    });
   }
 
   Future<void> _signInWithProvider(OAuthProvider provider) async {
@@ -244,12 +337,16 @@ class _AuthScreenState extends State<AuthScreen> {
       _failed = false;
     });
     try {
-      await auth.signInWithOtp(email: email);
+      if (_creatingAccount && _signUpStep == 1) {
+        await auth.resend(type: OtpType.signup, email: email);
+      } else {
+        await auth.signInWithOtp(email: email);
+      }
       if (!mounted) return;
       setState(() {
         _startOtpCooldown();
         _notice =
-            'We sent a new 6-digit OTP code to $email via Resend. Enter it below to sign in.';
+            'We sent a new 6-digit OTP code to $email via Resend. Enter it below to continue.';
       });
     } on AuthException catch (error) {
       if (!mounted) return;
@@ -283,11 +380,23 @@ class _AuthScreenState extends State<AuthScreen> {
     final auth = widget.auth;
     if (_busy || auth == null) return;
     final signingIn = widget.session == null || widget.session!.isExpired;
-    final signingUp = signingIn && _creatingAccount;
-    if (signingIn && !_form.currentState!.validate()) {
+    final inSignUpWizard = _creatingAccount && (signingIn || _signUpStep == 2);
+    final signingUp = inSignUpWizard;
+    final needsFormValidation =
+        (signingIn && !_creatingAccount) ||
+        (inSignUpWizard && _signUpStep != 2);
+    if (needsFormValidation && !(_form.currentState?.validate() ?? false)) {
       setState(() {
         _shake++;
         _step = null;
+      });
+      return;
+    }
+    if (inSignUpWizard && _signUpStep == 2 && _selectedIdBytes == null) {
+      setState(() {
+        _shake++;
+        _error =
+            'Take a photo or choose a valid ID image, or tap Skip for now.';
       });
       return;
     }
@@ -298,7 +407,7 @@ class _AuthScreenState extends State<AuthScreen> {
       _notice = null;
       _failed = false;
       // Local checks passed, so the bar starts on the network step.
-      _step = signingIn ? 1 : null;
+      _step = (signingIn || inSignUpWizard) ? 1 : null;
     });
 
     try {
@@ -339,25 +448,86 @@ class _AuthScreenState extends State<AuthScreen> {
           );
           if (mounted) setState(() => _celebrate = false);
         }
-      } else if (signingUp) {
-        final fullName = _fullName.text.trim();
-        final response = await auth.signUp(
-          email: _email.text.trim(),
-          password: _password.text,
-          data: fullName.isEmpty ? null : {'full_name': fullName},
-        );
-        if (!mounted) return;
-        _fullName.clear();
-        _password.clear();
-        setState(() {
-          _step = null;
-          _creatingAccount = false;
-          if (response.session == null) {
-            _notice =
-                "If you receive a confirmation email, open the link before signing in. "
-                "Already confirmed your email? Sign in with your existing password.";
+      } else if (inSignUpWizard) {
+        final email = _email.text.trim();
+        if (_signUpStep == 0) {
+          final fullName = _fullName.text.trim();
+          final response = await auth.signUp(
+            email: email,
+            password: _password.text,
+            data: fullName.isEmpty ? null : {'full_name': fullName},
+          );
+          if (!mounted) return;
+          setState(() {
+            _step = null;
+            if (response.session != null) {
+              _signUpStep = 2;
+              _notice = 'Account created! Upload any valid ID photo (low MB) or skip for now.';
+            } else {
+              _signUpStep = 1;
+              _startOtpCooldown();
+              _notice =
+                  'We sent a 6-digit verification code to $email. Enter it below to continue.';
+            }
+          });
+        } else if (_signUpStep == 1) {
+          await auth.verifyOTP(
+            email: email,
+            token: _otpCode.text.trim(),
+            type: OtpType.signup,
+          );
+          if (!mounted) return;
+          _clearOtpCooldown();
+          _otpCode.clear();
+          final listingsClient = widget.listingsClient;
+          if (listingsClient != null) {
+            try {
+              await listingsClient.rpc('activate_confirmed_resident');
+            } catch (_) {
+              // ResidentVerificationGate also calls activate_confirmed_resident.
+            }
           }
-        });
+          if (!mounted) return;
+          setState(() {
+            _step = null;
+            _signUpStep = 2;
+            _notice = 'Email verified! Take a photo of any valid ID (saved in low MB) or skip for now.';
+          });
+        } else {
+          final bytes = _selectedIdBytes!;
+          final listingsClient = widget.listingsClient;
+          final userId =
+              widget.session?.user.id ?? auth.currentSession?.user.id;
+          if (listingsClient != null && userId != null) {
+            try {
+              await listingsClient.rpc('activate_confirmed_resident');
+            } catch (_) {
+              // Ignore if profile already exists.
+            }
+            final path =
+                '$userId/valid_id_${DateTime.now().millisecondsSinceEpoch}.jpg';
+            await listingsClient.storage
+                .from('resident-ids')
+                .uploadBinary(
+                  path,
+                  bytes,
+                  fileOptions: const FileOptions(
+                    contentType: 'image/jpeg',
+                    upsert: true,
+                  ),
+                );
+            await listingsClient.rpc(
+              'submit_resident_id_document',
+              params: {'document_path': path},
+            );
+          }
+          if (!mounted) return;
+          _finishSignUpFlow(
+            notice: listingsClient == null
+                ? 'Account setup complete. Sign in to continue.'
+                : null,
+          );
+        }
       } else if (signingIn) {
         await auth.signInWithPassword(
           email: _email.text.trim(),
@@ -414,7 +584,11 @@ class _AuthScreenState extends State<AuthScreen> {
             ? 'Your session could not be restored. Sign in again.'
             : null);
     final listingsClient = widget.listingsClient;
-    if (session != null && listingsClient != null && !_celebrate) {
+    final finishingSignUpIdStep = _creatingAccount && _signUpStep == 2;
+    if (session != null &&
+        listingsClient != null &&
+        !_celebrate &&
+        !finishingSignUpIdStep) {
       return ResidentVerificationGate(
         key: ValueKey(session.user.id),
         client: listingsClient,
@@ -486,7 +660,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               Text('Welcome back! Opening your account…'),
                             ],
                           )
-                        else if (session == null) ...[
+                        else if (session == null || finishingSignUpIdStep) ...[
                           AnimatedSwitcher(
                             duration: HulamMotion.of(
                               context,
@@ -502,7 +676,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                             child: SizedBox(
                               key: ValueKey(
-                                '$_resettingPassword$_creatingAccount$_otpMode$_otpSent',
+                                '$_resettingPassword$_creatingAccount$_signUpStep$_otpMode$_otpSent',
                               ),
                               width: double.infinity,
                               child: Text(
@@ -513,7 +687,11 @@ class _AuthScreenState extends State<AuthScreen> {
                                           ? 'Enter OTP code'
                                           : 'Sign in with Email OTP')
                                     : (_creatingAccount
-                                          ? 'Create an account'
+                                          ? switch (_signUpStep) {
+                                              1 => 'Verify your email',
+                                              2 => 'Upload a valid ID',
+                                              _ => 'Create an account',
+                                            }
                                           : 'Sign in'),
                                 style: theme.textTheme.headlineSmall,
                               ),
@@ -528,12 +706,20 @@ class _AuthScreenState extends State<AuthScreen> {
                                       ? 'Enter the 6-digit verification code sent to your email.'
                                       : 'We will email you a 6-digit one-time sign-in code.')
                                 : _creatingAccount
-                                ? 'Takes under a minute. New residents verify their Barangay 10 ID after signing in.'
+                                ? switch (_signUpStep) {
+                                    1 => 'Step 2 of 3 · Enter the 6-digit OTP code sent to your email.',
+                                    2 => 'Step 3 of 3 · Capture any valid ID photo (saved in low MB to save storage).',
+                                    _ => 'Step 1 of 3 · Enter your details and confirm your password.',
+                                  }
                                 : 'Welcome back. Check active handovers or borrow from neighbors.',
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                           ),
+                          if (_creatingAccount) ...[
+                            const SizedBox(height: HulamSpace.md),
+                            _SignUpStepIndicator(currentStep: _signUpStep),
+                          ],
                           const SizedBox(height: HulamSpace.lg),
                           HulamShake(trigger: _shake, child: _signInForm()),
                         ] else
@@ -598,8 +784,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         if (session == null &&
                             configured &&
-                            _otpMode &&
-                            _otpSent)
+                            ((_otpMode && _otpSent) ||
+                                (_creatingAccount && _signUpStep == 1)))
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -621,26 +807,27 @@ class _AuthScreenState extends State<AuthScreen> {
                                       : 'Resend code',
                                 ),
                               ),
-                              TextButton(
-                                onPressed: _busy
-                                    ? null
-                                    : () => setState(() {
-                                        _otpSent = false;
-                                        _clearOtpCooldown();
-                                        _otpCode.clear();
-                                        _step = null;
-                                        _failed = false;
-                                        _error = null;
-                                        _notice = null;
-                                      }),
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(48, 44),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: HulamSpace.xs,
+                              if (_otpMode)
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() {
+                                          _otpSent = false;
+                                          _clearOtpCooldown();
+                                          _otpCode.clear();
+                                          _step = null;
+                                          _failed = false;
+                                          _error = null;
+                                          _notice = null;
+                                        }),
+                                  style: TextButton.styleFrom(
+                                    minimumSize: const Size(48, 44),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: HulamSpace.xs,
+                                    ),
                                   ),
+                                  child: const Text('Change email'),
                                 ),
-                                child: const Text('Change email'),
-                              ),
                             ],
                           ),
                         // Progress and messages grow into place instead of jumping.
@@ -695,40 +882,98 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         ),
                         const SizedBox(height: HulamSpace.md),
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 48),
-                          child: FilledButton(
-                            onPressed: _busy || !configured || _celebrate
-                                ? null
-                                : _submit,
-                            child: _ButtonLabel(
-                              busy: _busy,
-                              label: session == null
-                                  ? (_resettingPassword
-                                        ? (_busy
-                                              ? 'Sending…'
-                                              : 'Send reset link')
-                                        : _otpMode
-                                        ? (_otpSent
-                                              ? (_busy
-                                                    ? 'Verifying…'
-                                                    : 'Verify OTP')
-                                              : (_busy
-                                                    ? 'Sending code…'
-                                                    : 'Send OTP code'))
-                                        : _creatingAccount
-                                        ? (_busy
-                                              ? 'Creating account…'
-                                              : 'Create account')
-                                        : (_busy ? 'Signing in…' : 'Sign in'))
-                                  : (_busy ? 'Signing out…' : 'Sign out'),
+                        if (_creatingAccount &&
+                            (session == null || finishingSignUpIdStep)) ...[
+                          Row(
+                            children: [
+                              if (_signUpStep > 0) ...[
+                                Expanded(
+                                  child: ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      minHeight: 48,
+                                    ),
+                                    child: OutlinedButton(
+                                      onPressed: _busy
+                                          ? null
+                                          : _previousSignUpStep,
+                                      child: const Text('Previous'),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: HulamSpace.sm),
+                              ],
+                              Expanded(
+                                flex: _signUpStep > 0 ? 2 : 1,
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 48,
+                                  ),
+                                  child: FilledButton(
+                                    onPressed:
+                                        _busy || !configured || _celebrate
+                                        ? null
+                                        : _submit,
+                                    child: _ButtonLabel(
+                                      busy: _busy,
+                                      label: switch (_signUpStep) {
+                                        1 => _busy ? 'Verifying…' : 'Next',
+                                        2 =>
+                                          _busy
+                                              ? 'Uploading…'
+                                              : 'Finish & upload',
+                                        _ => _busy ? 'Sending code…' : 'Next',
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_signUpStep == 2) ...[
+                            const SizedBox(height: HulamSpace.xs),
+                            TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () => _finishSignUpFlow(
+                                      notice: listingsClient == null
+                                          ? 'Account created. Sign in to continue.'
+                                          : null,
+                                    ),
+                              child: const Text('Skip for now'),
+                            ),
+                          ],
+                        ] else
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: FilledButton(
+                              onPressed: _busy || !configured || _celebrate
+                                  ? null
+                                  : _submit,
+                              child: _ButtonLabel(
+                                busy: _busy,
+                                label: session == null
+                                    ? (_resettingPassword
+                                          ? (_busy
+                                                ? 'Sending…'
+                                                : 'Send reset link')
+                                          : _otpMode
+                                          ? (_otpSent
+                                                ? (_busy
+                                                      ? 'Verifying…'
+                                                      : 'Verify OTP')
+                                                : (_busy
+                                                      ? 'Sending code…'
+                                                      : 'Send OTP code'))
+                                          : (_busy ? 'Signing in…' : 'Sign in'))
+                                    : (_busy ? 'Signing out…' : 'Sign out'),
+                              ),
                             ),
                           ),
-                        ),
                         if (session == null &&
                             configured &&
                             !_resettingPassword &&
-                            !_otpMode) ...[
+                            !_otpMode &&
+                            (!_creatingAccount || _signUpStep == 0)) ...[
                           const SizedBox(height: HulamSpace.md),
                           LayoutBuilder(
                             builder: (context, constraints) {
@@ -810,9 +1055,15 @@ class _AuthScreenState extends State<AuthScreen> {
                                         _otpCode.clear();
                                       } else {
                                         _creatingAccount = !_creatingAccount;
+                                        _signUpStep = 0;
+                                        _selectedIdBytes = null;
+                                        _selectedIdName = null;
                                       }
+                                      _clearOtpCooldown();
                                       _fullName.clear();
                                       _password.clear();
+                                      _confirmPassword.clear();
+                                      _otpCode.clear();
                                       _form.currentState?.reset();
                                       _step = null;
                                       _failed = false;
@@ -868,6 +1119,15 @@ class _AuthScreenState extends State<AuthScreen> {
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text.trim());
 
   Widget _signInForm() {
+    if (_creatingAccount && _signUpStep == 2) {
+      return _signUpIdUploadStep();
+    }
+    final showOtpInput =
+        (_otpMode && _otpSent) || (_creatingAccount && _signUpStep == 1);
+    final showPasswordInput =
+        !_resettingPassword &&
+        !_otpMode &&
+        (!_creatingAccount || _signUpStep == 0);
     return AutofillGroup(
       child: Form(
         key: _form,
@@ -875,13 +1135,15 @@ class _AuthScreenState extends State<AuthScreen> {
         autovalidateMode: AutovalidateMode.onUnfocus,
         child: Column(
           children: [
-            if (_creatingAccount && !_resettingPassword) ...[
+            if (_creatingAccount &&
+                _signUpStep == 0 &&
+                !_resettingPassword) ...[
               TextFormField(
                 controller: _fullName,
                 enabled: !_busy,
                 decoration: const InputDecoration(
                   labelText: 'Full name',
-                  hintText: 'Name shown to Barangay 10 neighbors',
+                  hintText: 'Name shown to neighbors',
                   prefixIcon: Icon(Icons.person_outline),
                 ),
                 textCapitalization: TextCapitalization.words,
@@ -899,7 +1161,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _email,
               enabled: !_busy,
-              readOnly: _otpMode && _otpSent,
+              readOnly: showOtpInput,
               decoration: InputDecoration(
                 labelText: 'Email',
                 prefixIcon: const Icon(Icons.mail_outline),
@@ -938,7 +1200,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 return null;
               },
             ),
-            if (_otpMode && _otpSent) ...[
+            if (showOtpInput) ...[
               const SizedBox(height: 12),
               TextFormField(
                 controller: _otpCode,
@@ -964,7 +1226,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 },
                 onFieldSubmitted: (_) => _submit(),
               ),
-            ] else if (!_resettingPassword && !_otpMode) ...[
+            ] else if (showPasswordInput) ...[
               const SizedBox(height: 12),
               TextFormField(
                 controller: _password,
@@ -987,6 +1249,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 obscureText: _hidePassword,
                 autocorrect: false,
                 enableSuggestions: false,
+                textInputAction: _creatingAccount
+                    ? TextInputAction.next
+                    : TextInputAction.done,
                 autofillHints: [
                   _creatingAccount
                       ? AutofillHints.newPassword
@@ -1001,11 +1266,218 @@ class _AuthScreenState extends State<AuthScreen> {
                   }
                   return null;
                 },
-                onFieldSubmitted: (_) => _submit(),
+                onFieldSubmitted: _creatingAccount ? null : (_) => _submit(),
               ),
+              if (_creatingAccount) ...[
+                const SizedBox(height: 12),
+                TextFormField(
+                  controller: _confirmPassword,
+                  enabled: !_busy,
+                  decoration: InputDecoration(
+                    labelText: 'Confirm password',
+                    prefixIcon: const Icon(Icons.lock_reset_outlined),
+                    suffixIcon: IconButton(
+                      tooltip: _hideConfirmPassword
+                          ? 'Show confirm password'
+                          : 'Hide confirm password',
+                      onPressed: () => setState(
+                        () => _hideConfirmPassword = !_hideConfirmPassword,
+                      ),
+                      icon: Icon(
+                        _hideConfirmPassword
+                            ? Icons.visibility
+                            : Icons.visibility_off,
+                      ),
+                    ),
+                  ),
+                  obscureText: _hideConfirmPassword,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  textInputAction: TextInputAction.done,
+                  autofillHints: const [AutofillHints.newPassword],
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Confirm your password.';
+                    }
+                    if (value != _password.text) {
+                      return 'Passwords do not match.';
+                    }
+                    return null;
+                  },
+                  onFieldSubmitted: (_) => _submit(),
+                ),
+              ],
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _signUpIdUploadStep() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bytes = _selectedIdBytes;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(HulamSpace.md),
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+            borderRadius: BorderRadius.circular(HulamRadius.md),
+            border: Border.all(color: colors.outlineVariant),
+          ),
+          child: bytes == null
+              ? Column(
+                  children: [
+                    Icon(Icons.badge_outlined, size: 40, color: colors.primary),
+                    const SizedBox(height: HulamSpace.xs),
+                    Text(
+                      'Any valid ID (school, government, or local ID)',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleSmall,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'Photos are automatically compressed to low MB to save memory and storage.',
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(HulamRadius.sm),
+                      child: Image.memory(
+                        bytes,
+                        height: 150,
+                        fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          height: 100,
+                          alignment: Alignment.center,
+                          color: colors.surfaceContainerHigh,
+                          child: const Icon(Icons.image_outlined, size: 36),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: HulamSpace.xs),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${_selectedIdName ?? 'valid_id.jpg'} · ${_formatBytes(bytes.length)} (Low MB)',
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: HulamSpace.md),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: FilledButton.tonalIcon(
+            onPressed: _busy ? null : () => _pickSignUpId(ImageSource.camera),
+            icon: const Icon(Icons.photo_camera_outlined),
+            label: Text(bytes == null ? 'Open camera' : 'Retake photo'),
+          ),
+        ),
+        const SizedBox(height: HulamSpace.xs),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: OutlinedButton.icon(
+            onPressed: _busy ? null : () => _pickSignUpId(ImageSource.gallery),
+            icon: const Icon(Icons.photo_library_outlined),
+            label: const Text('Choose from gallery'),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Visual 3-step indicator for Create Account (Account → Email OTP → Valid ID).
+class _SignUpStepIndicator extends StatelessWidget {
+  const _SignUpStepIndicator({required this.currentStep});
+
+  final int currentStep;
+
+  static const _labels = ['Account', 'Email OTP', 'Valid ID'];
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      label:
+          'Step ${currentStep + 1} of ${_labels.length}: ${_labels[currentStep]}',
+      child: Row(
+        children: [
+          for (var i = 0; i < _labels.length; i++) ...[
+            if (i > 0)
+              Expanded(
+                child: Container(
+                  height: 2,
+                  margin: const EdgeInsets.symmetric(horizontal: 6),
+                  color: i <= currentStep
+                      ? colors.primary
+                      : colors.outlineVariant,
+                ),
+              ),
+            Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 13,
+                  backgroundColor: i <= currentStep
+                      ? colors.primary
+                      : colors.surfaceContainerHighest,
+                  foregroundColor: i <= currentStep
+                      ? colors.onPrimary
+                      : colors.onSurfaceVariant,
+                  child: i < currentStep
+                      ? const Icon(Icons.check, size: 15)
+                      : Text(
+                          '${i + 1}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: i == currentStep
+                                ? colors.onPrimary
+                                : colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  _labels[i],
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: i == currentStep
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
+                    fontWeight: i == currentStep
+                        ? FontWeight.w700
+                        : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

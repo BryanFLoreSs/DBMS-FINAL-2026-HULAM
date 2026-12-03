@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_auth.dart';
 import 'package:hulam/resident_theme.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -109,6 +111,7 @@ void main() {
     'signup without a session explains confirmation and existing sign-in',
     (tester) async {
       final requests = <http.Request>[];
+      ImageSource? capturedSource;
       final client = (await tester.runAsync(
         () async => SupabaseClient(
           'https://hulam.example.invalid',
@@ -118,6 +121,25 @@ void main() {
           ),
           httpClient: MockClient((request) async {
             requests.add(request);
+            if (request.url.path == '/auth/v1/verify') {
+              return http.Response(
+                jsonEncode({
+                  'access_token': 'header.payload.signature',
+                  'token_type': 'bearer',
+                  'expires_in': 3600,
+                  'refresh_token': 'refresh-123',
+                  'user': {
+                    'id': '453831b0-1580-4efe-bd04-c8c43171c930',
+                    'aud': 'authenticated',
+                    'role': 'authenticated',
+                    'email': 'resident@example.invalid',
+                  },
+                }),
+                200,
+                headers: {'content-type': 'application/json'},
+                request: request,
+              );
+            }
             return http.Response(
               jsonEncode({
                 'id': '453831b0-1580-4efe-bd04-c8c43171c930',
@@ -136,15 +158,29 @@ void main() {
 
       await tester.pumpWidget(
         MaterialApp(
+          theme: residentTheme(),
           home: AuthScreen(
             auth: client.auth,
             session: null,
             sessionError: false,
+            pickIdImage: (source) async {
+              capturedSource = source;
+              return XFile.fromData(
+                Uint8List.fromList([0xff, 0xd8, 0xff, 0xd9]),
+                name: 'id_photo.jpg',
+                mimeType: 'image/jpeg',
+              );
+            },
           ),
         ),
       );
       await tester.tap(find.text('Create an account'));
       await tester.pumpAndSettle();
+
+      // Step 1: Confirm password mismatch is caught locally.
+      expect(find.text('Account'), findsOneWidget);
+      expect(find.text('Email OTP'), findsOneWidget);
+      expect(find.text('Valid ID'), findsOneWidget);
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Email'),
         'resident@example.invalid',
@@ -153,7 +189,21 @@ void main() {
         find.widgetWithText(TextFormField, 'Password'),
         'test-password',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Confirm password'),
+        'wrong-password',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('Passwords do not match.'), findsOneWidget);
+      expect(requests, isEmpty);
+
+      // Matching confirm password submits signup and advances to Step 2 (OTP).
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Confirm password'),
+        'test-password',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
       await tester.pumpAndSettle();
 
       expect(requests.single.url.path, '/auth/v1/signup');
@@ -162,13 +212,32 @@ void main() {
         jsonDecode(requests.single.body),
         containsPair('email', 'resident@example.invalid'),
       );
-      expect(
-        find.text(
-          "If you receive a confirmation email, open the link before signing in. "
-          "Already confirmed your email? Sign in with your existing password.",
-        ),
-        findsOneWidget,
+      expect(find.text('Verify your email'), findsOneWidget);
+      expect(find.text('Resend in 60s'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, 'Previous'), findsOneWidget);
+
+      // Step 2: Verify 6-digit OTP advances to Step 3 (Valid ID camera upload).
+      await tester.enterText(
+        find.widgetWithText(TextFormField, '6-digit OTP code'),
+        '654321',
       );
+      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+      await tester.pumpAndSettle();
+
+      expect(requests, hasLength(2));
+      expect(requests.last.url.path, '/auth/v1/verify');
+      expect(find.text('Upload a valid ID'), findsOneWidget);
+
+      // Step 3: Open camera picks low-MB image and shows preview size.
+      await tester.tap(find.text('Open camera'));
+      await tester.pumpAndSettle();
+      expect(capturedSource, ImageSource.camera);
+      expect(find.textContaining('Low MB'), findsOneWidget);
+
+      final finishButton = find.widgetWithText(FilledButton, 'Finish & upload');
+      await tester.ensureVisible(finishButton);
+      await tester.tap(finishButton);
+      await tester.pumpAndSettle();
       expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
     },
   );
@@ -258,7 +327,13 @@ void main() {
       find.widgetWithText(TextFormField, 'Password'),
       'test-password',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'Create account'));
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm password'),
+      'test-password',
+    );
+    final nextButton = find.widgetWithText(FilledButton, 'Next');
+    await tester.ensureVisible(nextButton);
+    await tester.tap(nextButton);
     await tester.pumpAndSettle();
 
     expect(requests.single.url.path, '/auth/v1/signup');

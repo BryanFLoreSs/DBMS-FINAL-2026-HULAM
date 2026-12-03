@@ -205,9 +205,9 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
           widget.pickImage ??
           (src) => _picker.pickImage(
             source: src,
-            imageQuality: 80,
-            maxWidth: 1600,
-            maxHeight: 1600,
+            imageQuality: 50,
+            maxWidth: 1024,
+            maxHeight: 1024,
           );
       final picked = await pick(source);
       if (picked == null) return;
