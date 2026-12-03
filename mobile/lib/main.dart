@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'hulam_splash.dart';
 import 'resident_auth.dart';
 import 'resident_sign_in.dart';
 import 'resident_theme.dart';
@@ -10,7 +11,7 @@ Future<void> main() async {
   const url = String.fromEnvironment('SUPABASE_URL');
   const key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   if (url.isEmpty && key.isEmpty) {
-    runApp(const HulamApp());
+    runApp(const HulamApp(showSplash: true));
     return;
   }
 
@@ -27,6 +28,7 @@ Future<void> main() async {
     HulamApp(
       client: client,
       preview: false,
+      showSplash: true,
       onResetPassword: client == null
           ? null
           : (email) async {
@@ -56,35 +58,38 @@ class HulamApp extends StatelessWidget {
     super.key,
     this.client,
     this.preview = true,
+    this.showSplash = false,
     this.onResetPassword,
   });
 
   final SupabaseClient? client;
   final bool preview;
+  final bool showSplash;
   final Future<void> Function(String email)? onResetPassword;
 
   @override
   Widget build(BuildContext context) {
     final auth = client?.auth;
+    final home = preview
+        ? const ResidentSignIn()
+        : auth == null
+        ? const AuthScreen(auth: null, session: null, sessionError: false)
+        : StreamBuilder<AuthState>(
+            stream: auth.onAuthStateChange,
+            builder: (context, snapshot) => AuthScreen(
+              auth: auth,
+              listingsClient: client,
+              session: auth.currentSession,
+              onResetPassword: onResetPassword,
+              sessionError: snapshot.hasError,
+            ),
+          );
     return MaterialApp(
       title: 'HULAM',
       debugShowCheckedModeBanner: false,
       theme: residentTheme(),
       darkTheme: residentDarkTheme(),
-      home: preview
-          ? const ResidentSignIn()
-          : auth == null
-          ? const AuthScreen(auth: null, session: null, sessionError: false)
-          : StreamBuilder<AuthState>(
-              stream: auth.onAuthStateChange,
-              builder: (context, snapshot) => AuthScreen(
-                auth: auth,
-                listingsClient: client,
-                session: auth.currentSession,
-                onResetPassword: onResetPassword,
-                sessionError: snapshot.hasError,
-              ),
-            ),
+      home: showSplash ? HulamSplashOverlay(child: home) : home,
     );
   }
 }

@@ -655,6 +655,36 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _confirmAndSignOut() async {
+    if (_busy) return;
+    final statusColors = HulamStatusColors.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Sign out of HULAM?'),
+        content: const Text(
+          'You will need to sign in again to manage bookings, listings, or messages.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: statusColors.foreground[HulamTone.danger],
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign out'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    await _submit();
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = widget.session?.isExpired == false ? widget.session : null;
@@ -676,7 +706,7 @@ class _AuthScreenState extends State<AuthScreen> {
         client: listingsClient,
         userId: session.user.id,
         signingOut: _busy,
-        onSignOut: _submit,
+        onSignOut: _confirmAndSignOut,
         error: error,
       );
     }
