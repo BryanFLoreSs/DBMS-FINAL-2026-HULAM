@@ -346,6 +346,189 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     }
   }
 
+  static String _initials(String name) {
+    final parts = name
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((p) => p.isNotEmpty)
+        .toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) {
+      return parts.first
+          .substring(0, parts.first.length >= 2 ? 2 : 1)
+          .toUpperCase();
+    }
+    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
+  }
+
+  Future<void> _openAccountActionsSheet(Map<String, dynamic> row) async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final statusColors = HulamStatusColors.of(context);
+    final name = '${row['full_name'] ?? 'Resident'}';
+    final email = row['email'] as String?;
+    final docPath = row['id_document_path'] as String?;
+    final isWebAdmin = row['account_role'] == 'web_admin';
+    final isActive = row['account_status'] == 'active';
+    final listings = (row['listing_count'] as num?)?.toInt() ?? 0;
+    final requests = (row['request_count'] as num?)?.toInt() ?? 0;
+    final canDelete = listings == 0 && requests == 0;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.md,
+            0,
+            HulamSpace.md,
+            HulamSpace.md,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(name, style: theme.textTheme.titleMedium),
+              if (email != null && email.isNotEmpty)
+                Text(
+                  email,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              const SizedBox(height: HulamSpace.sm),
+              const Divider(height: 1),
+              if (docPath != null && docPath.isNotEmpty)
+                ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('View ID document'),
+                  onTap: () {
+                    Navigator.of(sheetContext).pop();
+                    _openIdDoc(name, docPath);
+                  },
+                ),
+              if (!isWebAdmin)
+                ListTile(
+                  leading: Icon(
+                    isActive ? Icons.person_off_outlined : Icons.person_outline,
+                  ),
+                  title: Text(
+                    isActive ? 'Deactivate account' : 'Activate account',
+                  ),
+                  subtitle: Text(
+                    isActive
+                        ? 'Block sign-in while keeping transaction history'
+                        : 'Restore resident access to HULAM',
+                  ),
+                  onTap: () async {
+                    Navigator.of(sheetContext).pop();
+                    final confirmed = await _confirmAction(
+                      title: isActive ? 'Deactivate $name?' : 'Activate $name?',
+                      message: isActive
+                          ? 'They will not be able to use HULAM until reactivated.'
+                          : 'They will be able to sign in and use HULAM again.',
+                      confirmLabel: isActive ? 'Deactivate' : 'Activate',
+                    );
+                    if (!confirmed) return;
+                    await _runAction(
+                      () => widget.client.rpc(
+                        'set_resident_account_status',
+                        params: {
+                          'target_user_id': row['user_id'],
+                          'new_status': isActive ? 'inactive' : 'active',
+                        },
+                      ),
+                      '$name is now ${isActive ? 'inactive' : 'active'}.',
+                    );
+                  },
+                ),
+              ListTile(
+                leading: Icon(
+                  isWebAdmin
+                      ? Icons.remove_moderator_outlined
+                      : Icons.admin_panel_settings_outlined,
+                ),
+                title: Text(isWebAdmin ? 'Revoke Web Admin' : 'Make Web Admin'),
+                subtitle: Text(
+                  isWebAdmin
+                      ? 'Return account to regular resident role'
+                      : 'Allow reviewing listings and viewing transactions',
+                ),
+                onTap: () async {
+                  Navigator.of(sheetContext).pop();
+                  final confirmed = await _confirmAction(
+                    title: !isWebAdmin
+                        ? 'Promote $name to Web Admin?'
+                        : 'Revoke Web Admin from $name?',
+                    message: !isWebAdmin
+                        ? 'They will be able to review listings and view transactions without account controls.'
+                        : 'They will return to a regular resident account.',
+                    confirmLabel: !isWebAdmin ? 'Make Web Admin' : 'Revoke',
+                  );
+                  if (!confirmed) return;
+                  await _runAction(
+                    () => widget.client.rpc(
+                      'set_resident_web_admin_role',
+                      params: {
+                        'target_user_id': row['user_id'],
+                        'make_web_admin': !isWebAdmin,
+                      },
+                    ),
+                    !isWebAdmin
+                        ? '$name promoted to Web Admin.'
+                        : 'Web Admin revoked.',
+                  );
+                },
+              ),
+              ListTile(
+                enabled: canDelete && !_acting,
+                leading: Icon(
+                  Icons.delete_outline,
+                  color: canDelete
+                      ? statusColors.foreground[HulamTone.danger]
+                      : colors.onSurfaceVariant,
+                ),
+                title: Text(
+                  'Delete account',
+                  style: TextStyle(
+                    color: canDelete
+                        ? statusColors.foreground[HulamTone.danger]
+                        : null,
+                  ),
+                ),
+                subtitle: Text(
+                  canDelete
+                      ? 'Permanently remove account and free email'
+                      : 'Unavailable — account has $listings listings / $requests requests (deactivate instead)',
+                ),
+                onTap: canDelete
+                    ? () async {
+                        Navigator.of(sheetContext).pop();
+                        final confirmed = await _confirmAction(
+                          title: 'Delete $name?',
+                          message:
+                              'Permanently delete $name${email != null && email.isNotEmpty ? ' ($email)' : ''}? This removes the account and frees the email.',
+                          confirmLabel: 'Delete',
+                        );
+                        if (!confirmed) return;
+                        await _runAction(
+                          () => widget.client.rpc(
+                            'admin_delete_resident_account',
+                            params: {'target_user_id': row['user_id']},
+                          ),
+                          '$name deleted.',
+                        );
+                      }
+                    : null,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<String?> _promptReason(String title, String hint) =>
       showDialog<String>(
         context: context,
@@ -633,6 +816,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
             : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
+                  key: ValueKey('admin-list-$_tab'),
                   padding: const EdgeInsets.all(HulamSpace.md),
                   children: [
                     if (_tab == 1 && _feeSummary != null)
@@ -1264,54 +1448,101 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       );
     }
 
-    // Accounts & Barangay ID tab (System Admin only)
+    // Accounts & Valid ID tab (System Admin only)
     final vStatus = (row['verification_status'] as String?) ?? 'verified';
     final docPath = row['id_document_path'] as String?;
     final vNotes = (row['verification_notes'] as String?)?.trim();
     final isWebAdmin = row['account_role'] == 'web_admin';
     final isActive = row['account_status'] == 'active';
-    return Card(
+    final name = '${row['full_name'] ?? 'Resident'}';
+    final email = row['email'] as String?;
+    final listings = (row['listing_count'] as num?)?.toInt();
+    final requests = (row['request_count'] as num?)?.toInt();
+    final needsIdTriage =
+        vStatus != 'verified' || (docPath != null && docPath.isNotEmpty);
+
+    return Container(
       margin: const EdgeInsets.only(bottom: HulamSpace.sm),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        border: Border.all(
+          color: vStatus == 'pending'
+              ? colors.primary.withValues(alpha: 0.4)
+              : colors.outlineVariant.withValues(alpha: 0.7),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(HulamSpace.md),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _AdminCardHeader(
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${row['full_name']}',
-                    style: theme.textTheme.titleMedium,
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 20,
+                  backgroundColor: isWebAdmin
+                      ? colors.tertiaryContainer
+                      : colors.primaryContainer,
+                  foregroundColor: isWebAdmin
+                      ? colors.onTertiaryContainer
+                      : colors.onPrimaryContainer,
+                  child: Text(
+                    _initials(name),
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                  if ((row['email'] as String?)?.isNotEmpty == true)
-                    Text(
-                      '${row['email']}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                ),
+                const SizedBox(width: HulamSpace.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                  Text(
-                    row['listing_count'] != null
-                        ? 'ID #${row['user_id']} · ${row['listing_count']} listings · ${row['request_count'] ?? 0} requests'
-                        : 'ID #${row['user_id']}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                      if (email != null && email.isNotEmpty)
+                        Text(
+                          email,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      Text(
+                        listings != null
+                            ? 'ID #${row['user_id']} · $listings ${listings == 1 ? 'listing' : 'listings'} · ${requests ?? 0} ${(requests ?? 0) == 1 ? 'request' : 'requests'}'
+                            : 'ID #${row['user_id']}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              badge: HulamStatusChip(
-                label: isWebAdmin ? 'Web Admin' : 'Resident',
-                tone: isWebAdmin ? HulamTone.info : HulamTone.neutral,
-              ),
+                ),
+                IconButton(
+                  tooltip: 'Manage $name',
+                  onPressed: _acting
+                      ? null
+                      : () => _openAccountActionsSheet(row),
+                  icon: const Icon(Icons.more_vert),
+                  visualDensity: VisualDensity.compact,
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
+            const SizedBox(height: HulamSpace.xs + 2),
             Wrap(
               spacing: HulamSpace.xs,
               runSpacing: HulamSpace.xs,
               children: [
+                HulamStatusChip(
+                  label: isWebAdmin ? 'Web Admin' : 'Resident',
+                  tone: isWebAdmin ? HulamTone.info : HulamTone.neutral,
+                ),
                 HulamStatusChip(
                   label: vStatus == 'verified'
                       ? 'ID Verified'
@@ -1342,179 +1573,108 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                 ),
               ),
             ],
-            const SizedBox(height: HulamSpace.sm),
-            Wrap(
-              spacing: HulamSpace.xs,
-              runSpacing: HulamSpace.xs,
-              children: [
-                if (docPath != null && docPath.isNotEmpty)
-                  Semantics(
-                    button: true,
-                    label: 'View Barangay ID for ${row['full_name']}',
-                    excludeSemantics: true,
-                    child: OutlinedButton(
-                      onPressed: _acting
-                          ? null
-                          : () => _openIdDoc(
-                              '${row['full_name'] ?? 'Resident'}',
-                              docPath,
-                            ),
-                      child: const Text('View ID'),
+            if (needsIdTriage) ...[
+              const SizedBox(height: HulamSpace.sm),
+              Wrap(
+                spacing: HulamSpace.xs,
+                runSpacing: HulamSpace.xs,
+                children: [
+                  if (docPath != null && docPath.isNotEmpty)
+                    Semantics(
+                      button: true,
+                      label: 'View Barangay ID for $name',
+                      excludeSemantics: true,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                        onPressed: _acting
+                            ? null
+                            : () => _openIdDoc(name, docPath),
+                        child: const Text('View ID'),
+                      ),
                     ),
-                  ),
-                if (vStatus != 'verified')
-                  Semantics(
-                    button: true,
-                    label: 'Verify Barangay ID for ${row['full_name']}',
-                    excludeSemantics: true,
-                    child: FilledButton(
-                      onPressed: _acting
-                          ? null
-                          : () async {
-                              final confirmed = await _confirmAction(
-                                title: 'Verify ${row['full_name']}?',
-                                message: 'Confirm that their Barangay 10 ID is valid and mark this account as verified.',
-                                confirmLabel: 'Verify ID',
-                              );
-                              if (!confirmed) return;
-                              await _runAction(
-                                () => widget.client.rpc(
-                                  'review_resident_verification',
-                                  params: {
-                                    'target_user_id': row['user_id'],
-                                    'decision': 'verified',
-                                  },
-                                ),
-                                '${row['full_name']} verified.',
-                              );
-                            },
-                      child: const Text('Verify ID'),
-                    ),
-                  ),
-                if (vStatus == 'pending')
-                  Semantics(
-                    button: true,
-                    label: 'Reject Barangay ID for ${row['full_name']}',
-                    excludeSemantics: true,
-                    child: OutlinedButton(
-                      onPressed: _acting
-                          ? null
-                          : () async {
-                              final reason = await _promptReason(
-                                'Reject Barangay ID',
-                                'Enter reason (required)',
-                              );
-                              if (reason == null || reason.isEmpty) return;
-                              await _runAction(
-                                () => widget.client.rpc(
-                                  'review_resident_verification',
-                                  params: {
-                                    'target_user_id': row['user_id'],
-                                    'decision': 'rejected',
-                                    'notes': reason,
-                                  },
-                                ),
-                                'Barangay ID rejected.',
-                              );
-                            },
-                      child: const Text('Reject ID'),
-                    ),
-                  ),
-                if (!isWebAdmin)
-                  OutlinedButton(
-                    onPressed: _acting
-                        ? null
-                        : () async {
-                            final confirmed = await _confirmAction(
-                              title: isActive
-                                  ? 'Deactivate ${row['full_name']}?'
-                                  : 'Activate ${row['full_name']}?',
-                              message: isActive
-                                  ? 'They will not be able to use HULAM until reactivated.'
-                                  : 'They will be able to sign in and use HULAM again.',
-                              confirmLabel: isActive
-                                  ? 'Deactivate'
-                                  : 'Activate',
-                            );
-                            if (!confirmed) return;
-                            await _runAction(
-                              () => widget.client.rpc(
-                                'set_resident_account_status',
-                                params: {
-                                  'target_user_id': row['user_id'],
-                                  'new_status': isActive
-                                      ? 'inactive'
-                                      : 'active',
-                                },
-                              ),
-                              '${row['full_name']} is now ${isActive ? 'inactive' : 'active'}.',
-                            );
-                          },
-                    child: Text(isActive ? 'Deactivate' : 'Activate'),
-                  ),
-                OutlinedButton(
-                  onPressed: _acting
-                      ? null
-                      : () async {
-                          final confirmed = await _confirmAction(
-                            title: !isWebAdmin
-                                ? 'Promote ${row['full_name']} to Web Admin?'
-                                : 'Revoke Web Admin from ${row['full_name']}?',
-                            message: !isWebAdmin
-                                ? 'They will be able to review listings and view transactions without account controls.'
-                                : 'They will return to a regular resident account.',
-                            confirmLabel: !isWebAdmin
-                                ? 'Make Web Admin'
-                                : 'Revoke',
-                          );
-                          if (!confirmed) return;
-                          await _runAction(
-                            () => widget.client.rpc(
-                              'set_resident_web_admin_role',
-                              params: {
-                                'target_user_id': row['user_id'],
-                                'make_web_admin': !isWebAdmin,
+                  if (vStatus != 'verified')
+                    Semantics(
+                      button: true,
+                      label: 'Verify Barangay ID for $name',
+                      excludeSemantics: true,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                        ),
+                        onPressed: _acting
+                            ? null
+                            : () async {
+                                final confirmed = await _confirmAction(
+                                  title: 'Verify $name?',
+                                  message: 'Confirm that their ID is valid and mark this account as verified.',
+                                  confirmLabel: 'Verify ID',
+                                );
+                                if (!confirmed) return;
+                                await _runAction(
+                                  () => widget.client.rpc(
+                                    'review_resident_verification',
+                                    params: {
+                                      'target_user_id': row['user_id'],
+                                      'decision': 'verified',
+                                    },
+                                  ),
+                                  '$name verified.',
+                                );
                               },
-                            ),
-                            !isWebAdmin
-                                ? '${row['full_name']} promoted to Web Admin.'
-                                : 'Web Admin revoked.',
-                          );
-                        },
-                  child: Text(
-                    isWebAdmin ? 'Revoke Web Admin' : 'Make Web Admin',
-                  ),
-                ),
-                OutlinedButton(
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: statusColors.foreground[HulamTone.danger],
-                  ),
-                  onPressed:
-                      _acting ||
-                          ((row['listing_count'] as num?)?.toInt() ?? 0) > 0 ||
-                          ((row['request_count'] as num?)?.toInt() ?? 0) > 0
-                      ? null
-                      : () async {
-                          final email = row['email'] as String?;
-                          final confirmed = await _confirmAction(
-                            title: 'Delete ${row['full_name']}?',
-                            message:
-                                'Permanently delete ${row['full_name']}${email != null && email.isNotEmpty ? ' ($email)' : ''}? This removes the account and frees the email.',
-                            confirmLabel: 'Delete',
-                          );
-                          if (!confirmed) return;
-                          await _runAction(
-                            () => widget.client.rpc(
-                              'admin_delete_resident_account',
-                              params: {'target_user_id': row['user_id']},
-                            ),
-                            '${row['full_name']} deleted.',
-                          );
-                        },
-                  child: const Text('Delete'),
-                ),
-              ],
-            ),
+                        child: const Text('Verify ID'),
+                      ),
+                    ),
+                  if (vStatus == 'pending')
+                    Semantics(
+                      button: true,
+                      label: 'Reject Barangay ID for $name',
+                      excludeSemantics: true,
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          foregroundColor:
+                              statusColors.foreground[HulamTone.danger],
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                        ),
+                        onPressed: _acting
+                            ? null
+                            : () async {
+                                final reason = await _promptReason(
+                                  'Reject ID',
+                                  'Enter reason (required)',
+                                );
+                                if (reason == null || reason.isEmpty) return;
+                                await _runAction(
+                                  () => widget.client.rpc(
+                                    'review_resident_verification',
+                                    params: {
+                                      'target_user_id': row['user_id'],
+                                      'decision': 'rejected',
+                                      'notes': reason,
+                                    },
+                                  ),
+                                  'ID rejected.',
+                                );
+                              },
+                        child: const Text('Reject ID'),
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),

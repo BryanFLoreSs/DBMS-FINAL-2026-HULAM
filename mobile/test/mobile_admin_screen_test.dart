@@ -515,7 +515,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Tapping Verify ID opens a confirmation dialog; Cancel submits nothing.
-      await tester.tap(find.text('Verify ID'));
+      await tester.tap(find.text('Verify ID').first);
       await tester.pumpAndSettle();
       expect(find.text('Verify Carlos Mendoza?'), findsOneWidget);
       await tester.tap(find.text('Cancel'));
@@ -528,7 +528,7 @@ void main() {
       );
 
       // Confirming submits decision: 'verified'.
-      await tester.tap(find.text('Verify ID'));
+      await tester.tap(find.text('Verify ID').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Verify ID').last);
       await tester.pumpAndSettle();
