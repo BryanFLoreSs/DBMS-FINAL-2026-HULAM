@@ -587,8 +587,6 @@ class HulamExploreHero extends StatelessWidget {
                         ],
                         Text(
                           title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
                           textAlign: TextAlign.center,
                           style:
                               (compact
@@ -830,8 +828,6 @@ class HulamAvailabilityBanner extends StatelessWidget {
       children: [
         Text(
           headline,
-          maxLines: stack ? 2 : 1,
-          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -840,8 +836,6 @@ class HulamAvailabilityBanner extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             detail,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -961,8 +955,8 @@ class HulamCategoryCircle extends StatelessWidget {
                 const SizedBox(height: HulamSpace.xs),
                 Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                  softWrap: true,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: selected ? colors.primary : colors.onSurface,
