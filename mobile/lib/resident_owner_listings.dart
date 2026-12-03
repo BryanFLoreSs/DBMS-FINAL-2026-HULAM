@@ -456,83 +456,92 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
     final actions = [_signOutButton(context)];
     return Scaffold(
-      body: Column(
+      body: Stack(
         children: [
-          if (widget.verificationStatus != 'verified')
-            SafeArea(bottom: false, child: _verificationBanner(context)),
-          if (widget.error case final error?)
-            SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: _errorText(context, error),
-              ),
-            ),
-          Expanded(
-            child: IndexedStack(
-              index: _tabIndex,
-              children: [
-                BrowseBorrowListings(
-                  client: widget.client,
-                  showBrandHeader: true,
-                  appBarActions: actions,
-                  isVerified: widget.verificationStatus == 'verified',
-                  hasIdDocument: widget.hasIdDocument,
-                  onVerifyId: widget.onOpenVerification,
-                  onRequestSent: () => _selectTab(1, forceRefresh: true),
+          Column(
+            children: [
+              if (widget.error case final error?)
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                    child: _errorText(context, error),
+                  ),
                 ),
-                if (_visitedTabs.contains(1))
-                  ResidentRequestHistory(
-                    client: widget.client,
-                    authUserId: widget.userId,
-                    refreshToken: _requestsRefresh,
-                    appBarActions: actions,
-                    isVerified: widget.verificationStatus == 'verified',
-                    hasIdDocument: widget.hasIdDocument,
-                    onVerifyId: widget.onOpenVerification,
-                  )
-                else
-                  const SizedBox.shrink(),
-                if (_visitedTabs.contains(2))
-                  ResidentRequestHistory(
-                    client: widget.client,
-                    authUserId: widget.userId,
-                    allIncoming: true,
-                    refreshToken: _inboxRefresh,
-                    appBarActions: actions,
-                    isVerified: widget.verificationStatus == 'verified',
-                    hasIdDocument: widget.hasIdDocument,
-                    onVerifyId: widget.onOpenVerification,
-                  )
-                else
-                  const SizedBox.shrink(),
-                if (_visitedTabs.contains(3))
-                  Scaffold(
-                    appBar: ResidentAppBar(
-                      title: 'My listings',
-                      titleWidget: Row(
-                        children: [
-                          const ResidentBrandMark(size: 28),
-                          const SizedBox(width: HulamSpace.sm),
-                          Expanded(
-                            child: Text(
-                              'My listings',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                          ),
-                        ],
-                      ),
-                      actions: actions,
+              Expanded(
+                child: IndexedStack(
+                  index: _tabIndex,
+                  children: [
+                    BrowseBorrowListings(
+                      client: widget.client,
+                      showBrandHeader: true,
+                      appBarActions: actions,
+                      isVerified: widget.verificationStatus == 'verified',
+                      hasIdDocument: widget.hasIdDocument,
+                      onVerifyId: widget.onOpenVerification,
+                      onRequestSent: () => _selectTab(1, forceRefresh: true),
                     ),
-                    body: SafeArea(child: _listingList()),
-                  )
-                else
-                  const SizedBox.shrink(),
-              ],
-            ),
+                    if (_visitedTabs.contains(1))
+                      ResidentRequestHistory(
+                        client: widget.client,
+                        authUserId: widget.userId,
+                        refreshToken: _requestsRefresh,
+                        appBarActions: actions,
+                        isVerified: widget.verificationStatus == 'verified',
+                        hasIdDocument: widget.hasIdDocument,
+                        onVerifyId: widget.onOpenVerification,
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_visitedTabs.contains(2))
+                      ResidentRequestHistory(
+                        client: widget.client,
+                        authUserId: widget.userId,
+                        allIncoming: true,
+                        refreshToken: _inboxRefresh,
+                        appBarActions: actions,
+                        isVerified: widget.verificationStatus == 'verified',
+                        hasIdDocument: widget.hasIdDocument,
+                        onVerifyId: widget.onOpenVerification,
+                      )
+                    else
+                      const SizedBox.shrink(),
+                    if (_visitedTabs.contains(3))
+                      Scaffold(
+                        appBar: ResidentAppBar(
+                          title: 'My listings',
+                          titleWidget: Row(
+                            children: [
+                              const ResidentBrandMark(size: 28),
+                              const SizedBox(width: HulamSpace.sm),
+                              Expanded(
+                                child: Text(
+                                  'My listings',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleLarge,
+                                ),
+                              ),
+                            ],
+                          ),
+                          actions: actions,
+                        ),
+                        body: SafeArea(child: _listingList()),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                  ],
+                ),
+              ),
+            ],
           ),
+          if (widget.verificationStatus != 'verified')
+            Positioned(
+              left: HulamSpace.md,
+              right: HulamSpace.md,
+              bottom: HulamSpace.sm,
+              child: SafeArea(top: false, child: _verificationBanner(context)),
+            ),
         ],
       ),
       bottomNavigationBar: NavigationBar(
@@ -572,15 +581,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final bg = status.background[tone]!;
     final fg = status.foreground[tone]!;
     final title = rejected
-        ? 'Not verified · Barangay ID rejected'
+        ? 'Not verified · ID rejected'
         : (widget.hasIdDocument
               ? 'Not verified · Pending admin review'
               : 'Not verified');
     final subtitle = rejected && widget.verificationNotes != null
         ? 'Reason: ${widget.verificationNotes}'
         : (widget.hasIdDocument
-              ? 'Your Barangay 10 ID is under review.'
-              : 'Upload your Barangay 10 ID photo to borrow or list items.');
+              ? 'Your valid ID is under review.'
+              : 'Upload any valid ID photo to borrow or list items.');
 
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final actionButton = widget.onOpenVerification == null
@@ -595,49 +604,55 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             child: Text(widget.hasIdDocument ? 'Update ID' : 'Upload ID'),
           );
 
-    return Container(
-      width: double.infinity,
+    return Material(
+      elevation: 6,
+      shadowColor: Colors.black.withValues(alpha: 0.18),
+      borderRadius: BorderRadius.circular(HulamRadius.lg),
       color: bg,
-      padding: const EdgeInsets.symmetric(
-        horizontal: HulamSpace.md,
-        vertical: HulamSpace.sm,
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Icon(
+      child: Container(
+        width: double.infinity,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(HulamRadius.lg),
+          border: Border.all(color: fg.withValues(alpha: 0.28)),
+        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: HulamSpace.md,
+          vertical: HulamSpace.sm + 2,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(
               rejected ? Icons.error_outline : Icons.verified_user_outlined,
-              size: 18,
+              size: 20,
               color: fg,
             ),
-          ),
-          const SizedBox(width: HulamSpace.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  title,
-                  style: theme.textTheme.labelMedium?.copyWith(
-                    color: fg,
-                    fontWeight: FontWeight.w700,
+            const SizedBox(width: HulamSpace.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: textScale >= 1.35 ? 3 : 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(color: fg),
-                ),
-                if (textScale >= 1.35 && actionButton != null) actionButton,
-              ],
+                  Text(
+                    subtitle,
+                    maxLines: textScale >= 1.35 ? 3 : 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(color: fg),
+                  ),
+                  if (textScale >= 1.35 && actionButton != null) actionButton,
+                ],
+              ),
             ),
-          ),
-          if (textScale < 1.35 && actionButton != null) actionButton,
-        ],
+            if (textScale < 1.35 && actionButton != null) actionButton,
+          ],
+        ),
       ),
     );
   }
