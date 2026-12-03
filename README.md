@@ -130,13 +130,13 @@ database transaction.
 
 ## Project status
 
-As of December 3, 2026 (`development` at `a243af1`), **26 of 28 GitHub issues are closed (93%)**. See the full [project completion checklist](docs/project-completion-checklist.md) for detailed verification notes.
+As of December 3, 2026 (`development`), **28 of 28 GitHub issues are closed (100%)**. See the full [project completion checklist](docs/project-completion-checklist.md) for detailed verification notes.
 
 ```mermaid
 pie showData
     title GitHub issue progress
-    "Closed" : 26
-    "Open" : 2
+    "Closed" : 28
+    "Open" : 0
 ```
 
 | Work | Status |
@@ -144,7 +144,7 @@ pie showData
 | Android app (`mobile/`) | 4-tab Field Pass UI (`Explore`, `Requests`, `Inbox`, `My listings`), Barangay ID verification gate (read-only Explore for unverified residents), Handover Pass with PayMongo GCash checkout & 5% (min ₱10) service fee display, Resend Email OTP & Google/Facebook OAuth, and in-app Mobile Admin mode. `flutter analyze` passes (0 issues) and **66/66** Flutter tests pass. |
 | Admin dashboard (`admin-web/`) | React + Vite PWA deployed on Vercel with System Admin (`administrator`) vs Web Admin (`web_admin`) RBAC, Barangay ID preview & verification, listing photo review, search/filters, maintainer service fee ledger KPIs, and formula-safe CSV export. **18/18** unit tests and `npm run build` pass. |
 | Supabase (`supabase/`) | **30** versioned SQL migrations, 3 Edge Functions (`send-otp-resend`, `create-paymongo-checkout`, `paymongo-webhook`), RLS & private Storage policies, and PostgreSQL 17 CI (`verify_postgres.sh` with 11 SQL suites + concurrency test). Encrypted backup restore drill passed in an isolated environment. |
-| Wireframes & policy sign-off | Updated in [workflow-wireframes.md](docs/workflow-wireframes.md). [#41](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/41) and [#46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46) remain open for final team sign-off. |
+| Wireframes & policy sign-off | Completed in [workflow-wireframes.md](docs/workflow-wireframes.md) with finalized Barangay 10 policies. [#41](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/41) and [#46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46) are closed. |
 
 Remaining live pre-demo checks: confirm live Resend Email OTP / password-reset inbox delivery, run a hosted Android PayMongo sandbox checkout + webhook round-trip, and smoke-test `administrator` vs `web_admin` on the latest Vercel deployment.
 
