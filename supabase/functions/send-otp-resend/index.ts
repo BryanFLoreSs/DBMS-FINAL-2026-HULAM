@@ -4,6 +4,8 @@
 //   supabase secrets set RESEND_API_KEY=re_... RESEND_FROM_EMAIL="HULAM <noreply@yourdomain.com>"
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
+const RESEND_COOLDOWN_MS = 60_000;
+const recentEmailSends = new Map<string, number>();
 
 interface AuthEmailHookPayload {
   user?: {
@@ -77,13 +79,36 @@ Deno.serve(async (req: Request) => {
     });
   }
 
-  const recipient = payload.user?.email;
+  const recipient = payload.user?.email?.trim();
   const otp = payload.email_data?.token;
   if (!recipient || !otp) {
     return new Response(JSON.stringify({ error: 'Missing recipient email or OTP token' }), {
       status: 400,
       headers: { 'Content-Type': 'application/json' },
     });
+  }
+
+  const recipientKey = recipient.toLowerCase();
+  const now = Date.now();
+  const lastSentAt = recentEmailSends.get(recipientKey);
+  if (lastSentAt !== undefined && now - lastSentAt < RESEND_COOLDOWN_MS) {
+    const retryAfterSeconds = Math.max(
+      1,
+      Math.ceil((RESEND_COOLDOWN_MS - (now - lastSentAt)) / 1000),
+    );
+    return new Response(
+      JSON.stringify({
+        error: 'Please wait 1 minute before requesting another code.',
+        retry_after_seconds: retryAfterSeconds,
+      }),
+      {
+        status: 429,
+        headers: {
+          'Content-Type': 'application/json',
+          'Retry-After': String(retryAfterSeconds),
+        },
+      },
+    );
   }
 
   const { subject, html } = buildEmailContent(payload);
@@ -109,6 +134,7 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  recentEmailSends.set(recipientKey, now);
   return new Response(JSON.stringify({}), {
     status: 200,
     headers: { 'Content-Type': 'application/json' },

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -39,10 +41,13 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _resettingPassword = false;
   bool _otpMode = false;
   bool _otpSent = false;
+  Timer? _otpCooldownTimer;
+  int _otpCooldownSeconds = 0;
   String? _error;
   String? _notice;
 
   static const _oauthRedirectUrl = 'io.supabase.hulam://login-callback/';
+  static const int _otpCooldownDurationSeconds = 60;
 
   /// Active step of the sign-in progress bar, or null when idle.
   int? _step;
@@ -79,8 +84,32 @@ class _AuthScreenState extends State<AuthScreen> {
           HulamStep('Opening your account', Icons.storefront_outlined),
         ];
 
+  void _startOtpCooldown([int seconds = _otpCooldownDurationSeconds]) {
+    _otpCooldownTimer?.cancel();
+    _otpCooldownSeconds = seconds;
+    _otpCooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+      if (_otpCooldownSeconds <= 1) {
+        timer.cancel();
+        setState(() => _otpCooldownSeconds = 0);
+      } else {
+        setState(() => _otpCooldownSeconds--);
+      }
+    });
+  }
+
+  void _clearOtpCooldown() {
+    _otpCooldownTimer?.cancel();
+    _otpCooldownTimer = null;
+    _otpCooldownSeconds = 0;
+  }
+
   @override
   void dispose() {
+    _clearOtpCooldown();
     _fullName.dispose();
     _email.dispose();
     _password.dispose();
@@ -116,7 +145,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _resendOtp() async {
     final auth = widget.auth;
-    if (_busy || auth == null) return;
+    if (_busy || auth == null || _otpCooldownSeconds > 0) return;
     final email = _email.text.trim();
     if (!_emailLooksValid(email)) {
       setState(() {
@@ -134,15 +163,24 @@ class _AuthScreenState extends State<AuthScreen> {
       await auth.signInWithOtp(email: email);
       if (!mounted) return;
       setState(() {
+        _startOtpCooldown();
         _notice =
             'We sent a new 6-digit OTP code to $email via Resend. Enter it below to sign in.';
       });
-    } on AuthException {
+    } on AuthException catch (error) {
       if (!mounted) return;
+      final isRateLimited =
+          error.code == 'over_email_send_rate_limit' ||
+          error.code == 'over_request_rate_limit';
       setState(() {
         _failed = true;
         _shake++;
-        _error = 'Could not resend the OTP code. Wait a moment and try again.';
+        if (isRateLimited) {
+          _startOtpCooldown();
+        }
+        _error = isRateLimited
+            ? 'Please wait 1 minute before requesting another code.'
+            : 'Could not resend the OTP code. Wait a moment and try again.';
       });
     } catch (_) {
       if (!mounted) return;
@@ -194,6 +232,7 @@ class _AuthScreenState extends State<AuthScreen> {
           setState(() {
             _step = null;
             _otpSent = true;
+            _startOtpCooldown();
             _notice =
                 'We sent a 6-digit OTP code to $email via Resend. Enter it below to sign in.';
           });
@@ -204,6 +243,7 @@ class _AuthScreenState extends State<AuthScreen> {
             type: OtpType.email,
           );
           if (!mounted) return;
+          _clearOtpCooldown();
           _otpCode.clear();
           setState(() {
             _step = _steps.length;
@@ -262,6 +302,8 @@ class _AuthScreenState extends State<AuthScreen> {
           'email_not_confirmed' => 'Confirm your email before signing in.',
           'signup_disabled' => 'Account creation is unavailable right now.',
           'weak_password' => 'Choose a stronger password and try again.',
+          'over_email_send_rate_limit' || 'over_request_rate_limit' =>
+            'Please wait 1 minute before requesting another code.',
           _ when _resettingPassword =>
             'Could not request a reset link. Try again.',
           _ when signingUp => 'Could not create your account. Try again.',
@@ -435,6 +477,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                     : () => setState(() {
                                         _otpMode = !_otpMode;
                                         _otpSent = false;
+                                        _clearOtpCooldown();
                                         _otpCode.clear();
                                         _password.clear();
                                         _step = null;
@@ -485,20 +528,27 @@ class _AuthScreenState extends State<AuthScreen> {
                             spacing: HulamSpace.xs,
                             children: [
                               TextButton(
-                                onPressed: _busy ? null : _resendOtp,
+                                onPressed: _busy || _otpCooldownSeconds > 0
+                                    ? null
+                                    : _resendOtp,
                                 style: TextButton.styleFrom(
                                   minimumSize: const Size(48, 44),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: HulamSpace.xs,
                                   ),
                                 ),
-                                child: const Text('Resend code'),
+                                child: Text(
+                                  _otpCooldownSeconds > 0
+                                      ? 'Resend in ${_otpCooldownSeconds}s'
+                                      : 'Resend code',
+                                ),
                               ),
                               TextButton(
                                 onPressed: _busy
                                     ? null
                                     : () => setState(() {
                                         _otpSent = false;
+                                        _clearOtpCooldown();
                                         _otpCode.clear();
                                         _step = null;
                                         _failed = false;

@@ -342,14 +342,24 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(find.text('Resend code'), findsOneWidget);
+      expect(find.text('Resend in 60s'), findsOneWidget);
       expect(find.text('Change email'), findsOneWidget);
+
+      // Tapping while in 60s cooldown must not fire a second OTP request.
+      await tester.tap(find.text('Resend in 60s'));
+      await tester.pump();
+      expect(requests, hasLength(1));
+
+      // After 60 seconds, Resend code re-enables.
+      await tester.pump(const Duration(seconds: 60));
+      expect(find.text('Resend code'), findsOneWidget);
 
       await tester.tap(find.text('Resend code'));
       await tester.pumpAndSettle();
 
       expect(requests, hasLength(2));
       expect(requests.last.url.path, '/auth/v1/otp');
+      expect(find.text('Resend in 60s'), findsOneWidget);
       expect(
         find.textContaining(
           'We sent a new 6-digit OTP code to typo@example.invalid',
