@@ -529,6 +529,128 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     );
   }
 
+  Future<void> _openTransactionTimelineSheet(Map<String, dynamic> row) async {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final req = (row['equipment_requests'] as Map?) ?? const {};
+    final listing = (req['equipment_listings'] as Map?) ?? const {};
+    final itemName = '${listing['item_name'] ?? 'Equipment'}';
+    final borrower = (req['requester'] as Map?)?['full_name'] ?? 'Borrower';
+    final owner = (listing['owner'] as Map?)?['full_name'] as String?;
+    final dueAt = row['return_due_at'] as String?;
+    final paidAt = row['paid_at'] as String?;
+    final depositAt = row['deposit_confirmed_at'] as String?;
+    final releasedAt = row['released_at'] as String?;
+    final returnedAt = row['returned_at'] as String?;
+    final fee = num.tryParse('${row['service_fee'] ?? 0}') ?? 0;
+    final rent = num.tryParse('${row['agreed_rental_fee'] ?? ''}');
+    final payLabel = _paymentLabel(row['payment_status'] as String?);
+    final (txLabel, txTone) = _transactionBadge(row);
+
+    Widget stepRow(IconData icon, String label, String? timestamp) {
+      final done = timestamp != null;
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Icon(
+              done ? Icons.check_circle : icon,
+              size: 18,
+              color: done ? colors.primary : colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: HulamSpace.sm),
+            Expanded(
+              child: Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontWeight: done ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+            ),
+            Text(
+              done ? _formatTimestamp(context, timestamp) : 'Pending',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.md,
+            0,
+            HulamSpace.md,
+            HulamSpace.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          itemName,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          'Ref #${row['transaction_id']} · ${owner != null && owner.isNotEmpty ? '$borrower ↔ $owner' : borrower}',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  HulamStatusChip(label: txLabel, tone: txTone),
+                ],
+              ),
+              const SizedBox(height: HulamSpace.md),
+              Container(
+                padding: const EdgeInsets.all(HulamSpace.sm + 4),
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHighest.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(HulamRadius.sm),
+                ),
+                child: Text(
+                  rent != null
+                      ? 'Rent ${_peso(rent)} · Maintainer fee ${_peso(fee)} · $payLabel'
+                      : 'Free borrow · $payLabel',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(height: HulamSpace.md),
+              stepRow(Icons.payments_outlined, 'Payment', paidAt),
+              stepRow(Icons.verified_outlined, 'Deposit confirmed', depositAt),
+              stepRow(Icons.handshake_outlined, 'Picked up', releasedAt),
+              if (dueAt != null)
+                stepRow(Icons.schedule_outlined, 'Return due', dueAt),
+              stepRow(
+                Icons.assignment_turned_in_outlined,
+                'Returned',
+                returnedAt,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<String?> _promptReason(String title, String hint) =>
       showDialog<String>(
         context: context,
@@ -1347,10 +1469,6 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       final startDate = req['requested_start_date'] as String?;
       final endDate = req['requested_end_date'] as String?;
       final dueAt = row['return_due_at'] as String?;
-      final paidAt = row['paid_at'] as String?;
-      final depositAt = row['deposit_confirmed_at'] as String?;
-      final releasedAt = row['released_at'] as String?;
-      final returnedAt = row['returned_at'] as String?;
       final fee = num.tryParse('${row['service_fee'] ?? 0}') ?? 0;
       final rent = num.tryParse('${row['agreed_rental_fee'] ?? ''}');
       final payLabel = _paymentLabel(row['payment_status'] as String?);
@@ -1358,91 +1476,136 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       final isOverdue = txLabel == 'Overdue';
       final isRent = req['request_type'] == 'rent';
 
-      return Card(
+      return Container(
         margin: const EdgeInsets.only(bottom: HulamSpace.sm),
-        child: Padding(
-          padding: const EdgeInsets.all(HulamSpace.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _AdminCardHeader(
-                title: Column(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+          border: Border.all(
+            color: isOverdue
+                ? statusColors.foreground[HulamTone.danger]!.withValues(
+                    alpha: 0.45,
+                  )
+                : colors.outlineVariant.withValues(alpha: 0.7),
+          ),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+          onTap: () => _openTransactionTimelineSheet(row),
+          child: Padding(
+            padding: const EdgeInsets.all(HulamSpace.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _AdminCardHeader(
+                  title: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${listing['item_name'] ?? 'Equipment'}',
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        'Ref #${row['transaction_id']} · ${isRent ? 'Rental' : 'Borrowing'}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  badge: HulamStatusChip(label: txLabel, tone: txTone),
+                ),
+                const SizedBox(height: HulamSpace.sm),
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      '${listing['item_name'] ?? 'Equipment'}',
-                      style: theme.textTheme.titleMedium,
+                    Icon(
+                      Icons.people_outline,
+                      size: 16,
+                      color: colors.onSurfaceVariant,
                     ),
-                    Text(
-                      'Ref #${row['transaction_id']} · ${isRent ? 'Rental' : 'Borrowing'}',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        owner != null && owner.isNotEmpty
+                            ? 'Borrower: $borrower · Owner: $owner'
+                            : 'Borrower: $borrower',
+                        style: theme.textTheme.bodySmall,
                       ),
                     ),
                   ],
                 ),
-                badge: HulamStatusChip(label: txLabel, tone: txTone),
-              ),
-              const SizedBox(height: HulamSpace.xs),
-              Text(
-                owner != null && owner.isNotEmpty
-                    ? 'Borrower: $borrower · Owner: $owner'
-                    : 'Borrower: $borrower',
-                style: theme.textTheme.bodyMedium,
-              ),
-              if (startDate != null && endDate != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  startDate == endDate
-                      ? 'Booked ${_formatDate(context, startDate)}'
-                      : 'Booked ${_formatDate(context, startDate)} – ${_formatDate(context, endDate)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
+                if (startDate != null && endDate != null || dueAt != null) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        isOverdue
+                            ? Icons.warning_amber_rounded
+                            : Icons.calendar_today_outlined,
+                        size: 15,
+                        color: isOverdue
+                            ? statusColors.foreground[HulamTone.danger]
+                            : colors.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          [
+                            if (startDate != null && endDate != null)
+                              startDate == endDate
+                                  ? 'Booked ${_formatDate(context, startDate)}'
+                                  : 'Booked ${_formatDate(context, startDate)} – ${_formatDate(context, endDate)}',
+                            if (dueAt != null)
+                              'Due ${_formatTimestamp(context, dueAt)}',
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: isOverdue
+                                ? statusColors.foreground[HulamTone.danger]
+                                : colors.onSurfaceVariant,
+                            fontWeight: isOverdue ? FontWeight.w700 : null,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: HulamSpace.sm),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HulamSpace.sm + 2,
+                    vertical: HulamSpace.xs + 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHighest.withValues(
+                      alpha: 0.45,
+                    ),
+                    borderRadius: BorderRadius.circular(HulamRadius.sm),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${rent != null ? 'Rent ${_peso(rent)} · Maintainer fee ${_peso(fee)}' : 'Free borrow'} · $payLabel',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right,
+                        size: 18,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
                   ),
                 ),
               ],
-              if (dueAt != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  'Due ${_formatTimestamp(context, dueAt)}',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: isOverdue
-                        ? statusColors.foreground[HulamTone.danger]
-                        : colors.onSurfaceVariant,
-                    fontWeight: isOverdue ? FontWeight.w700 : null,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 4),
-              Text(
-                '${rent != null ? 'Rent ${_peso(rent)} · Maintainer fee ${_peso(fee)}' : 'Free borrow'} · $payLabel',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (paidAt != null ||
-                  depositAt != null ||
-                  releasedAt != null ||
-                  returnedAt != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  [
-                    if (paidAt != null)
-                      'Paid ${_formatTimestamp(context, paidAt)}',
-                    if (depositAt != null)
-                      'Deposit ${_formatTimestamp(context, depositAt)}',
-                    if (releasedAt != null)
-                      'Picked up ${_formatTimestamp(context, releasedAt)}',
-                    if (returnedAt != null)
-                      'Returned ${_formatTimestamp(context, returnedAt)}',
-                  ].join(' · '),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       );
