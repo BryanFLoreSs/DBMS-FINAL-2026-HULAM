@@ -1,6 +1,6 @@
 # HULAM project completion checklist
 
-Status updated November 29, 2026 against `origin/development` (`9945eea`), covering the [README status](../README.md#project-status), the [Audit & Implementation Timeline](#audit--implementation-timeline), and the [November 29 verification summary](#november-29-verification-summary). Originally reviewed November 14, 2026 against GitHub `development` at `489cf82`, the local Flutter worktrees, the Day 1 and Day 2 plans, the ERD and SQL draft, the resident design export, and the live issue tracker. Check a work item when its stated result has been verified.
+Status updated December 3, 2026 against `origin/development` (`a243af1`), covering the [README status](../README.md#project-status), the [Audit & Implementation Timeline](#audit--implementation-timeline), and the [December 3 verification summary](#december-3-verification-summary). Originally reviewed November 14, 2026 against GitHub `development` at `489cf82`, the local Flutter worktrees, the Day 1 and Day 2 plans, the ERD and SQL draft, the resident design export, and the live issue tracker. Check a work item when its stated result has been verified.
 
 ## What is in place
 
@@ -62,12 +62,12 @@ The [Day 1 scope](../day-01/DBMS_Day01_HULAM.md) and [Day 2 plan](../day-02/DBMS
   - **PayMongo & Maintainer Ledger:** `create-paymongo-checkout` and `paymongo-webhook` Edge Functions, `compute_hulam_service_fee` (5%, min ₱10), `payment_events`, `admin_service_fee_summary` RPC, and `ResidentHandoverPassScreen` PayMongo GCash checkout button.
   - **Admin RBAC & Export:** `web_admin` vs `administrator` RBAC (`20261125000400`), `MobileAdminScreen` (with inline ID preview, photo toggle, Overdue/Unpaid filters, and CSV ledger copy), and `admin-web` table redesign with search, batch filtering, inline rejection validation, maintainer ledger KPIs, and formula-safe CSV export (`admin_helpers.js` + `admin_helpers.test.mjs`).
 
-### November 29 verification summary
+### December 3 verification summary
 
 | Target | Command | Observed result |
 | --- | --- | --- |
-| Flutter (`mobile/`) | `dart format lib/ test/`, `flutter analyze`, `flutter test` | Passed: 0 analyzer issues, 66/66 tests passing across 16 test files. |
-| Admin web (`admin-web/`) | `npm test`, `npm run build` | Passed: 14/14 unit tests passing; Vite production build succeeds. |
+| Flutter (`mobile/`) | `flutter analyze`, `flutter test` | Passed: 0 analyzer issues, 66/66 tests passing across 16 test files. |
+| Admin web (`admin-web/`) | `npm test`, `npm run build` | Passed: 18/18 unit tests passing; Vite production build succeeds. |
 | PostgreSQL (`supabase/`) | `bash supabase/tests/verify_postgres.sh` (in CI [`database.yml`](../.github/workflows/database.yml)) | Configured for 30 migrations, 11 SQL suites, and `concurrent_approvals.sh` on PostgreSQL 17. *(Not re-run locally in this documentation pass; no SQL files changed.)* |
 
 Remaining live verification before final submission:
