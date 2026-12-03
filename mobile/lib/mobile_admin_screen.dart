@@ -308,15 +308,29 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
           _loading = false;
         });
       } else if (_isSystemAdmin) {
-        final data = await widget.client
-            .from('user_accounts')
-            .select(
-              'user_id, full_name, account_role, account_status, '
-              'verification_status, id_document_path, verification_notes',
-            )
-            .inFilter('account_role', ['resident', 'web_admin'])
-            .order('user_id', ascending: false)
-            .limit(100);
+        List<Map<String, dynamic>> data = const [];
+        try {
+          final rpcRows = await widget.client.rpc(
+            'admin_list_resident_accounts',
+            params: {'page_limit': 100, 'page_offset': 0},
+          );
+          if (rpcRows is List) {
+            data = List<Map<String, dynamic>>.from(rpcRows);
+          }
+        } catch (_) {
+          // Fall back to direct table read below.
+        }
+        if (data.isEmpty) {
+          data = await widget.client
+              .from('user_accounts')
+              .select(
+                'user_id, full_name, account_role, account_status, '
+                'verification_status, id_document_path, verification_notes',
+              )
+              .inFilter('account_role', ['resident', 'web_admin'])
+              .order('user_id', ascending: false)
+              .limit(100);
+        }
         if (!mounted) return;
         setState(() {
           _rows = data;
@@ -1271,8 +1285,17 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                     '${row['full_name']}',
                     style: theme.textTheme.titleMedium,
                   ),
+                  if ((row['email'] as String?)?.isNotEmpty == true)
+                    Text(
+                      '${row['email']}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
                   Text(
-                    'ID #${row['user_id']}',
+                    row['listing_count'] != null
+                        ? 'ID #${row['user_id']} · ${row['listing_count']} listings · ${row['request_count'] ?? 0} requests'
+                        : 'ID #${row['user_id']}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -1461,6 +1484,34 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                   child: Text(
                     isWebAdmin ? 'Revoke Web Admin' : 'Make Web Admin',
                   ),
+                ),
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: statusColors.foreground[HulamTone.danger],
+                  ),
+                  onPressed:
+                      _acting ||
+                          ((row['listing_count'] as num?)?.toInt() ?? 0) > 0 ||
+                          ((row['request_count'] as num?)?.toInt() ?? 0) > 0
+                      ? null
+                      : () async {
+                          final email = row['email'] as String?;
+                          final confirmed = await _confirmAction(
+                            title: 'Delete ${row['full_name']}?',
+                            message:
+                                'Permanently delete ${row['full_name']}${email != null && email.isNotEmpty ? ' ($email)' : ''}? This removes the account and frees the email.',
+                            confirmLabel: 'Delete',
+                          );
+                          if (!confirmed) return;
+                          await _runAction(
+                            () => widget.client.rpc(
+                              'admin_delete_resident_account',
+                              params: {'target_user_id': row['user_id']},
+                            ),
+                            '${row['full_name']} deleted.',
+                          );
+                        },
+                  child: const Text('Delete'),
                 ),
               ],
             ),

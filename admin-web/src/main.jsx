@@ -457,7 +457,7 @@ function ListingActions({ listing, review, onSubmit, busy }) {
   );
 }
 
-function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus, onToggleWebAdmin }) {
+function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus, onToggleWebAdmin, onDeleteAccount }) {
   const [rejecting, setRejecting] = useState(false);
   const [notes, setNotes] = useState('');
   const [noteError, setNoteError] = useState('');
@@ -465,6 +465,9 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
   const isActive = account.account_status === 'active';
   const isWebAdminRow = account.account_role === 'web_admin';
   const vStatus = account.verification_status || 'verified';
+  const hasHistory =
+    Number(account.listing_count || 0) > 0 ||
+    Number(account.request_count || 0) > 0;
   const errorId = `id-reject-error-${account.user_id}`;
 
   function reset() {
@@ -581,6 +584,16 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
         onClick={() => onToggleWebAdmin(account)}
       >
         {isWebAdminRow ? 'Revoke Web Admin' : 'Make Web Admin'}
+      </button>
+      <button
+        type="button"
+        disabled={busy || hasHistory}
+        title={hasHistory ? 'Deactivate instead — account has listings or booking history' : `Permanently delete ${account.full_name}`}
+        className="compact danger"
+        aria-label={`Delete account for ${account.full_name}`}
+        onClick={() => onDeleteAccount(account)}
+      >
+        Delete
       </button>
     </div>
   );
@@ -1138,10 +1151,10 @@ function App() {
     setError('');
     let query;
     if (section === 'accounts') {
-      query = client.from('user_accounts')
-        .select('user_id, full_name, account_role, account_status, verification_status, id_document_path, verification_notes')
-        .in('account_role', ['resident', 'web_admin']).order('user_id', { ascending: false })
-        .range(0, BATCH_SIZE - 1);
+      query = client.rpc('admin_list_resident_accounts', {
+        page_limit: BATCH_SIZE,
+        page_offset: 0,
+      });
     } else if (section === 'listings') {
       query = client.from('equipment_listings')
         .select('listing_id, category_id, item_name, description, offer_type, rental_rate, rate_unit, listing_status, owner:user_accounts(full_name), listing_reviews(review_outcome, notes)')
@@ -1239,6 +1252,22 @@ function App() {
         const ok = await perform(() => client.rpc('set_resident_account_status', {
           target_user_id: account.user_id, new_status: deactivate ? 'inactive' : 'active',
         }), `${account.full_name} is now ${deactivate ? 'inactive' : 'active'}.`);
+        if (ok) setConfirmDialog(null);
+      },
+    });
+  }
+
+  function deleteAccount(account) {
+    setConfirmDialog({
+      title: `Delete ${account.full_name}?`,
+      description: `This permanently deletes ${account.full_name}${account.email ? ` (${account.email})` : ''} from HULAM and Supabase Auth. Only accounts with no listings or booking history can be deleted.`,
+      confirmLabel: 'Delete permanently',
+      danger: true,
+      onConfirm: async () => {
+        const ok = await perform(
+          () => client.rpc('admin_delete_resident_account', { target_user_id: account.user_id }),
+          `${account.full_name} was permanently deleted.`,
+        );
         if (ok) setConfirmDialog(null);
       },
     });
@@ -1647,7 +1676,11 @@ function App() {
                 <tr key={row.user_id}>
                   <td data-label="User">
                     <div className="cell-title">{row.full_name}</div>
-                    <div className="cell-sub">ID #{row.user_id}</div>
+                    {row.email && <div className="cell-sub">{row.email}</div>}
+                    <div className="cell-sub">
+                      ID #{row.user_id}
+                      {row.listing_count != null && ` · ${row.listing_count} listings · ${row.request_count ?? 0} requests`}
+                    </div>
                   </td>
                   <td data-label="Role"><Badge value={row.account_role} /></td>
                   <td data-label="Barangay ID">
@@ -1673,6 +1706,7 @@ function App() {
                       onRejectId={rejectResidentId}
                       onToggleStatus={toggleAccount}
                       onToggleWebAdmin={toggleWebAdmin}
+                      onDeleteAccount={deleteAccount}
                     />
                   </td>
                 </tr>

@@ -154,6 +154,7 @@ export function searchAccounts(rows, query) {
     matchesSearch(
       [
         row.full_name,
+        row.email,
         row.user_id,
         row.user_id != null ? `#${row.user_id}` : '',
         row.account_role,
@@ -163,6 +164,13 @@ export function searchAccounts(rows, query) {
       ],
       query,
     ),
+  );
+}
+
+export function canDeleteAccount(account) {
+  return (
+    Number(account?.listing_count || 0) === 0 &&
+    Number(account?.request_count || 0) === 0
   );
 }
 
