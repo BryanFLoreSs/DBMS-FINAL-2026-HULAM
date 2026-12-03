@@ -143,6 +143,90 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  static bool _isRateLimitError(AuthException error) {
+    final code = (error.code ?? '').toLowerCase();
+    final msg = error.message.toLowerCase();
+    return code == 'over_email_send_rate_limit' ||
+        code == 'over_request_rate_limit' ||
+        code == 'too_many_requests' ||
+        error.statusCode == '429' ||
+        msg.contains('rate limit') ||
+        msg.contains('for security purposes');
+  }
+
+  String _formatAuthError(
+    AuthException error, {
+    required bool signingIn,
+    required bool signingUp,
+    bool resending = false,
+  }) {
+    final code = error.code?.trim();
+    final status = error.statusCode?.trim();
+    final tag = (code != null && code.isNotEmpty)
+        ? code
+        : (status != null && status.isNotEmpty)
+        ? 'HTTP $status'
+        : null;
+    String withTag(String message) => tag == null ? message : '$message ($tag)';
+
+    if (_isRateLimitError(error)) {
+      final secondsMatch = RegExp(
+        r'after\s+(\d+)\s+seconds?',
+        caseSensitive: false,
+      ).firstMatch(error.message);
+      final waitLabel = secondsMatch != null
+          ? '${secondsMatch.group(1)} seconds'
+          : '1 minute';
+      return withTag(
+        'You are sending requests too quickly. Please wait $waitLabel before trying again.',
+      );
+    }
+
+    switch (code) {
+      case 'invalid_credentials':
+        return 'The email or password is incorrect.';
+      case 'email_not_confirmed':
+        return withTag('Confirm your email before signing in.');
+      case 'signup_disabled':
+        return withTag('Account creation is unavailable right now.');
+      case 'weak_password':
+        return withTag('Choose a stronger password and try again.');
+      case 'otp_expired':
+      case 'invalid_otp':
+        return withTag(
+          'That OTP code is invalid or expired. Request a new code and try again.',
+        );
+      case 'otp_disabled':
+        return withTag('Email OTP sign-in is disabled on the server.');
+      case 'hook_timeout':
+      case 'hook_payload_invalid_content_type':
+      case 'hook_payload_over_size_limit':
+        return withTag(
+          'The email delivery service did not respond in time. Please try again.',
+        );
+    }
+
+    final detail = error.message.trim();
+    if (detail.isNotEmpty) {
+      final clean = detail.endsWith('.') ? detail : '$detail.';
+      return withTag(clean);
+    }
+    if (resending) {
+      return withTag(
+        'Could not resend the OTP code. Wait a moment and try again.',
+      );
+    }
+    if (_resettingPassword) {
+      return withTag('Could not request a reset link. Try again.');
+    }
+    if (signingUp) {
+      return withTag('Could not create your account. Try again.');
+    }
+    return withTag(
+      signingIn ? 'Sign-in failed. Try again.' : 'Sign-out failed. Try again.',
+    );
+  }
+
   Future<void> _resendOtp() async {
     final auth = widget.auth;
     if (_busy || auth == null || _otpCooldownSeconds > 0) return;
@@ -169,18 +253,19 @@ class _AuthScreenState extends State<AuthScreen> {
       });
     } on AuthException catch (error) {
       if (!mounted) return;
-      final isRateLimited =
-          error.code == 'over_email_send_rate_limit' ||
-          error.code == 'over_request_rate_limit';
+      final isRateLimited = _isRateLimitError(error);
       setState(() {
         _failed = true;
         _shake++;
         if (isRateLimited) {
           _startOtpCooldown();
         }
-        _error = isRateLimited
-            ? 'Please wait 1 minute before requesting another code.'
-            : 'Could not resend the OTP code. Wait a moment and try again.';
+        _error = _formatAuthError(
+          error,
+          signingIn: true,
+          signingUp: false,
+          resending: true,
+        );
       });
     } catch (_) {
       if (!mounted) return;
@@ -297,21 +382,14 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() {
         _failed = true;
         _shake++;
-        _error = switch (error.code) {
-          'invalid_credentials' => 'The email or password is incorrect.',
-          'email_not_confirmed' => 'Confirm your email before signing in.',
-          'signup_disabled' => 'Account creation is unavailable right now.',
-          'weak_password' => 'Choose a stronger password and try again.',
-          'over_email_send_rate_limit' || 'over_request_rate_limit' =>
-            'Please wait 1 minute before requesting another code.',
-          _ when _resettingPassword =>
-            'Could not request a reset link. Try again.',
-          _ when signingUp => 'Could not create your account. Try again.',
-          _ =>
-            signingIn
-                ? 'Sign-in failed. Try again.'
-                : 'Sign-out failed. Try again.',
-        };
+        if (_otpMode && _isRateLimitError(error)) {
+          _startOtpCooldown();
+        }
+        _error = _formatAuthError(
+          error,
+          signingIn: signingIn,
+          signingUp: signingUp,
+        );
       });
     } catch (_) {
       if (!mounted) return;

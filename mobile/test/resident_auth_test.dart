@@ -407,6 +407,59 @@ void main() {
     },
   );
 
+  testWidgets('Email OTP rate-limit error shows clear message and error code', (
+    tester,
+  ) async {
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        authOptions: const AuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+        httpClient: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'code': 'over_email_send_rate_limit',
+              'error_code': 'over_email_send_rate_limit',
+              'msg': 'email rate limit exceeded',
+            }),
+            429,
+            headers: {
+              'content-type': 'application/json',
+              'x-supabase-api-version': '2024-01-01',
+            },
+            request: request,
+          );
+        }),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: residentTheme(),
+        home: AuthScreen(auth: client.auth, session: null, sessionError: false),
+      ),
+    );
+
+    await tester.tap(find.text('Email OTP'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'ana@example.invalid',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Send OTP code'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'You are sending requests too quickly. Please wait 1 minute before trying again. (over_email_send_rate_limit)',
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'AuthScreen stacks OAuth buttons and preserves >=48dp touch targets at 1.6x text scale',
     (tester) async {
