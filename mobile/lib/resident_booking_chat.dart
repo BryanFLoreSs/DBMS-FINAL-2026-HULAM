@@ -1,27 +1,91 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'listing_photos.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
+const _itemCardPrefix = '[[HULAM_ITEM:';
+const _itemCardSuffix = ']]';
+
+/// Structured equipment item payload embedded in a booking chat message so
+/// both borrower and owner automatically see a rich item card with photo,
+/// status, rate, and pickup spot.
+class ChatItemCardData {
+  const ChatItemCardData({
+    required this.listingId,
+    required this.itemName,
+    required this.status,
+    required this.offer,
+    this.pickup,
+  });
+
+  final int? listingId;
+  final String itemName;
+  final String status;
+  final String offer;
+  final String? pickup;
+
+  String encode() =>
+      '$_itemCardPrefix${jsonEncode({if (listingId != null) 'listing_id': listingId, 'item_name': itemName, 'status': status, 'offer': offer, if (pickup != null && pickup!.trim().isNotEmpty) 'pickup': pickup!.trim()})}$_itemCardSuffix';
+
+  static ChatItemCardData? tryParse(String body) {
+    final trimmed = body.trim();
+    if (!trimmed.startsWith(_itemCardPrefix) ||
+        !trimmed.endsWith(_itemCardSuffix)) {
+      return null;
+    }
+    final rawJson = trimmed.substring(
+      _itemCardPrefix.length,
+      trimmed.length - _itemCardSuffix.length,
+    );
+    try {
+      final decoded = jsonDecode(rawJson);
+      if (decoded is! Map<String, dynamic>) return null;
+      final name = (decoded['item_name'] as String?)?.trim();
+      if (name == null || name.isEmpty) return null;
+      return ChatItemCardData(
+        listingId: (decoded['listing_id'] as num?)?.toInt(),
+        itemName: name,
+        status: (decoded['status'] as String?)?.trim().isNotEmpty == true
+            ? (decoded['status'] as String).trim()
+            : 'Active',
+        offer: (decoded['offer'] as String?)?.trim().isNotEmpty == true
+            ? (decoded['offer'] as String).trim()
+            : 'Borrowing',
+        pickup: (decoded['pickup'] as String?)?.trim(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
 /// Participant-only in-app chat for a single HULAM booking request.
-/// Backed by `list_booking_messages` and `send_booking_message` RPCs.
+/// Supports switching/sharing rich equipment item cards visible on both ends.
 class BookingChatScreen extends StatefulWidget {
   const BookingChatScreen({
     super.key,
     required this.client,
     required this.requestId,
     required this.itemTitle,
+    this.listingId,
+    this.bookingStatus,
+    this.offerSummary,
     this.counterpartName,
     this.pickupLocation,
   });
 
   final SupabaseClient client;
   final int requestId;
+  final int? listingId;
   final String itemTitle;
+  final String? bookingStatus;
+  final String? offerSummary;
   final String? counterpartName;
   final String? pickupLocation;
 
@@ -32,6 +96,7 @@ class BookingChatScreen extends StatefulWidget {
 class _BookingChatScreenState extends State<BookingChatScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
+  final Map<int, Future<String?>> _photoFutures = {};
   Timer? _pollTimer;
   List<Map<String, dynamic>> _messages = const [];
   bool _loading = true;
@@ -53,6 +118,14 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
     _input.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  Future<String?> _photoFor(int? listingId) {
+    if (listingId == null) return Future.value(null);
+    return _photoFutures.putIfAbsent(
+      listingId,
+      () => loadListingCoverPhotoUrl(widget.client, listingId),
+    );
   }
 
   Future<void> _load({required bool initial}) async {
@@ -83,7 +156,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
       if (initial) {
         setState(() {
           _loading = false;
-          _error = 'Could not load messages. Pull down or tap Retry.';
+          _error = 'Could not load messages. Pull down or tap Refresh.';
         });
       }
     }
@@ -101,8 +174,8 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
     });
   }
 
-  Future<void> _send() async {
-    final text = _input.text.trim();
+  Future<void> _sendText([String? overrideBody]) async {
+    final text = (overrideBody ?? _input.text).trim();
     if (_sending || text.isEmpty) return;
     setState(() {
       _sending = true;
@@ -114,7 +187,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
         params: {'target_request_id': widget.requestId, 'message_body': text},
       );
       if (!mounted) return;
-      _input.clear();
+      if (overrideBody == null) _input.clear();
       if (rows is List && rows.isNotEmpty) {
         setState(() {
           _messages = [
@@ -136,6 +209,275 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
     }
   }
 
+  Future<List<ChatItemCardData>> _loadSwitchableItems() async {
+    final byId = <int, ChatItemCardData>{};
+    final items = <ChatItemCardData>[];
+
+    final current = ChatItemCardData(
+      listingId: widget.listingId,
+      itemName: widget.itemTitle,
+      status: widget.bookingStatus ?? 'Active',
+      offer: widget.offerSummary ?? 'Current booking',
+      pickup: widget.pickupLocation,
+    );
+    if (current.listingId != null) {
+      byId[current.listingId!] = current;
+    }
+    items.add(current);
+
+    final today = DateTime.now().toIso8601String().substring(0, 10);
+    for (final mode in ['borrow', 'rent']) {
+      try {
+        final rows = await widget.client.rpc(
+          'search_equipment_listings',
+          params: {
+            'search_text': '',
+            'start_on': today,
+            'end_on': today,
+            'mode': mode,
+          },
+        );
+        if (rows is List) {
+          for (final raw in rows) {
+            if (raw is! Map) continue;
+            final id = (raw['listing_id'] as num?)?.toInt();
+            if (id == null || byId.containsKey(id)) continue;
+            final rate = raw['rental_rate'] as num?;
+            final offer = rate != null
+                ? 'Rent · ₱${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/day'
+                : 'Free borrow';
+            final card = ChatItemCardData(
+              listingId: id,
+              itemName: '${raw['item_name'] ?? 'Equipment'}',
+              status: 'Available',
+              offer: offer,
+              pickup: (raw['pickup_location'] as String?)?.trim(),
+            );
+            byId[id] = card;
+            items.add(card);
+          }
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final uid = widget.client.auth.currentUser?.id;
+      if (uid != null) {
+        final profile = await widget.client
+            .from('user_accounts')
+            .select('user_id')
+            .eq('auth_user_id', uid)
+            .maybeSingle();
+        final ownerId = profile?['user_id'] as int?;
+        if (ownerId != null) {
+          final owned = await widget.client
+              .from('equipment_listings')
+              .select(
+                'listing_id, item_name, offer_type, rental_rate, listing_status, pickup_location',
+              )
+              .eq('owner_id', ownerId)
+              .order('listing_id', ascending: false)
+              .limit(20);
+          for (final raw in owned) {
+            final id = (raw['listing_id'] as num?)?.toInt();
+            if (id == null || byId.containsKey(id)) continue;
+            final rate = raw['rental_rate'] as num?;
+            final offerType = '${raw['offer_type'] ?? 'borrow'}';
+            final offer = offerType == 'borrow' || rate == null
+                ? 'Free borrow'
+                : 'Rent · ₱${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/day';
+            final active = raw['listing_status'] != 'inactive';
+            final card = ChatItemCardData(
+              listingId: id,
+              itemName: '${raw['item_name'] ?? 'Equipment'}',
+              status: active ? 'Active' : 'Hidden',
+              offer: offer,
+              pickup: (raw['pickup_location'] as String?)?.trim(),
+            );
+            byId[id] = card;
+            items.add(card);
+          }
+        }
+      }
+    } catch (_) {}
+
+    return items;
+  }
+
+  Future<void> _openSwitchItemSheet() async {
+    if (_sending) return;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final futureItems = _loadSwitchableItems();
+
+    final picked = await showModalBottomSheet<ChatItemCardData>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.6,
+          minChildSize: 0.35,
+          maxChildSize: 0.85,
+          builder: (_, controller) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  HulamSpace.lg,
+                  0,
+                  HulamSpace.lg,
+                  HulamSpace.sm,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Switch or share an item',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Tap an item to share its photo and status in this chat for both of you.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: FutureBuilder<List<ChatItemCardData>>(
+                  future: futureItems,
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final list = snapshot.data ?? const [];
+                    if (list.isEmpty) {
+                      return const Center(
+                        child: Text('No equipment items available to share.'),
+                      );
+                    }
+                    return ListView.separated(
+                      controller: controller,
+                      padding: const EdgeInsets.all(HulamSpace.md),
+                      itemCount: list.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: HulamSpace.xs),
+                      itemBuilder: (context, index) {
+                        final item = list[index];
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(HulamRadius.md),
+                          onTap: () => Navigator.of(sheetContext).pop(item),
+                          child: Container(
+                            padding: const EdgeInsets.all(HulamSpace.sm + 2),
+                            decoration: BoxDecoration(
+                              color: colors.surface,
+                              borderRadius: BorderRadius.circular(
+                                HulamRadius.md,
+                              ),
+                              border: Border.all(
+                                color: index == 0
+                                    ? colors.primary.withValues(alpha: 0.45)
+                                    : colors.outlineVariant.withValues(
+                                        alpha: 0.7,
+                                      ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                _ItemThumbnail(
+                                  photoFuture: _photoFor(item.listingId),
+                                  size: 56,
+                                ),
+                                const SizedBox(width: HulamSpace.sm + 2),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        item.itemName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        item.offer,
+                                        style: theme.textTheme.bodySmall
+                                            ?.copyWith(
+                                              color: colors.primary,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                      ),
+                                      if (item.pickup != null &&
+                                          item.pickup!.isNotEmpty)
+                                        Text(
+                                          'Pickup: ${item.pickup}',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: HulamSpace.xs),
+                                HulamStatusChip(
+                                  label: item.status,
+                                  tone: _toneForStatus(item.status),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    if (picked != null && mounted) {
+      await _sendText(picked.encode());
+    }
+  }
+
+  static HulamTone _toneForStatus(String status) {
+    final lower = status.toLowerCase();
+    if (lower.contains('overdue') ||
+        lower.contains('declined') ||
+        lower.contains('cancel') ||
+        lower.contains('hidden')) {
+      return HulamTone.danger;
+    }
+    if (lower.contains('available') ||
+        lower.contains('active') ||
+        lower.contains('approved') ||
+        lower.contains('returned')) {
+      return HulamTone.success;
+    }
+    if (lower.contains('released') || lower.contains('pickup')) {
+      return HulamTone.info;
+    }
+    return HulamTone.attention;
+  }
+
   String _formatTime(BuildContext context, String? iso) {
     if (iso == null || iso.isEmpty) return '';
     final parsed = DateTime.tryParse(iso)?.toLocal();
@@ -149,6 +491,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final pickup = widget.pickupLocation?.trim();
+    final pinnedStatus = widget.bookingStatus ?? 'Active';
 
     return Scaffold(
       appBar: ResidentAppBar(
@@ -189,33 +532,67 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            if (pickup != null && pickup.isNotEmpty)
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HulamSpace.md,
-                  vertical: HulamSpace.xs + 2,
-                ),
-                color: colors.surfaceContainerHighest.withValues(alpha: 0.5),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 16,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(
-                        'Pickup: $pickup',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
+            // Pinned current booking item context bar
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.md,
+                vertical: HulamSpace.sm,
+              ),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                border: Border(
+                  bottom: BorderSide(
+                    color: colors.outlineVariant.withValues(alpha: 0.7),
+                  ),
                 ),
               ),
+              child: Row(
+                children: [
+                  _ItemThumbnail(
+                    photoFuture: _photoFor(widget.listingId),
+                    size: 44,
+                  ),
+                  const SizedBox(width: HulamSpace.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          widget.itemTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (pickup != null && pickup.isNotEmpty)
+                          Text(
+                            'Pickup: $pickup',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          )
+                        else if (widget.offerSummary != null)
+                          Text(
+                            widget.offerSummary!,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: HulamSpace.xs),
+                  HulamStatusChip(
+                    label: pinnedStatus,
+                    tone: _toneForStatus(pinnedStatus),
+                  ),
+                ],
+              ),
+            ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
@@ -251,7 +628,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              'Only you and the other party on this booking can read these messages.',
+                              'Tap + below to share or switch which item you are talking about.',
                               textAlign: TextAlign.center,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
@@ -276,6 +653,144 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                             context,
                             msg['created_at'] as String?,
                           );
+                          final itemCard = ChatItemCardData.tryParse(body);
+
+                          if (itemCard != null) {
+                            return Align(
+                              alignment: isMine
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width * 0.84,
+                                ),
+                                child: Container(
+                                  margin: const EdgeInsets.only(
+                                    bottom: HulamSpace.sm,
+                                  ),
+                                  padding: const EdgeInsets.all(
+                                    HulamSpace.sm + 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.surface,
+                                    borderRadius: BorderRadius.circular(
+                                      HulamRadius.md,
+                                    ),
+                                    border: Border.all(
+                                      color: colors.primary.withValues(
+                                        alpha: 0.35,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.swap_horiz_rounded,
+                                            size: 14,
+                                            color: colors.primary,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Expanded(
+                                            child: Text(
+                                              isMine
+                                                  ? 'You shared an item'
+                                                  : '${sender.isNotEmpty ? sender : 'Neighbor'} shared an item',
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    color: colors.primary,
+                                                    fontWeight: FontWeight.w700,
+                                                  ),
+                                            ),
+                                          ),
+                                          if (time.isNotEmpty)
+                                            Text(
+                                              time,
+                                              style: theme.textTheme.labelSmall
+                                                  ?.copyWith(
+                                                    fontSize: 10,
+                                                    color:
+                                                        colors.onSurfaceVariant,
+                                                  ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: HulamSpace.xs + 2),
+                                      Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          _ItemThumbnail(
+                                            photoFuture: _photoFor(
+                                              itemCard.listingId,
+                                            ),
+                                            size: 64,
+                                          ),
+                                          const SizedBox(
+                                            width: HulamSpace.sm + 2,
+                                          ),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Text(
+                                                  itemCard.itemName,
+                                                  style: theme
+                                                      .textTheme
+                                                      .titleSmall
+                                                      ?.copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w700,
+                                                      ),
+                                                ),
+                                                const SizedBox(height: 2),
+                                                Text(
+                                                  itemCard.offer,
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: colors.primary,
+                                                        fontWeight:
+                                                            FontWeight.w600,
+                                                      ),
+                                                ),
+                                                if (itemCard.pickup != null &&
+                                                    itemCard.pickup!.isNotEmpty)
+                                                  Text(
+                                                    'Pickup: ${itemCard.pickup}',
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: colors
+                                                              .onSurfaceVariant,
+                                                        ),
+                                                  ),
+                                                const SizedBox(height: 6),
+                                                HulamStatusChip(
+                                                  label: itemCard.status,
+                                                  tone: _toneForStatus(
+                                                    itemCard.status,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            );
+                          }
+
                           return Align(
                             alignment: isMine
                                 ? Alignment.centerRight
@@ -359,7 +874,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
             ),
             Container(
               padding: const EdgeInsets.fromLTRB(
-                HulamSpace.md,
+                HulamSpace.xs,
                 HulamSpace.xs,
                 HulamSpace.sm,
                 HulamSpace.sm,
@@ -374,6 +889,12 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
               ),
               child: Row(
                 children: [
+                  IconButton(
+                    tooltip: 'Switch or share an item',
+                    onPressed: _sending ? null : _openSwitchItemSheet,
+                    icon: const Icon(Icons.add_circle_outline_rounded),
+                    color: colors.primary,
+                  ),
                   Expanded(
                     child: TextField(
                       controller: _input,
@@ -398,12 +919,12 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                           vertical: 10,
                         ),
                       ),
-                      onSubmitted: (_) => _send(),
+                      onSubmitted: (_) => _sendText(),
                     ),
                   ),
                   IconButton.filled(
                     tooltip: 'Send message',
-                    onPressed: _sending ? null : _send,
+                    onPressed: _sending ? null : () => _sendText(),
                     icon: _sending
                         ? const SizedBox.square(
                             dimension: 18,
@@ -415,6 +936,48 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ItemThumbnail extends StatelessWidget {
+  const _ItemThumbnail({required this.photoFuture, required this.size});
+
+  final Future<String?> photoFuture;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(HulamRadius.sm),
+      child: Container(
+        width: size,
+        height: size,
+        color: colors.surfaceContainerHighest,
+        child: FutureBuilder<String?>(
+          future: photoFuture,
+          builder: (context, snapshot) {
+            final url = snapshot.data;
+            if (url == null || url.isEmpty) {
+              return Icon(
+                Icons.handyman_outlined,
+                size: size * 0.45,
+                color: colors.onSurfaceVariant,
+              );
+            }
+            return Image.network(
+              url,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => Icon(
+                Icons.handyman_outlined,
+                size: size * 0.45,
+                color: colors.onSurfaceVariant,
+              ),
+            );
+          },
         ),
       ),
     );

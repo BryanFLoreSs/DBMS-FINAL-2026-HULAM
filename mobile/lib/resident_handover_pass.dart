@@ -11,6 +11,7 @@ import 'resident_ui.dart';
 class HandoverPassData {
   const HandoverPassData({
     required this.requestId,
+    this.listingId,
     required this.itemName,
     required this.reference,
     required this.offerType,
@@ -77,6 +78,7 @@ class HandoverPassData {
 
     return HandoverPassData(
       requestId: requestId,
+      listingId: request['listing_id'] as int?,
       itemName: itemName,
       reference: '$offerType request #$requestId',
       offerType: offerType,
@@ -101,6 +103,7 @@ class HandoverPassData {
   }
 
   final int requestId;
+  final int? listingId;
   final String? itemName;
   final String reference;
   final String offerType;
@@ -799,7 +802,15 @@ class _ResidentHandoverPassScreenState
                                   builder: (_) => BookingChatScreen(
                                     client: widget.client,
                                     requestId: data.requestId,
+                                    listingId: data.listingId,
                                     itemTitle: data.displayTitle,
+                                    bookingStatus: data.isOverdue
+                                        ? 'Overdue'
+                                        : data.statusLabel,
+                                    offerSummary:
+                                        data.formattedAgreedFee != null
+                                        ? '${data.offerType} · ${data.formattedAgreedFee}'
+                                        : data.offerType,
                                     counterpartName: data.counterpartName,
                                     pickupLocation: data.pickupLocation,
                                   ),

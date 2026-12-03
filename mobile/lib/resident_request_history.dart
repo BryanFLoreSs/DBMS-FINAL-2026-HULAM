@@ -108,7 +108,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     final query = widget.client
         .from('equipment_requests')
         .select(
-          'request_id, request_type, request_status, requested_start_date, '
+          'request_id, listing_id, request_type, request_status, requested_start_date, '
           'requested_end_date, equipment_transactions(transaction_status, '
           'released_at, return_due_at, returned_at, deposit_confirmed_at, '
           'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
