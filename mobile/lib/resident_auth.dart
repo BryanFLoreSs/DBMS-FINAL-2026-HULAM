@@ -458,6 +458,18 @@ class _AuthScreenState extends State<AuthScreen> {
             data: fullName.isEmpty ? null : {'full_name': fullName},
           );
           if (!mounted) return;
+          final identities = response.user?.identities;
+          if (response.session == null &&
+              identities != null &&
+              identities.isEmpty) {
+            setState(() {
+              _step = null;
+              _failed = true;
+              _shake++;
+              _error = 'This email is already registered. Go back to sign in with your password or Email OTP instead. (user_already_exists)';
+            });
+            return;
+          }
           setState(() {
             _step = null;
             if (response.session != null) {

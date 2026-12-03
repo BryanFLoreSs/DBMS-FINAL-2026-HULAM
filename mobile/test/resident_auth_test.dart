@@ -342,6 +342,69 @@ void main() {
     expect(body['data'], containsPair('full_name', 'Marco Reyes'));
   });
 
+  testWidgets('signup detects already-registered email and stays on Step 1', (
+    tester,
+  ) async {
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        authOptions: const AuthClientOptions(
+          authFlowType: AuthFlowType.implicit,
+        ),
+        httpClient: MockClient((request) async {
+          return http.Response(
+            jsonEncode({
+              'id': '453831b0-1580-4efe-bd04-c8c43171c930',
+              'aud': 'authenticated',
+              'email': 'existing@example.invalid',
+              'created_at': '2026-11-15T00:00:00Z',
+              'identities': <dynamic>[],
+            }),
+            200,
+            headers: {'content-type': 'application/json'},
+            request: request,
+          );
+        }),
+      ),
+    ))!;
+    addTearDown(() => tester.runAsync(client.dispose));
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: residentTheme(),
+        home: AuthScreen(auth: client.auth, session: null, sessionError: false),
+      ),
+    );
+    await tester.tap(find.text('Create an account'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'existing@example.invalid',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'test-password',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Confirm password'),
+      'test-password',
+    );
+    final nextButton = find.widgetWithText(FilledButton, 'Next');
+    await tester.ensureVisible(nextButton);
+    await tester.tap(nextButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'This email is already registered. Go back to sign in with your password or Email OTP instead. (user_already_exists)',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Verify your email'), findsNothing);
+    expect(find.text('Resend in 60s'), findsNothing);
+  });
+
   testWidgets(
     'Email OTP supports resend code, change email, digit-only 6-char formatting, and verification',
     (tester) async {
