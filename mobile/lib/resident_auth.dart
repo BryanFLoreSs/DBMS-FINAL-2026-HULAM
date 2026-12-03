@@ -52,6 +52,10 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _otpSent = false;
   Timer? _otpCooldownTimer;
   int _otpCooldownSeconds = 0;
+  Timer? _emailCheckTimer;
+  bool _checkingEmail = false;
+  String? _checkedEmail;
+  bool? _checkedEmailAvailable;
   String? _error;
   String? _notice;
 
@@ -120,12 +124,62 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _clearOtpCooldown();
+    _emailCheckTimer?.cancel();
     _fullName.dispose();
     _email.dispose();
     _password.dispose();
     _confirmPassword.dispose();
     _otpCode.dispose();
     super.dispose();
+  }
+
+  void _resetEmailAvailability() {
+    _emailCheckTimer?.cancel();
+    _checkingEmail = false;
+    _checkedEmail = null;
+    _checkedEmailAvailable = null;
+  }
+
+  void _scheduleEmailAvailabilityCheck(String raw) {
+    if (!_creatingAccount || _signUpStep != 0) return;
+    final email = raw.trim().toLowerCase();
+    _emailCheckTimer?.cancel();
+    if (!_emailLooksValid(email)) {
+      if (_checkingEmail || _checkedEmail != null) {
+        setState(_resetEmailAvailability);
+      }
+      return;
+    }
+    if (_checkedEmail == email && _checkedEmailAvailable != null) {
+      return;
+    }
+    final client = widget.listingsClient;
+    if (client == null) return;
+    setState(() {
+      _checkingEmail = true;
+      _checkedEmail = email;
+      _checkedEmailAvailable = null;
+    });
+    _emailCheckTimer = Timer(const Duration(milliseconds: 500), () async {
+      try {
+        final result = await client.rpc(
+          'is_signup_email_available',
+          params: {'target_email': email},
+        );
+        if (!mounted || _email.text.trim().toLowerCase() != email) return;
+        setState(() {
+          _checkingEmail = false;
+          _checkedEmail = email;
+          _checkedEmailAvailable = result == true;
+        });
+      } catch (_) {
+        if (!mounted || _email.text.trim().toLowerCase() != email) return;
+        setState(() {
+          _checkingEmail = false;
+          _checkedEmailAvailable = null;
+        });
+      }
+    });
   }
 
   static String _formatBytes(int bytes) {
@@ -379,6 +433,7 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _submit() async {
     final auth = widget.auth;
     if (_busy || auth == null) return;
+    FocusScope.of(context).unfocus();
     final signingIn = widget.session == null || widget.session!.isExpired;
     final inSignUpWizard = _creatingAccount && (signingIn || _signUpStep == 2);
     final signingUp = inSignUpWizard;
@@ -389,6 +444,18 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() {
         _shake++;
         _step = null;
+      });
+      return;
+    }
+    if (inSignUpWizard &&
+        _signUpStep == 0 &&
+        _checkedEmail == _email.text.trim().toLowerCase() &&
+        _checkedEmailAvailable == false) {
+      setState(() {
+        _shake++;
+        _step = null;
+        _failed = true;
+        _error = 'This email is already registered. Go back to sign in with your password or Email OTP instead. (user_already_exists)';
       });
       return;
     }
@@ -466,6 +533,9 @@ class _AuthScreenState extends State<AuthScreen> {
               _step = null;
               _failed = true;
               _shake++;
+              _checkingEmail = false;
+              _checkedEmail = email.toLowerCase();
+              _checkedEmailAvailable = false;
               _error = 'This email is already registered. Go back to sign in with your password or Email OTP instead. (user_already_exists)';
             });
             return;
@@ -1072,6 +1142,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                         _selectedIdName = null;
                                       }
                                       _clearOtpCooldown();
+                                      _resetEmailAvailability();
                                       _fullName.clear();
                                       _password.clear();
                                       _confirmPassword.clear();
@@ -1174,25 +1245,70 @@ class _AuthScreenState extends State<AuthScreen> {
               controller: _email,
               enabled: !_busy,
               readOnly: showOtpInput,
+              onChanged: _scheduleEmailAvailabilityCheck,
               decoration: InputDecoration(
                 labelText: 'Email',
                 prefixIcon: const Icon(Icons.mail_outline),
+                errorText:
+                    _creatingAccount &&
+                        _signUpStep == 0 &&
+                        _checkedEmail == _email.text.trim().toLowerCase() &&
+                        _checkedEmailAvailable == false
+                    ? 'This email is already registered. Sign in instead.'
+                    : null,
                 suffixIcon: ValueListenableBuilder(
                   valueListenable: _email,
-                  builder: (context, value, _) => AnimatedSwitcher(
-                    duration: HulamMotion.of(context, HulamMotion.medium),
-                    transitionBuilder: (child, animation) =>
-                        ScaleTransition(scale: animation, child: child),
-                    child: _emailLooksValid(value.text)
-                        ? Icon(
-                            Icons.check_circle,
-                            key: const ValueKey('valid'),
-                            semanticLabel: 'Email looks valid',
-                            color: HulamStatusColors.of(context)
-                                .foreground[HulamTone.success],
-                          )
-                        : const SizedBox.shrink(key: ValueKey('empty')),
-                  ),
+                  builder: (context, value, _) {
+                    final normalized = value.text.trim().toLowerCase();
+                    final isCurrentChecked = _checkedEmail == normalized;
+                    final statusColors = HulamStatusColors.of(context);
+                    Widget icon;
+                    if (_creatingAccount && _signUpStep == 0) {
+                      if (_checkingEmail && isCurrentChecked) {
+                        icon = const Padding(
+                          key: ValueKey('checking'),
+                          padding: EdgeInsets.all(14),
+                          child: SizedBox.square(
+                            dimension: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                        );
+                      } else if (isCurrentChecked &&
+                          _checkedEmailAvailable == false) {
+                        icon = Icon(
+                          Icons.error_outline,
+                          key: const ValueKey('taken'),
+                          semanticLabel: 'Email already registered',
+                          color: statusColors.foreground[HulamTone.danger],
+                        );
+                      } else if (isCurrentChecked &&
+                          _checkedEmailAvailable == true) {
+                        icon = Icon(
+                          Icons.check_circle,
+                          key: const ValueKey('available'),
+                          semanticLabel: 'Email is available',
+                          color: statusColors.foreground[HulamTone.success],
+                        );
+                      } else {
+                        icon = const SizedBox.shrink(key: ValueKey('empty'));
+                      }
+                    } else if (_emailLooksValid(value.text)) {
+                      icon = Icon(
+                        Icons.check_circle,
+                        key: const ValueKey('valid'),
+                        semanticLabel: 'Email looks valid',
+                        color: statusColors.foreground[HulamTone.success],
+                      );
+                    } else {
+                      icon = const SizedBox.shrink(key: ValueKey('empty'));
+                    }
+                    return AnimatedSwitcher(
+                      duration: HulamMotion.of(context, HulamMotion.medium),
+                      transitionBuilder: (child, animation) =>
+                          ScaleTransition(scale: animation, child: child),
+                      child: icon,
+                    );
+                  },
                 ),
               ),
               keyboardType: TextInputType.emailAddress,
