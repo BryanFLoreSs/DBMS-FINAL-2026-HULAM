@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'resident_app_bar.dart';
 import 'listing_photos.dart';
 import 'resident_borrowing.dart';
+import 'resident_profile.dart';
 import 'resident_request_history.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
@@ -530,6 +531,22 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                       )
                     else
                       const SizedBox.shrink(),
+                    if (_visitedTabs.contains(4))
+                      ResidentProfileTab(
+                        client: widget.client,
+                        authUserId: widget.userId,
+                        verificationStatus: widget.verificationStatus,
+                        hasIdDocument: widget.hasIdDocument,
+                        verificationNotes: widget.verificationNotes,
+                        signingOut: widget.signingOut,
+                        onSignOut: widget.onSignOut,
+                        onNavigateTab: _selectTab,
+                        onOpenVerification: widget.onOpenVerification,
+                        onRefreshVerification: widget.onRefreshVerification,
+                        appBarActions: actions,
+                      )
+                    else
+                      const SizedBox.shrink(),
                   ],
                 ),
               ),
@@ -567,6 +584,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             icon: Icon(Icons.handyman_outlined),
             selectedIcon: Icon(Icons.handyman),
             label: 'My listings',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profile',
           ),
         ],
       ),
