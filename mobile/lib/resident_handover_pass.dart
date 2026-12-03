@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'resident_booking_chat.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
@@ -25,6 +26,7 @@ class HandoverPassData {
     required this.returnedAt,
     required this.isOverdue,
     this.counterpartName,
+    this.pickupLocation,
     this.agreedRentalFee,
     this.serviceFee,
     this.paymentStatus,
@@ -62,6 +64,11 @@ class HandoverPassData {
       {'item_name': final String name} => name,
       _ => null,
     };
+    final pickupLocation = switch (request['equipment_listings']) {
+      {'pickup_location': final String loc} when loc.trim().isNotEmpty =>
+        loc.trim(),
+      _ => null,
+    };
     final returnDueAt = transaction?['return_due_at'] as String?;
     final isOverdue =
         txStatus == 'released' &&
@@ -85,6 +92,7 @@ class HandoverPassData {
       returnedAt: transaction?['returned_at'] as String?,
       isOverdue: isOverdue,
       counterpartName: request['counterpart_name'] as String?,
+      pickupLocation: pickupLocation,
       agreedRentalFee: transaction?['agreed_rental_fee'] as num?,
       serviceFee: transaction?['service_fee'] as num?,
       paymentStatus: transaction?['payment_status'] as String?,
@@ -108,6 +116,7 @@ class HandoverPassData {
   final String? returnedAt;
   final bool isOverdue;
   final String? counterpartName;
+  final String? pickupLocation;
   final num? agreedRentalFee;
   final num? serviceFee;
   final String? paymentStatus;
@@ -693,6 +702,27 @@ class _ResidentHandoverPassScreenState
                         ),
                       ),
                     ],
+                    if (data.pickupLocation case final String pickup) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 14,
+                            color: Color(0xffc7ddd1),
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              'Pickup: $pickup',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: const Color(0xffc7ddd1),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: HulamSpace.md),
                     if (MediaQuery.textScalerOf(context).scale(1) >= 1.5)
                       Column(
@@ -761,6 +791,32 @@ class _ResidentHandoverPassScreenState
                           HulamSpace.xl,
                         ),
                         children: [
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 46),
+                            child: OutlinedButton.icon(
+                              onPressed: () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => BookingChatScreen(
+                                    client: widget.client,
+                                    requestId: data.requestId,
+                                    itemTitle: data.displayTitle,
+                                    counterpartName: data.counterpartName,
+                                    pickupLocation: data.pickupLocation,
+                                  ),
+                                ),
+                              ),
+                              icon: const Icon(
+                                Icons.chat_bubble_outline,
+                                size: 18,
+                              ),
+                              label: Text(
+                                data.isOwner
+                                    ? 'Message borrower'
+                                    : 'Message owner',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: HulamSpace.md),
                           if (completedSteps.isNotEmpty) ...[
                             _CompletedStepsCard(steps: completedSteps),
                             const SizedBox(height: HulamSpace.md),

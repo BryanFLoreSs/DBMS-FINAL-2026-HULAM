@@ -90,7 +90,7 @@ void main() {
     expect(find.text('Could not load requests.'), findsNothing);
     expect(
       equipmentRequest.queryParameters['select'],
-      contains('equipment_listings(item_name)'),
+      contains('equipment_listings(item_name,pickup_location)'),
     );
     expect(find.text('Garden rake'), findsOneWidget);
     expect(find.text('Rental request #72'), findsOneWidget);

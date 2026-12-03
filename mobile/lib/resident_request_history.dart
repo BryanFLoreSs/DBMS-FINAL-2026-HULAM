@@ -112,7 +112,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
           'requested_end_date, equipment_transactions(transaction_status, '
           'released_at, return_due_at, returned_at, deposit_confirmed_at, '
           'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
-          'equipment_listings(item_name)',
+          'equipment_listings(item_name, pickup_location)',
         );
     final filtered = ownerListingId != null
         ? query.eq('listing_id', ownerListingId)

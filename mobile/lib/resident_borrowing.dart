@@ -68,6 +68,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _form = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _description = TextEditingController();
+  final _pickupLocation = TextEditingController();
   final _rate = TextEditingController();
   PostgrestList _categories = const [];
   int? _categoryId;
@@ -93,6 +94,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   void dispose() {
     _name.dispose();
     _description.dispose();
+    _pickupLocation.dispose();
     _rate.dispose();
     super.dispose();
   }
@@ -114,6 +116,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
               ? null
               : num.parse(_rate.text.trim()),
           if (_categoryId != null) 'target_category_id': _categoryId,
+          if (_pickupLocation.text.trim().isNotEmpty)
+            'target_pickup_location': _pickupLocation.text.trim(),
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -237,6 +241,24 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         minLines: 3,
                         maxLines: 6,
                         validator: _required,
+                      ),
+                      const SizedBox(height: HulamSpace.md),
+                      TextFormField(
+                        controller: _pickupLocation,
+                        enabled: !_saving,
+                        decoration: const InputDecoration(
+                          labelText: 'Pickup location (optional)',
+                          hintText: 'e.g. Purok 3, near Barangay 10 Hall',
+                          prefixIcon: Icon(Icons.location_on_outlined),
+                        ),
+                        textCapitalization: TextCapitalization.sentences,
+                        textInputAction: TextInputAction.next,
+                        validator: (value) {
+                          if ((value?.trim().length ?? 0) > 200) {
+                            return 'Keep pickup location under 200 characters.';
+                          }
+                          return null;
+                        },
                       ),
                       const SizedBox(height: HulamSpace.md),
                       DropdownButtonFormField<String>(
@@ -1463,6 +1485,16 @@ class _ProductPageState extends State<_ProductPage> {
                                         tone: HulamTone.neutral,
                                         icon: Icons.event_available_outlined,
                                       ),
+                                      if ((widget.listing['pickup_location']
+                                                  as String?)
+                                              ?.trim()
+                                          case final String pickup
+                                          when pickup.isNotEmpty)
+                                        HulamStatusChip(
+                                          label: 'Pickup: $pickup',
+                                          tone: HulamTone.info,
+                                          icon: Icons.location_on_outlined,
+                                        ),
                                     ],
                                   ),
                                 ],

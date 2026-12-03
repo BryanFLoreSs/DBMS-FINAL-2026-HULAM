@@ -53,6 +53,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   num? _originalRate;
   String? _rateUnit;
   String? _rate;
+  String? _pickupLocation;
+  String? _originalPickupLocation;
   String? _editingReviewOutcome;
   String? _editingReviewNotes;
   String? _saveError;
@@ -106,8 +108,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final listings = await widget.client
         .from('equipment_listings')
         .select(
-          'listing_id, category_id, item_name, description, offer_type, '
-          'listing_status, rental_rate, rate_unit',
+          'listing_id, category_id, item_name, description, pickup_location, '
+          'offer_type, listing_status, rental_rate, rate_unit',
         )
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
@@ -198,6 +200,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _blockedDates = _loadBlockedDates(_editingId!);
       _name = listing['item_name'] as String;
       _description = listing['description'] as String;
+      _originalPickupLocation =
+          (listing['pickup_location'] as String?)?.trim() ?? '';
+      _pickupLocation = _originalPickupLocation;
       _editingStatus = (listing['listing_status'] as String?) ?? 'active';
       _originalCategoryId = listing['category_id'] as int?;
       _categoryId = _originalCategoryId;
@@ -390,6 +395,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           .update({
             'item_name': _name,
             'description': _description,
+            if ((_pickupLocation?.trim() ?? '') !=
+                (_originalPickupLocation ?? ''))
+              'pickup_location': (_pickupLocation?.trim().isEmpty ?? true)
+                  ? null
+                  : _pickupLocation!.trim(),
             if (_categoryId != _originalCategoryId) 'category_id': _categoryId,
             if (rate != null && rate != _originalRate) 'rental_rate': rate,
           })
@@ -1027,6 +1037,24 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                       ? 'Enter a description.'
                       : null,
                   onSaved: (value) => _description = value!.trim(),
+                ),
+                const SizedBox(height: HulamSpace.md),
+                TextFormField(
+                  initialValue: _pickupLocation,
+                  enabled: !_saving,
+                  decoration: const InputDecoration(
+                    labelText: 'Pickup location (optional)',
+                    hintText: 'e.g. Purok 3, near Barangay 10 Hall',
+                    prefixIcon: Icon(Icons.location_on_outlined),
+                  ),
+                  textCapitalization: TextCapitalization.sentences,
+                  validator: (value) {
+                    if ((value?.trim().length ?? 0) > 200) {
+                      return 'Keep pickup location under 200 characters.';
+                    }
+                    return null;
+                  },
+                  onSaved: (value) => _pickupLocation = value?.trim() ?? '',
                 ),
                 if (_rateUnit case final unit?) ...[
                   const SizedBox(height: HulamSpace.md),

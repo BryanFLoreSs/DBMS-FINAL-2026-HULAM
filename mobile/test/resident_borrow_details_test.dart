@@ -84,7 +84,10 @@ void main() {
     await tester.tap(find.text('Open catalog'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('View details'));
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -160));
+    await tester.pumpAndSettle();
+    final viewDetails = find.text('View details');
+    await tester.tap(viewDetails);
     await tester.pumpAndSettle();
     // The product page shows the details but sends nothing yet.
     expect(find.text(description), findsOneWidget);
