@@ -513,11 +513,8 @@ void main() {
         find.widgetWithText(TextFormField, 'Description'),
         'Works well for driveways.',
       );
-      await tester.scrollUntilVisible(
-        find.text('Create listing'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.ensureVisible(find.text('Create listing'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Create listing'));
       await tester.pumpAndSettle();
 

@@ -69,6 +69,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _pickupLocation = TextEditingController();
+  final _deposit = TextEditingController(text: '100');
   final _rate = TextEditingController();
   PostgrestList _categories = const [];
   int? _categoryId;
@@ -95,6 +96,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     _name.dispose();
     _description.dispose();
     _pickupLocation.dispose();
+    _deposit.dispose();
     _rate.dispose();
     super.dispose();
   }
@@ -118,6 +120,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
           if (_categoryId != null) 'target_category_id': _categoryId,
           if (_pickupLocation.text.trim().isNotEmpty)
             'target_pickup_location': _pickupLocation.text.trim(),
+          'target_deposit_amount': num.parse(_deposit.text.trim()),
         },
       );
       if (mounted) Navigator.pop(context, true);
@@ -309,6 +312,28 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                           },
                         ),
                       ],
+                      const SizedBox(height: HulamSpace.md),
+                      TextFormField(
+                        controller: _deposit,
+                        decoration: const InputDecoration(
+                          labelText: 'Refundable deposit (₱)',
+                          prefixText: '₱ ',
+                          helperText: 'Paid via PayMongo GCash after approval (min ₱100).',
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        enabled: !_saving,
+                        validator: (value) {
+                          final deposit = num.tryParse((value ?? '').trim());
+                          return deposit == null ||
+                                  !deposit.isFinite ||
+                                  deposit < 100 ||
+                                  deposit > 9999999999.99
+                              ? 'Enter a deposit of at least ₱100.'
+                              : null;
+                        },
+                      ),
                       if (_error case final error?) ...[
                         const SizedBox(height: HulamSpace.md),
                         HulamErrorBanner(message: error),
@@ -1494,6 +1519,14 @@ class _ProductPageState extends State<_ProductPage> {
                                           label: 'Pickup: $pickup',
                                           tone: HulamTone.info,
                                           icon: Icons.location_on_outlined,
+                                        ),
+                                      if (widget.listing['deposit_amount']
+                                          case final num deposit)
+                                        HulamStatusChip(
+                                          label:
+                                              'Deposit: ₱${deposit.toStringAsFixed(deposit % 1 == 0 ? 0 : 2)} (GCash)',
+                                          tone: HulamTone.attention,
+                                          icon: Icons.shield_outlined,
                                         ),
                                     ],
                                   ),

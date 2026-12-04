@@ -74,7 +74,7 @@ Deno.serve(async (req: Request) => {
     .select(
       'request_id, requester_id, request_type, request_status, ' +
       'equipment_listings(item_name), ' +
-      'equipment_transactions(transaction_id, agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url)'
+      'equipment_transactions(transaction_id, agreed_rental_fee, deposit_amount, service_fee, payment_status, paymongo_checkout_url)'
     )
     .eq('request_id', requestId)
     .single();
@@ -85,8 +85,8 @@ Deno.serve(async (req: Request) => {
   if (booking.requester_id !== account.user_id) {
     return json(403, { error: 'Only the borrower can pay for this booking' });
   }
-  if (booking.request_type !== 'rent' || booking.request_status !== 'approved') {
-    return json(400, { error: 'Only approved rentals require PayMongo payment' });
+  if (!['rent', 'borrow'].includes(booking.request_type) || booking.request_status !== 'approved') {
+    return json(400, { error: 'Only approved bookings require PayMongo GCash deposit payment' });
   }
 
   const tx = Array.isArray(booking.equipment_transactions)
@@ -96,28 +96,46 @@ Deno.serve(async (req: Request) => {
     return json(404, { error: 'Transaction record not found' });
   }
   if (tx.payment_status === 'paid') {
-    return json(409, { error: 'This rental is already paid' });
+    return json(409, { error: 'This booking deposit is already paid' });
   }
 
-  const rentalFee = Number(tx.agreed_rental_fee || 0);
-  const serviceFee = Number(tx.service_fee || 0);
+  const isRental = booking.request_type === 'rent';
+  const rentalFee = isRental ? Number(tx.agreed_rental_fee || 0) : 0;
+  const depositAmount = Number(tx.deposit_amount ?? 100);
+  const serviceFee = isRental ? Number(tx.service_fee || 0) : 0;
   const rentalCentavos = Math.round(rentalFee * 100);
+  const depositCentavos = Math.round(depositAmount * 100);
   const serviceCentavos = Math.round(serviceFee * 100);
-  if (rentalCentavos <= 0) {
-    return json(400, { error: 'Rental fee must be greater than zero' });
+  const totalCentavos = rentalCentavos + depositCentavos + serviceCentavos;
+  if (totalCentavos <= 0) {
+    return json(400, { error: 'Payable deposit amount must be greater than zero' });
   }
 
-  const itemName = (booking.equipment_listings as { item_name?: string } | null)?.item_name || 'Equipment Rental';
+  const itemName = (booking.equipment_listings as { item_name?: string } | null)?.item_name || 'Equipment Booking';
   const successUrl = Deno.env.get('PAYMONGO_SUCCESS_URL') || 'io.supabase.hulam://payment-success/';
   const cancelUrl = Deno.env.get('PAYMONGO_CANCEL_URL') || 'io.supabase.hulam://payment-cancel/';
 
   const lineItems = [
-    {
-      currency: 'PHP',
-      amount: rentalCentavos,
-      name: `${itemName} (Rental #${requestId})`,
-      quantity: 1,
-    },
+    ...(depositCentavos > 0
+      ? [
+          {
+            currency: 'PHP',
+            amount: depositCentavos,
+            name: `${itemName} — Refundable Deposit (#${requestId})`,
+            quantity: 1,
+          },
+        ]
+      : []),
+    ...(rentalCentavos > 0
+      ? [
+          {
+            currency: 'PHP',
+            amount: rentalCentavos,
+            name: `${itemName} — Rental Fee (#${requestId})`,
+            quantity: 1,
+          },
+        ]
+      : []),
     ...(serviceCentavos > 0
       ? [
           {
@@ -129,6 +147,10 @@ Deno.serve(async (req: Request) => {
         ]
       : []),
   ];
+
+  const checkoutDescription = isRental
+    ? `HULAM Barangay 10 Deposit & Rental #${requestId} - ${itemName}`
+    : `HULAM Barangay 10 Refundable Deposit #${requestId} - ${itemName}`;
 
   const encodedAuth = btoa(`${paymongoKey}:`);
   const paymongoRes = await fetch('https://api.paymongo.com/v1/checkout_sessions', {
@@ -147,9 +169,9 @@ Deno.serve(async (req: Request) => {
           send_email_receipt: true,
           show_description: true,
           show_line_items: true,
-          description: `HULAM Barangay 10 Rental #${requestId} - ${itemName}`,
+          description: checkoutDescription,
           line_items: lineItems,
-          payment_method_types: ['gcash', 'paymaya', 'grab_pay', 'card', 'qrph'],
+          payment_method_types: ['gcash'],
           reference_number: `HULAM-TX-${tx.transaction_id}`,
           success_url: successUrl,
           cancel_url: cancelUrl,
@@ -187,8 +209,9 @@ Deno.serve(async (req: Request) => {
   return json(200, {
     checkout_id: checkoutId,
     checkout_url: checkoutUrl,
+    deposit_amount: depositAmount,
     agreed_rental_fee: rentalFee,
     service_fee: serviceFee,
-    total_amount: Number((rentalFee + serviceFee).toFixed(2)),
+    total_amount: Number((depositAmount + rentalFee + serviceFee).toFixed(2)),
   });
 });

@@ -29,6 +29,7 @@ class HandoverPassData {
     this.counterpartName,
     this.pickupLocation,
     this.agreedRentalFee,
+    this.depositAmount,
     this.serviceFee,
     this.paymentStatus,
     this.paymongoCheckoutUrl,
@@ -96,6 +97,7 @@ class HandoverPassData {
       counterpartName: request['counterpart_name'] as String?,
       pickupLocation: pickupLocation,
       agreedRentalFee: transaction?['agreed_rental_fee'] as num?,
+      depositAmount: transaction?['deposit_amount'] as num?,
       serviceFee: transaction?['service_fee'] as num?,
       paymentStatus: transaction?['payment_status'] as String?,
       paymongoCheckoutUrl: transaction?['paymongo_checkout_url'] as String?,
@@ -121,6 +123,7 @@ class HandoverPassData {
   final String? counterpartName;
   final String? pickupLocation;
   final num? agreedRentalFee;
+  final num? depositAmount;
   final num? serviceFee;
   final String? paymentStatus;
   final String? paymongoCheckoutUrl;
@@ -131,6 +134,11 @@ class HandoverPassData {
   bool get isCancelled => statusLabel == 'Cancelled';
   bool get isReturned => statusLabel == 'Returned';
   bool get isHistory => isDeclined || isCancelled || isReturned;
+
+  num get effectiveDeposit => depositAmount ?? 100;
+
+  String get formattedDeposit =>
+      '₱${effectiveDeposit.toStringAsFixed(effectiveDeposit % 1 == 0 ? 0 : 2)}';
 
   num get computedServiceFee {
     if (serviceFee != null) return serviceFee!;
@@ -143,18 +151,19 @@ class HandoverPassData {
   }
 
   num? get totalPayable {
-    final fee = agreedRentalFee;
-    if (fee == null) return null;
-    return fee + computedServiceFee;
+    if (transactionStatus == null) return null;
+    if (offerType == 'Rental') {
+      return effectiveDeposit + (agreedRentalFee ?? 0) + computedServiceFee;
+    }
+    return effectiveDeposit;
   }
 
   bool get canPayViaPaymongo =>
       !isOwner &&
-      offerType == 'Rental' &&
       transactionStatus == 'awaiting_release' &&
+      depositConfirmedAt == null &&
       paymentStatus != 'paid' &&
-      agreedRentalFee != null &&
-      agreedRentalFee! > 0;
+      (totalPayable ?? 0) > 0;
 
   String? get formattedAgreedFee {
     final fee = agreedRentalFee;
@@ -196,13 +205,15 @@ class HandoverPassData {
   bool get isReadyToRelease =>
       transactionStatus == 'awaiting_release' && depositConfirmedAt != null;
 
-  bool get isYourTurn =>
-      isOwner &&
-      !isHistory &&
-      (statusLabel == 'Pending' ||
-          statusLabel == 'Approved' ||
-          transactionStatus == 'awaiting_release' ||
-          transactionStatus == 'released');
+  bool get isYourTurn {
+    if (isHistory) return false;
+    if (isAwaitingDeposit) return !isOwner;
+    return isOwner &&
+        (statusLabel == 'Pending' ||
+            statusLabel == 'Approved' ||
+            isReadyToRelease ||
+            transactionStatus == 'released');
+  }
 
   bool get canDecline => isOwner && statusLabel == 'Pending';
   bool get canCancel => !isOwner && statusLabel == 'Pending';
@@ -212,9 +223,7 @@ class HandoverPassData {
     return switch (statusLabel) {
       'Pending' || 'Approved' => ('Approve request', 'approve'),
       'Awaiting pickup' =>
-        depositConfirmedAt == null
-            ? ('Confirm deposit received', 'confirm_deposit')
-            : ('Release item now', 'release'),
+        depositConfirmedAt == null ? null : ('Release item now', 'release'),
       'Released' => ('Mark item returned', 'return'),
       _ => null,
     };
@@ -233,6 +242,11 @@ class HandoverPassData {
     if (isReturned) return 'Completed · Returned';
     if (isDeclined) return 'Closed · Request declined';
     if (isCancelled) return 'Closed · Request cancelled';
+    if (isAwaitingDeposit) {
+      return isOwner
+          ? 'Waiting on borrower · Step 2 of 4'
+          : 'Your turn · Step 2 of 4';
+    }
     if (isOwner) return 'Your turn · Step $currentStep of 4';
     return 'Waiting on owner · Step $currentStep of 4';
   }
@@ -247,7 +261,10 @@ class HandoverPassData {
     return switch (currentStep) {
       1 =>
         isOwner ? 'Approve or decline request' : 'Waiting for owner approval',
-      2 => isOwner ? 'In-person deposit' : 'Settle deposit in person',
+      2 =>
+        isOwner
+            ? 'Awaiting PayMongo GCash deposit'
+            : 'Pay deposit via PayMongo GCash',
       3 => isOwner ? 'Release item for pickup' : 'Ready for pickup',
       _ => isOwner ? 'Track return' : 'Item in your care',
     };
@@ -271,12 +288,16 @@ class HandoverPassData {
     return switch (currentStep) {
       1 =>
         isOwner
-            ? 'Approving reserves these dates and opens the in-person deposit step.'
-            : 'Your request has been sent. Once the owner approves, you can arrange the in-person deposit.',
+            ? 'Approving reserves these dates and opens the PayMongo GCash deposit step.'
+            : 'Your request has been sent. Once the owner approves, you can settle the deposit via PayMongo GCash.',
       2 =>
         isOwner
-            ? 'Once your neighbor hands over the deposit in person, confirm below to unlock item pickup.'
-            : 'Hand over the agreed deposit to the owner in person. They will confirm receipt here to unlock pickup.',
+            ? (offerType == 'Rental'
+                  ? 'Waiting for the borrower to pay the refundable deposit and rental fee via PayMongo GCash. Pickup unlocks automatically once paid.'
+                  : 'Waiting for the borrower to pay the refundable deposit via PayMongo GCash. Pickup unlocks automatically once paid.')
+            : (offerType == 'Rental'
+                  ? 'Pay the refundable deposit and rental fee via PayMongo GCash below. Pickup unlocks automatically once confirmed.'
+                  : 'Pay the refundable security deposit via PayMongo GCash below. Pickup unlocks automatically once confirmed.'),
       3 =>
         isOwner
             ? 'Deposit is confirmed. Tap below once you hand the item over for pickup.'
@@ -391,24 +412,48 @@ class ResidentHandoverPassScreen extends StatefulWidget {
       _ResidentHandoverPassScreenState();
 }
 
-class _ResidentHandoverPassScreenState
-    extends State<ResidentHandoverPassScreen> {
+class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
+    with WidgetsBindingObserver {
   late HandoverPassData _data = widget.initialData;
   String? _activeAction;
   String? _errorMessage;
   bool _changed = false;
+  bool _awaitingPaymongoReturn = false;
 
   bool get _busy => _activeAction != null;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingPaymongoReturn &&
+        mounted &&
+        !_busy) {
+      _awaitingPaymongoReturn = false;
+      _refresh();
+    }
+  }
 
   Future<HandoverPassData> _fetchPassData() async {
     final row = await widget.client
         .from('equipment_requests')
         .select(
-          'request_id, request_type, request_status, requested_start_date, '
+          'request_id, listing_id, request_type, request_status, requested_start_date, '
           'requested_end_date, equipment_transactions(transaction_status, '
           'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-          'agreed_rental_fee, service_fee, payment_status, paymongo_checkout_url), '
-          'equipment_listings(item_name)',
+          'agreed_rental_fee, deposit_amount, service_fee, payment_status, paymongo_checkout_url), '
+          'equipment_listings(item_name, pickup_location)',
         )
         .eq('request_id', _data.requestId)
         .single();
@@ -459,10 +504,19 @@ class _ResidentHandoverPassScreenState
       }
       await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       _changed = true;
+      _awaitingPaymongoReturn = true;
+    } on FunctionException catch (e) {
+      if (!mounted) return;
+      final detail = e.details is Map ? e.details['error']?.toString() : null;
+      setState(() {
+        _errorMessage = detail != null && detail.isNotEmpty
+            ? '$detail (HTTP ${e.status})'
+            : 'Could not open PayMongo GCash checkout (HTTP ${e.status}). Try again.';
+      });
     } catch (_) {
       if (!mounted) return;
       setState(() {
-        _errorMessage = 'Could not open PayMongo checkout. Ensure PayMongo is configured and try again.';
+        _errorMessage = 'Could not open PayMongo GCash checkout. Check your connection and try again.';
       });
     } finally {
       if (mounted) setState(() => _activeAction = null);
@@ -597,7 +651,9 @@ class _ResidentHandoverPassScreenState
         ('1. Request approved', 'Approved'),
       if (!data.isDeclined && !data.isCancelled && data.currentStep > 2)
         (
-          '2. In-person deposit confirmed',
+          data.paymentStatus == 'paid'
+              ? '2. PayMongo GCash deposit paid'
+              : '2. In-person deposit confirmed',
           data.depositConfirmedAt != null
               ? _formatTimestamp(context, data.depositConfirmedAt!)
               : 'Confirmed',
@@ -969,8 +1025,7 @@ class _ResidentHandoverPassScreenState
                                           ),
                                         ),
                                       ],
-                                      if (data.offerType == 'Rental' &&
-                                          data.agreedRentalFee != null) ...[
+                                      if (data.totalPayable != null) ...[
                                         const SizedBox(height: HulamSpace.sm),
                                         Container(
                                           width: double.infinity,
@@ -988,7 +1043,11 @@ class _ResidentHandoverPassScreenState
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                'Rental ${data.formattedAgreedFee!} + Platform fee ${data.formattedServiceFee} (5%, min ₱10)',
+                                                data.offerType == 'Rental' &&
+                                                        data.agreedRentalFee !=
+                                                            null
+                                                    ? 'Refundable deposit ${data.formattedDeposit} + Rental ${data.formattedAgreedFee!} + Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
+                                                    : 'Refundable security deposit ${data.formattedDeposit} (Free borrow · ₱0 rental fee)',
                                                 style: theme.textTheme.bodySmall
                                                     ?.copyWith(
                                                       color: colors
@@ -1179,7 +1238,7 @@ class _ResidentHandoverPassScreenState
                                         const SizedBox(width: HulamSpace.sm),
                                         Expanded(
                                           child: Text(
-                                            '3. Release item is locked until the owner confirms deposit receipt.',
+                                            '3. Release item is locked until the borrower settles the deposit via PayMongo GCash.',
                                             style: theme.textTheme.bodySmall
                                                 ?.copyWith(
                                                   color:

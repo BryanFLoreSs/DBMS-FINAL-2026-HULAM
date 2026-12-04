@@ -10,21 +10,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   testWidgets(
-    'owner sees locked release bridge until confirming deposit in Handover Pass',
+    'owner sees locked release bridge until PayMongo GCash deposit settles in Handover Pass',
     (tester) async {
-      final rpcCalls = <String>[];
       var depositConfirmed = false;
       final client = (await tester.runAsync(
         () async => SupabaseClient(
           'https://hulam.example.invalid',
           'sb_publishable_test',
           httpClient: MockClient((request) async {
-            if (request.url.path == '/rest/v1/rpc/advance_equipment_request') {
-              final body = jsonDecode(request.body) as Map<String, dynamic>;
-              rpcCalls.add(body['action'] as String);
-              depositConfirmed = true;
-              return _jsonResponse(request, {});
-            }
             if (request.url.path == '/rest/v1/equipment_requests') {
               return _jsonResponse(request, {
                 'request_id': 91,
@@ -35,6 +28,8 @@ void main() {
                 'equipment_transactions': [
                   {
                     'transaction_status': 'awaiting_release',
+                    'deposit_amount': 100,
+                    'payment_status': depositConfirmed ? 'paid' : 'unpaid',
                     'deposit_confirmed_at': depositConfirmed
                         ? '2026-11-24T14:00:00Z'
                         : null,
@@ -59,6 +54,8 @@ void main() {
         'equipment_transactions': [
           {
             'transaction_status': 'awaiting_release',
+            'deposit_amount': 100,
+            'payment_status': 'unpaid',
             'deposit_confirmed_at': null,
             'return_due_at': '2026-11-29T15:59:00Z',
           },
@@ -75,21 +72,23 @@ void main() {
         ),
       );
 
-      expect(find.text('Your turn · Step 2 of 4'), findsOneWidget);
+      expect(find.text('Waiting on borrower · Step 2 of 4'), findsOneWidget);
       expect(find.text('1. Request approved'), findsOneWidget);
+      expect(find.text('Confirm deposit received'), findsNothing);
       expect(
         find.text(
-          '3. Release item is locked until the owner confirms deposit receipt.',
+          '3. Release item is locked until the borrower settles the deposit via PayMongo GCash.',
         ),
         findsOneWidget,
       );
 
-      await tester.tap(
-        find.widgetWithText(FilledButton, 'Confirm deposit received'),
-      );
+      // Simulate PayMongo GCash webhook settling deposit, then owner refreshes.
+      depositConfirmed = true;
+      await tester.ensureVisible(find.text('Refresh handover status'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Refresh handover status'));
       await tester.pumpAndSettle();
 
-      expect(rpcCalls, ['confirm_deposit']);
       expect(find.text('Your turn · Step 3 of 4'), findsOneWidget);
       expect(find.text('Release item now'), findsOneWidget);
     },
@@ -149,17 +148,18 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Waiting (1)'), findsOneWidget);
+    expect(find.text('Your turn (1)'), findsOneWidget);
     expect(find.text('History (1)'), findsOneWidget);
 
-    await tester.tap(find.text('Waiting (1)'));
+    await tester.tap(find.text('Your turn (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Garden rake'), findsOneWidget);
     expect(find.text('Step ladder'), findsNothing);
 
     await tester.tap(find.text('Garden rake'));
     await tester.pumpAndSettle();
-    expect(find.text('Waiting on owner · Step 2 of 4'), findsOneWidget);
+    expect(find.text('Your turn · Step 2 of 4'), findsOneWidget);
+    expect(find.text('Pay ₱100 via GCash (PayMongo)'), findsOneWidget);
     expect(find.text('Refresh handover status'), findsOneWidget);
   });
 
@@ -335,7 +335,7 @@ void main() {
 
       expect(find.text('Refreshing…'), findsOneWidget);
       expect(find.text('Opening PayMongo GCash…'), findsNothing);
-      expect(find.text('Pay ₱420 via GCash (PayMongo)'), findsOneWidget);
+      expect(find.text('Pay ₱520 via GCash (PayMongo)'), findsOneWidget);
 
       await tester.pumpAndSettle();
       expect(find.text('GCash payment pending'), findsOneWidget);
@@ -419,7 +419,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('GCash payment failed — try again'), findsOneWidget);
-      expect(find.text('Pay ₱315 via GCash (PayMongo)'), findsOneWidget);
+      expect(find.text('Pay ₱415 via GCash (PayMongo)'), findsOneWidget);
     },
   );
 

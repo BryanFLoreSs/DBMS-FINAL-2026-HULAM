@@ -288,7 +288,7 @@ void main() {
 
       // PayMongo payment breakdown appears cleanly below counterpart/fee.
       expect(
-        find.text('Paid via PayMongo · Total ₱315 (incl. ₱15 fee)'),
+        find.text('Paid via PayMongo · Total ₱415 (incl. ₱15 fee)'),
         findsOneWidget,
       );
 
@@ -298,7 +298,7 @@ void main() {
       expect(find.text('Grass Cutter'), findsOneWidget);
       expect(find.text('Cordless Drill'), findsNothing);
       expect(
-        find.text('PayMongo due · Total ₱210 (incl. ₱10 fee)'),
+        find.text('PayMongo due · Total ₱310 (incl. ₱10 fee)'),
         findsOneWidget,
       );
 

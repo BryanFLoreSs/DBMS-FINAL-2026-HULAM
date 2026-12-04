@@ -42,7 +42,7 @@ void main() {
       }, isOwner: false);
 
       expect(smallRental.computedServiceFee, 10);
-      expect(smallRental.totalPayable, 110);
+      expect(smallRental.totalPayable, 210);
       expect(smallRental.canPayViaPaymongo, isTrue);
 
       final largerRental = HandoverPassData.fromRow({
@@ -57,6 +57,7 @@ void main() {
             'transaction_status': 'awaiting_release',
             'return_due_at': '2030-05-03T15:59:00Z',
             'agreed_rental_fee': 300,
+            'deposit_amount': 100,
             'service_fee': 15,
             'payment_status': 'paid',
           },
@@ -64,7 +65,7 @@ void main() {
       }, isOwner: false);
 
       expect(largerRental.computedServiceFee, 15);
-      expect(largerRental.totalPayable, 315);
+      expect(largerRental.totalPayable, 415);
       expect(largerRental.canPayViaPaymongo, isFalse);
 
       final freeBorrow = HandoverPassData.fromRow({
@@ -79,13 +80,15 @@ void main() {
             'transaction_status': 'awaiting_release',
             'return_due_at': '2030-05-01T15:59:00Z',
             'agreed_rental_fee': null,
-            'payment_status': 'waived',
+            'deposit_amount': 100,
+            'payment_status': 'unpaid',
           },
         ],
       }, isOwner: false);
 
       expect(freeBorrow.computedServiceFee, 0);
-      expect(freeBorrow.canPayViaPaymongo, isFalse);
+      expect(freeBorrow.totalPayable, 100);
+      expect(freeBorrow.canPayViaPaymongo, isTrue);
     },
   );
 

@@ -53,6 +53,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   num? _originalRate;
   String? _rateUnit;
   String? _rate;
+  num? _originalDeposit;
+  String? _deposit;
   String? _pickupLocation;
   String? _originalPickupLocation;
   String? _editingReviewOutcome;
@@ -109,7 +111,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         .from('equipment_listings')
         .select(
           'listing_id, category_id, item_name, description, pickup_location, '
-          'offer_type, listing_status, rental_rate, rate_unit',
+          'offer_type, listing_status, rental_rate, rate_unit, deposit_amount',
         )
         .eq('owner_id', profile['user_id'] as int)
         .order('item_name')
@@ -209,6 +211,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _originalRate = listing['rental_rate'] as num?;
       _rateUnit = listing['rate_unit'] as String?;
       _rate = _originalRate?.toString();
+      _originalDeposit = (listing['deposit_amount'] as num?) ?? 100;
+      _deposit = _originalDeposit?.toString();
       _editingReviewOutcome = listing['review_outcome'] as String?;
       _editingReviewNotes = listing['review_notes'] as String?;
       _saveError = null;
@@ -390,6 +394,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
     try {
       final rate = num.tryParse(_rate ?? '');
+      final deposit = num.tryParse(_deposit ?? '');
       final saved = await widget.client
           .from('equipment_listings')
           .update({
@@ -402,6 +407,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   : _pickupLocation!.trim(),
             if (_categoryId != _originalCategoryId) 'category_id': _categoryId,
             if (rate != null && rate != _originalRate) 'rental_rate': rate,
+            if (deposit != null && deposit != _originalDeposit)
+              'deposit_amount': deposit,
           })
           .eq('listing_id', id)
           .select('listing_id')
@@ -1081,6 +1088,30 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     onSaved: (value) => _rate = value!.trim(),
                   ),
                 ],
+                const SizedBox(height: HulamSpace.md),
+                TextFormField(
+                  initialValue: _deposit ?? '100',
+                  enabled: !_saving,
+                  decoration: const InputDecoration(
+                    labelText: 'Refundable deposit (₱)',
+                    prefixText: '₱ ',
+                    helperText: 'Paid via PayMongo GCash (min ₱100).',
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: (value) {
+                    final input = value?.trim() ?? '';
+                    final amount = num.tryParse(input);
+                    if (!RegExp(r'^\d{1,10}(\.\d{1,2})?$').hasMatch(input) ||
+                        amount == null ||
+                        amount < 100) {
+                      return 'Enter a deposit of at least ₱100.';
+                    }
+                    return null;
+                  },
+                  onSaved: (value) => _deposit = value!.trim(),
+                ),
                 if (_saveError case final error?) ...[
                   const SizedBox(height: HulamSpace.md),
                   _errorText(context, error),
