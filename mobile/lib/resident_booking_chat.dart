@@ -209,98 +209,72 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
     }
   }
 
+  static String _statusLabelForDirectRow(Map<String, dynamic> row) {
+    final txStatus = row['transaction_status'] as String?;
+    final reqStatus = (row['request_status'] as String?) ?? 'pending';
+    final dueAt = row['return_due_at'] as String?;
+    if (txStatus == 'released' &&
+        dueAt != null &&
+        DateTime.tryParse(dueAt)?.isBefore(DateTime.now()) == true) {
+      return 'Overdue';
+    }
+    return switch (txStatus) {
+      'awaiting_release' => 'Awaiting pickup',
+      'released' => 'Released',
+      'returned' => 'Returned',
+      _ => switch (reqStatus) {
+        'approved' => 'Approved',
+        'declined' => 'Declined',
+        'cancelled' => 'Cancelled',
+        _ => 'Pending',
+      },
+    };
+  }
+
   Future<List<ChatItemCardData>> _loadSwitchableItems() async {
-    final byId = <int, ChatItemCardData>{};
     final items = <ChatItemCardData>[];
-
-    final current = ChatItemCardData(
-      listingId: widget.listingId,
-      itemName: widget.itemTitle,
-      status: widget.bookingStatus ?? 'Active',
-      offer: widget.offerSummary ?? 'Current booking',
-      pickup: widget.pickupLocation,
-    );
-    if (current.listingId != null) {
-      byId[current.listingId!] = current;
-    }
-    items.add(current);
-
-    final today = DateTime.now().toIso8601String().substring(0, 10);
-    for (final mode in ['borrow', 'rent']) {
-      try {
-        final rows = await widget.client.rpc(
-          'search_equipment_listings',
-          params: {
-            'search_text': '',
-            'start_on': today,
-            'end_on': today,
-            'mode': mode,
-          },
-        );
-        if (rows is List) {
-          for (final raw in rows) {
-            if (raw is! Map) continue;
-            final id = (raw['listing_id'] as num?)?.toInt();
-            if (id == null || byId.containsKey(id)) continue;
-            final rate = raw['rental_rate'] as num?;
-            final offer = rate != null
-                ? 'Rent · ₱${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/day'
-                : 'Free borrow';
-            final card = ChatItemCardData(
-              listingId: id,
-              itemName: '${raw['item_name'] ?? 'Equipment'}',
-              status: 'Available',
-              offer: offer,
-              pickup: (raw['pickup_location'] as String?)?.trim(),
-            );
-            byId[id] = card;
-            items.add(card);
-          }
-        }
-      } catch (_) {}
-    }
-
     try {
-      final uid = widget.client.auth.currentUser?.id;
-      if (uid != null) {
-        final profile = await widget.client
-            .from('user_accounts')
-            .select('user_id')
-            .eq('auth_user_id', uid)
-            .maybeSingle();
-        final ownerId = profile?['user_id'] as int?;
-        if (ownerId != null) {
-          final owned = await widget.client
-              .from('equipment_listings')
-              .select(
-                'listing_id, item_name, offer_type, rental_rate, listing_status, pickup_location',
-              )
-              .eq('owner_id', ownerId)
-              .order('listing_id', ascending: false)
-              .limit(20);
-          for (final raw in owned) {
-            final id = (raw['listing_id'] as num?)?.toInt();
-            if (id == null || byId.containsKey(id)) continue;
-            final rate = raw['rental_rate'] as num?;
-            final offerType = '${raw['offer_type'] ?? 'borrow'}';
-            final offer = offerType == 'borrow' || rate == null
-                ? 'Free borrow'
-                : 'Rent · ₱${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/day';
-            final active = raw['listing_status'] != 'inactive';
-            final card = ChatItemCardData(
+      final rows = await widget.client.rpc(
+        'list_direct_booking_items',
+        params: {'target_request_id': widget.requestId},
+      );
+      if (rows is List) {
+        for (final raw in rows) {
+          if (raw is! Map) continue;
+          final row = Map<String, dynamic>.from(raw);
+          final id = (row['listing_id'] as num?)?.toInt();
+          final reqId = (row['request_id'] as num?)?.toInt();
+          final isRent = row['request_type'] == 'rent';
+          final fee = row['agreed_rental_fee'] as num?;
+          final offer = isRent && fee != null
+              ? 'Rental · ₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)} · #$reqId'
+              : '${isRent ? 'Rental' : 'Borrowing'} · #$reqId';
+          items.add(
+            ChatItemCardData(
               listingId: id,
-              itemName: '${raw['item_name'] ?? 'Equipment'}',
-              status: active ? 'Active' : 'Hidden',
+              itemName: '${row['item_name'] ?? 'Equipment'}',
+              status: _statusLabelForDirectRow(row),
               offer: offer,
-              pickup: (raw['pickup_location'] as String?)?.trim(),
-            );
-            byId[id] = card;
-            items.add(card);
-          }
+              pickup: (row['pickup_location'] as String?)?.trim(),
+            ),
+          );
         }
       }
-    } catch (_) {}
+    } catch (_) {
+      // Fallback to current booking item if RPC is unavailable.
+    }
 
+    if (items.isEmpty) {
+      items.add(
+        ChatItemCardData(
+          listingId: widget.listingId,
+          itemName: widget.itemTitle,
+          status: widget.bookingStatus ?? 'Active',
+          offer: widget.offerSummary ?? 'Current booking',
+          pickup: widget.pickupLocation,
+        ),
+      );
+    }
     return items;
   }
 
@@ -334,14 +308,14 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Switch or share an item',
+                      'Switch transaction item',
                       style: theme.textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Tap an item to share its photo and status in this chat for both of you.',
+                      'Only direct bookings between you and your neighbor are shown here.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),
