@@ -1,0 +1,35 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Profile, Appearance Theme & Session Persistence Flow
+tags:
+  - profile
+  - theme
+  - persistence
+---
+- launchApp
+- assertVisible: "Tools near you"
+
+# Open Profile tab and verify account & trust sections
+- tapOn: "Profile.*"
+- assertVisible: "Identity & Trust"
+- assertVisible: "Your Activity"
+
+# Scroll to Community & Account and toggle Dark mode
+- scroll
+- assertVisible: "Community & Account"
+- assertVisible: "Appearance.*"
+- tapOn: "Appearance.*"
+- tapOn: ".*Dark.*"
+- assertVisible: "Appearance\nDark mode"
+
+# Verify Explore renders in Dark mode, then restore Match device
+- tapOn: "Explore.*"
+- assertVisible: "Tools near you"
+- tapOn: "Profile.*"
+- scroll
+- tapOn: "Appearance.*"
+- tapOn: ".*Match device.*"
+- assertVisible: "Appearance\nMatch device"
+
+# Verify session persists across app restart
+- launchApp
+- assertVisible: "Tools near you"

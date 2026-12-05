@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'hulam_formatters.dart';
 import 'resident_app_bar.dart';
 import 'resident_dashboard.dart';
 import 'resident_handover_pass.dart';
@@ -22,6 +23,9 @@ class ResidentRequestHistory extends StatefulWidget {
     this.isVerified = true,
     this.hasIdDocument = true,
     this.onVerifyId,
+    this.onEmptyAction,
+    this.emptyActionLabel,
+    this.onActionCountChanged,
   });
 
   final SupabaseClient client;
@@ -34,6 +38,9 @@ class ResidentRequestHistory extends StatefulWidget {
   final bool isVerified;
   final bool hasIdDocument;
   final VoidCallback? onVerifyId;
+  final VoidCallback? onEmptyAction;
+  final String? emptyActionLabel;
+  final ValueChanged<int>? onActionCountChanged;
 
   @override
   State<ResidentRequestHistory> createState() => _ResidentRequestHistoryState();
@@ -47,6 +54,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   String _searchQuery = '';
   bool _declining = false;
   _ActivityQueueTab _tab = _ActivityQueueTab.all;
+  int? _lastReportedActionCount;
 
   bool get _isOwnerView => widget.allIncoming || widget.ownerListingId != null;
 
@@ -107,13 +115,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
 
     final query = widget.client
         .from('equipment_requests')
-        .select(
-          'request_id, listing_id, request_type, request_status, requested_start_date, '
-          'requested_end_date, equipment_transactions(transaction_status, '
-          'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-          'agreed_rental_fee, deposit_amount, service_fee, payment_status, paymongo_checkout_url), '
-          'equipment_listings(item_name, pickup_location)',
-        );
+        .select(kHandoverRequestSelect);
     final filtered = ownerListingId != null
         ? query.eq('listing_id', ownerListingId)
         : widget.allIncoming
@@ -129,6 +131,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         if (row['request_id'] is int) row['request_id'] as int,
     ];
     final namesByRequest = <int, String>{};
+    final ratingsByRequest = <int, Map<String, dynamic>>{};
     if (ids.isNotEmpty) {
       try {
         final names = await widget.client.rpc<PostgrestList>(
@@ -145,6 +148,20 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       } catch (_) {
         // Graceful fallback when an environment or test mock omits the RPC.
       }
+      try {
+        final ratings = await widget.client.rpc<PostgrestList>(
+          'booking_borrower_ratings',
+          params: {'target_request_ids': ids},
+        );
+        for (final entry in ratings) {
+          final reqId = entry['request_id'];
+          if (reqId is int) {
+            ratingsByRequest[reqId] = entry;
+          }
+        }
+      } catch (_) {
+        // Graceful fallback when an environment or test mock omits the RPC.
+      }
     }
 
     return [
@@ -153,6 +170,12 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
           ...Map<String, dynamic>.of(row),
           if (namesByRequest[row['request_id']] case final String name)
             'counterpart_name': name,
+          if (ratingsByRequest[row['request_id']]
+              case final Map<String, dynamic> rating) ...{
+            'borrower_avg_rating': rating['borrower_avg_rating'],
+            'borrower_rating_count': rating['borrower_rating_count'],
+            'booking_rating': rating['booking_rating'],
+          },
         },
     ];
   }
@@ -393,6 +416,13 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   });
 
             final yourTurnCount = allItems.where((i) => i.isYourTurn).length;
+            if (widget.onActionCountChanged != null &&
+                _lastReportedActionCount != yourTurnCount) {
+              _lastReportedActionCount = yourTurnCount;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) widget.onActionCountChanged?.call(yourTurnCount);
+              });
+            }
             final waitingCount = allItems
                 .where((i) => !i.isHistory && !i.isYourTurn)
                 .length;
@@ -533,12 +563,12 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                             ? 'No requests match "${_searchQuery.trim()}".'
                             : 'No requests in this view.',
                         actionLabel: allItems.isEmpty
-                            ? null
+                            ? widget.emptyActionLabel
                             : (hasSearch
                                   ? 'Clear search and filters'
                                   : 'Show all'),
                         onAction: allItems.isEmpty
-                            ? null
+                            ? widget.onEmptyAction
                             : () {
                                 _search.clear();
                                 setState(() {
@@ -654,8 +684,10 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(HulamRadius.lg),
         side: BorderSide(
-          color: borderColor,
-          width: (item.isOverdue || item.isYourTurn) ? 1.5 : 1,
+          color: item.isOverdue
+              ? borderColor
+              : colors.outlineVariant.withValues(alpha: 0.7),
+          width: 1,
         ),
       ),
       child: InkWell(
@@ -663,10 +695,10 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Field Pass Top Turn Strip
+            // Subtle semantic status header strip
             Container(
               width: double.infinity,
-              color: stripBg,
+              color: stripBg.withValues(alpha: 0.65),
               padding: const EdgeInsets.symmetric(
                 horizontal: HulamSpace.lg,
                 vertical: HulamSpace.sm,
@@ -749,15 +781,31 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   if (item.counterpartLabel != null ||
                       item.formattedAgreedFee != null) ...[
                     const SizedBox(height: 2),
-                    Text(
-                      [
-                        ?item.counterpartLabel,
-                        ?item.formattedAgreedFee,
-                      ].join(' · '),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
+                    Wrap(
+                      spacing: HulamSpace.xs,
+                      runSpacing: 2,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(
+                          [
+                            ?item.counterpartLabel,
+                            ?item.formattedAgreedFee,
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        if (item.isOwner &&
+                            item.formattedBorrowerRating != null)
+                          Text(
+                            item.formattedBorrowerRating!,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: const Color(0xffb45309),
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                   if (paymentSummary != null) ...[
@@ -792,14 +840,6 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: HulamSpace.md),
-                  HulamNotchMeter(
-                    currentStep: item.currentStep,
-                    isOverdue: item.isOverdue,
-                    isDeclined: item.isDeclined,
-                    isCancelled: item.isCancelled,
-                    height: 5,
                   ),
                   if (item.returnDueAt case final String due) ...[
                     const SizedBox(height: HulamSpace.sm),
@@ -948,11 +988,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 children: [
                   Expanded(
                     child: Text(
-                      item.isAwaitingDeposit
-                          ? 'Step 2 of 4 · Deposit unlocks Release'
-                          : item.isHistory
-                          ? 'View handover record'
-                          : 'Open Handover Pass',
+                      item.nextActionHint,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: item.isOverdue ? dangerFg : colors.primary,
                         fontWeight: FontWeight.w600,
@@ -1001,7 +1037,7 @@ class _QueueFilterBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    Widget chip(_ActivityQueueTab tab, String label) {
+    Widget chip(_ActivityQueueTab tab, String label, {bool isEmpty = false}) {
       final active = selected == tab;
       return ChoiceChip(
         label: Text(label),
@@ -1011,11 +1047,15 @@ class _QueueFilterBar extends StatelessWidget {
         onSelected: (_) => onChanged(tab),
         selectedColor: colors.primary,
         side: BorderSide(
-          color: active ? colors.primary : colors.outlineVariant,
+          color: active
+              ? colors.primary
+              : colors.outlineVariant.withValues(alpha: isEmpty ? 0.5 : 0.9),
         ),
         labelStyle: theme.textTheme.labelMedium?.copyWith(
-          color: active ? colors.onPrimary : colors.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
+          color: active
+              ? colors.onPrimary
+              : colors.onSurfaceVariant.withValues(alpha: isEmpty ? 0.65 : 1),
+          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
         ),
       );
     }
@@ -1027,9 +1067,17 @@ class _QueueFilterBar extends StatelessWidget {
         children: [
           chip(_ActivityQueueTab.all, 'All ($allCount)'),
           const SizedBox(width: HulamSpace.sm),
-          chip(_ActivityQueueTab.yourTurn, 'Your turn ($yourTurnCount)'),
+          chip(
+            _ActivityQueueTab.yourTurn,
+            'Action needed ($yourTurnCount)',
+            isEmpty: yourTurnCount == 0,
+          ),
           const SizedBox(width: HulamSpace.sm),
-          chip(_ActivityQueueTab.waiting, 'Waiting ($waitingCount)'),
+          chip(
+            _ActivityQueueTab.waiting,
+            'Waiting ($waitingCount)',
+            isEmpty: waitingCount == 0,
+          ),
           if (overdueCount > 0 || selected == _ActivityQueueTab.overdue) ...[
             const SizedBox(width: HulamSpace.sm),
             chip(_ActivityQueueTab.overdue, 'Overdue ($overdueCount)'),
@@ -1040,7 +1088,11 @@ class _QueueFilterBar extends StatelessWidget {
             chip(_ActivityQueueTab.unpaid, 'Pay due ($unpaidCount)'),
           ],
           const SizedBox(width: HulamSpace.sm),
-          chip(_ActivityQueueTab.history, 'History ($historyCount)'),
+          chip(
+            _ActivityQueueTab.history,
+            'History ($historyCount)',
+            isEmpty: historyCount == 0,
+          ),
         ],
       ),
     );

@@ -65,8 +65,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   bool _togglingStatus = false;
   int _tabIndex = 0; // 0 = Explore, 1 = Requests, 2 = Inbox, 3 = My listings
   final Set<int> _visitedTabs = {0};
+  int _requestsActionCount = 0;
+  int _inboxActionCount = 0;
   int _requestsRefresh = 0;
   int _inboxRefresh = 0;
+  int _profileRefresh = 0;
   String _editingStatus = 'active';
   String? _blockError;
 
@@ -83,6 +86,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         if (!alreadyVisited || forceRefresh || _listings == null) {
           _listings = _load();
         }
+      } else if (index == 4 && (alreadyVisited || forceRefresh)) {
+        _profileRefresh++;
       }
     });
   }
@@ -185,16 +190,6 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       ),
     );
   }
-
-  Widget _signOutButton(BuildContext context) => TextButton(
-    onPressed: widget.signingOut || _saving || _removingBlock || _togglingStatus
-        ? null
-        : widget.onSignOut,
-    style: TextButton.styleFrom(
-      foregroundColor: Theme.of(context).colorScheme.onSurfaceVariant,
-    ),
-    child: Text(widget.signingOut ? 'Signing out…' : 'Sign out'),
-  );
 
   void _edit(Map<String, dynamic> listing) {
     setState(() {
@@ -472,7 +467,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       );
     }
 
-    final actions = [_signOutButton(context)];
+    final colors = Theme.of(context).colorScheme;
+    const actions = <Widget>[];
     return Scaffold(
       body: Stack(
         children: [
@@ -508,6 +504,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                         isVerified: widget.verificationStatus == 'verified',
                         hasIdDocument: widget.hasIdDocument,
                         onVerifyId: widget.onOpenVerification,
+                        emptyActionLabel: 'Browse tools',
+                        onEmptyAction: () => _selectTab(0),
+                        onActionCountChanged: (count) =>
+                            setState(() => _requestsActionCount = count),
                       )
                     else
                       const SizedBox.shrink(),
@@ -521,6 +521,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                         isVerified: widget.verificationStatus == 'verified',
                         hasIdDocument: widget.hasIdDocument,
                         onVerifyId: widget.onOpenVerification,
+                        emptyActionLabel: 'View my listings',
+                        onEmptyAction: () => _selectTab(3),
+                        onActionCountChanged: (count) =>
+                            setState(() => _inboxActionCount = count),
                       )
                     else
                       const SizedBox.shrink(),
@@ -560,6 +564,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                         onNavigateTab: _selectTab,
                         onOpenVerification: widget.onOpenVerification,
                         onRefreshVerification: widget.onRefreshVerification,
+                        refreshToken: _profileRefresh,
                         appBarActions: actions,
                       )
                     else
@@ -578,36 +583,64 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tabIndex,
-        onDestinationSelected: _selectTab,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.search_outlined),
-            selectedIcon: Icon(Icons.search),
-            label: 'Explore',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Requests',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.inbox_outlined),
-            selectedIcon: Icon(Icons.inbox),
-            label: 'Inbox',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.handyman_outlined),
-            selectedIcon: Icon(Icons.handyman),
-            label: 'My listings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profile',
-          ),
-        ],
+      bottomNavigationBar: ResidentBarSurface(
+        child: NavigationBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          selectedIndex: _tabIndex,
+          onDestinationSelected: _selectTab,
+          destinations: [
+            const NavigationDestination(
+              icon: Icon(Icons.explore_outlined),
+              selectedIcon: Icon(Icons.explore_rounded),
+              label: 'Explore',
+            ),
+            NavigationDestination(
+              icon: Badge.count(
+                count: _requestsActionCount,
+                isLabelVisible: _requestsActionCount > 0,
+                backgroundColor: colors.tertiary,
+                textColor: colors.onTertiary,
+                child: const Icon(Icons.receipt_long_outlined),
+              ),
+              selectedIcon: Badge.count(
+                count: _requestsActionCount,
+                isLabelVisible: _requestsActionCount > 0,
+                backgroundColor: colors.tertiary,
+                textColor: colors.onTertiary,
+                child: const Icon(Icons.receipt_long_rounded),
+              ),
+              label: 'Requests',
+            ),
+            NavigationDestination(
+              icon: Badge.count(
+                count: _inboxActionCount,
+                isLabelVisible: _inboxActionCount > 0,
+                backgroundColor: colors.tertiary,
+                textColor: colors.onTertiary,
+                child: const Icon(Icons.inbox_outlined),
+              ),
+              selectedIcon: Badge.count(
+                count: _inboxActionCount,
+                isLabelVisible: _inboxActionCount > 0,
+                backgroundColor: colors.tertiary,
+                textColor: colors.onTertiary,
+                child: const Icon(Icons.inbox_rounded),
+              ),
+              label: 'Inbox',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.handyman_outlined),
+              selectedIcon: Icon(Icons.handyman_rounded),
+              label: 'My listings',
+            ),
+            const NavigationDestination(
+              icon: Icon(Icons.person_outline_rounded),
+              selectedIcon: Icon(Icons.person_rounded),
+              label: 'Profile',
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -718,31 +751,23 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (listings != null && listings.isNotEmpty) ...[
-          Row(
-            children: [
-              Expanded(
-                child: _StatusCountTile(
-                  label: 'Live now',
-                  count: liveCount,
-                  tone: HulamTone.success,
-                ),
+          HulamMetricRow(
+            items: [
+              HulamMetricItem(
+                label: 'Live now',
+                value: '$liveCount',
+                valueColor: HulamStatusColors.of(context)
+                    .foreground[HulamTone.success],
               ),
-              const SizedBox(width: HulamSpace.sm),
-              Expanded(
-                child: _StatusCountTile(
-                  label: 'In review',
-                  count: pendingCount,
-                  tone: HulamTone.attention,
-                ),
+              HulamMetricItem(
+                label: 'In review',
+                value: '$pendingCount',
+                valueColor: pendingCount > 0
+                    ? HulamStatusColors.of(context)
+                          .foreground[HulamTone.attention]
+                    : null,
               ),
-              const SizedBox(width: HulamSpace.sm),
-              Expanded(
-                child: _StatusCountTile(
-                  label: 'Hidden',
-                  count: hiddenCount,
-                  tone: HulamTone.neutral,
-                ),
-              ),
+              HulamMetricItem(label: 'Hidden', value: '$hiddenCount'),
             ],
           ),
           const SizedBox(height: HulamSpace.sm),
@@ -1438,59 +1463,6 @@ class _ProfileUnavailable implements Exception {
   const _ProfileUnavailable();
 }
 
-class _StatusCountTile extends StatelessWidget {
-  const _StatusCountTile({
-    required this.label,
-    required this.count,
-    required this.tone,
-  });
-
-  final String label;
-  final int count;
-  final HulamTone tone;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final status = HulamStatusColors.of(context);
-    final foreground = status.foreground[tone]!;
-    final background = status.background[tone]!;
-    return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: HulamSpace.md,
-        vertical: HulamSpace.sm + 2,
-      ),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(HulamRadius.md),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '$count',
-            style: theme.textTheme.titleLarge?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w800,
-              height: 1.1,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: foreground,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 class _ListingCard extends StatelessWidget {
   const _ListingCard({
     required this.listing,
@@ -1504,13 +1476,16 @@ class _ListingCard extends StatelessWidget {
 
   String get _offerLabel {
     final rate = listing['rental_rate'];
+    final deposit = (listing['deposit_amount'] as num?) ?? 100;
+    final depStr =
+        '₱${deposit.toStringAsFixed(deposit % 1 == 0 ? 0 : 2)} deposit';
     final rent = rate == null
         ? null
         : '₱${(rate as num).toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/${listing['rate_unit'] ?? 'day'}';
     return switch (listing['offer_type']) {
-      'rent' => '$rent · Rent',
-      'both' => '$rent · Borrow or rent',
-      _ => 'Free to borrow',
+      'rent' => '$rent · Rent · $depStr',
+      'both' => '$rent · Borrow or rent · $depStr',
+      _ => 'Free to borrow · $depStr',
     };
   }
 

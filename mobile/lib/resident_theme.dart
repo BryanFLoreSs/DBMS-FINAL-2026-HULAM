@@ -1,7 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+const _themeModePrefKey = 'hulam_theme_mode';
+
+/// App-wide light/dark/system theme preference controlled from Profile.
+final ValueNotifier<ThemeMode> hulamThemeMode = ValueNotifier<ThemeMode>(
+  ThemeMode.system,
+);
+
+/// Loads the persisted [ThemeMode] preference on app startup.
+Future<void> loadHulamThemeMode() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_themeModePrefKey);
+    hulamThemeMode.value = switch (saved) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+  } catch (_) {
+    // Ignore when platform channels are unavailable (e.g. headless tests).
+  }
+}
+
+/// Updates and persists the app-wide [ThemeMode] preference.
+Future<void> setHulamThemeMode(ThemeMode mode) async {
+  hulamThemeMode.value = mode;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_themeModePrefKey, mode.name);
+  } catch (_) {
+    // Ignore when platform channels are unavailable (e.g. headless tests).
+  }
+}
 
 /// HULAM brand green. The logo always uses it, in light and dark mode.
 const forest = Color(0xff193e31);
+
+/// Deep pressed forest shade for brand headers and pressed states.
+const forestDeep = Color(0xff112b22);
+
+/// Refined emerald highlight for positive KPIs and active accents.
+const hulamEmeraldLight = Color(0xff0f7656);
+const hulamEmeraldDark = Color(0xff6ee7b7);
+
+/// Warm terracotta/amber accent for focus, urgency, and conversion callouts.
+const hulamAccentLight = Color(0xffc8551e);
+const hulamAccentDark = Color(0xfff4a26b);
 
 /// Spacing scale on a 4-point grid. Use these instead of raw numbers.
 abstract final class HulamSpace {
@@ -13,24 +58,24 @@ abstract final class HulamSpace {
   static const xxl = 32.0;
 }
 
-/// Corner radius scale.
+/// Corner radius scale — disciplined, hardware-native geometry.
 abstract final class HulamRadius {
-  static const sm = 10.0;
-  static const md = 16.0;
-  static const lg = 20.0;
-  static const xl = 28.0;
+  static const sm = 8.0;
+  static const md = 10.0;
+  static const lg = 14.0;
+  static const xl = 20.0;
   static const pill = 999.0;
 }
 
-/// Soft ambient shadows for elevated surfaces and floating controls.
+/// Crisp, grounded elevation shadows without wide SaaS glow.
 abstract final class HulamShadows {
   static List<BoxShadow> card(ColorScheme colors) =>
       colors.brightness == Brightness.light
       ? [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.05),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: colors.onSurface.withValues(alpha: 0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
           ),
         ]
       : const [];
@@ -39,9 +84,26 @@ abstract final class HulamShadows {
       colors.brightness == Brightness.light
       ? [
           BoxShadow(
-            color: colors.shadow.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+            color: colors.onSurface.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ]
+      : [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.32),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ];
+
+  static List<BoxShadow> bottomBar(ColorScheme colors) =>
+      colors.brightness == Brightness.light
+      ? [
+          BoxShadow(
+            color: colors.onSurface.withValues(alpha: 0.04),
+            blurRadius: 8,
+            offset: const Offset(0, -2),
           ),
         ]
       : const [];
@@ -82,35 +144,35 @@ class HulamStatusColors extends ThemeExtension<HulamStatusColors> {
 
   static const light = HulamStatusColors(
     foreground: {
-      HulamTone.neutral: Color(0xff4e5a52),
-      HulamTone.success: Color(0xff1e6b3f),
-      HulamTone.attention: Color(0xff7a4206),
-      HulamTone.danger: Color(0xff9b2c1e),
-      HulamTone.info: Color(0xff1f4e7a),
+      HulamTone.neutral: Color(0xff4b5a52),
+      HulamTone.success: Color(0xff16653a),
+      HulamTone.attention: Color(0xff8a4604),
+      HulamTone.danger: Color(0xff9e281b),
+      HulamTone.info: Color(0xff1b4f7d),
     },
     background: {
-      HulamTone.neutral: Color(0xffecefec),
-      HulamTone.success: Color(0xffddf1e3),
-      HulamTone.attention: Color(0xfffdebcf),
-      HulamTone.danger: Color(0xfffbe4df),
-      HulamTone.info: Color(0xffe1ecf7),
+      HulamTone.neutral: Color(0xffeaefea),
+      HulamTone.success: Color(0xffdcf4e4),
+      HulamTone.attention: Color(0xfffeecd0),
+      HulamTone.danger: Color(0xfffce4df),
+      HulamTone.info: Color(0xffe0eef9),
     },
   );
 
   static const dark = HulamStatusColors(
     foreground: {
-      HulamTone.neutral: Color(0xffc3cec7),
-      HulamTone.success: Color(0xff9fddb4),
-      HulamTone.attention: Color(0xfff6c784),
-      HulamTone.danger: Color(0xfff4b3a7),
-      HulamTone.info: Color(0xffa9cbf0),
+      HulamTone.neutral: Color(0xffc0cdc5),
+      HulamTone.success: Color(0xff8ee0ae),
+      HulamTone.attention: Color(0xfff7c97e),
+      HulamTone.danger: Color(0xfff5b1a4),
+      HulamTone.info: Color(0xffa3caf2),
     },
     background: {
-      HulamTone.neutral: Color(0xff26302b),
-      HulamTone.success: Color(0xff173a26),
-      HulamTone.attention: Color(0xff3d2a0c),
+      HulamTone.neutral: Color(0xff232e28),
+      HulamTone.success: Color(0xff153825),
+      HulamTone.attention: Color(0xff3b290b),
       HulamTone.danger: Color(0xff4a1c15),
-      HulamTone.info: Color(0xff152c44),
+      HulamTone.info: Color(0xff142c44),
     },
   );
 
@@ -147,67 +209,67 @@ const _lightScheme = ColorScheme(
   brightness: Brightness.light,
   primary: forest,
   onPrimary: Colors.white,
-  primaryContainer: Color(0xffd6e8dc),
-  onPrimaryContainer: Color(0xff0e2a1f),
-  secondary: Color(0xff4e6356),
+  primaryContainer: Color(0xffd6eadf),
+  onPrimaryContainer: Color(0xff0c291e),
+  secondary: Color(0xff466153),
   onSecondary: Colors.white,
-  secondaryContainer: Color(0xffe4ece6),
-  onSecondaryContainer: Color(0xff18231d),
-  tertiary: Color(0xff7a4206),
+  secondaryContainer: Color(0xffe4efe8),
+  onSecondaryContainer: Color(0xff121c17),
+  tertiary: hulamAccentLight,
   onTertiary: Colors.white,
-  tertiaryContainer: Color(0xfffdebcf),
-  onTertiaryContainer: Color(0xff3d2203),
-  error: Color(0xff9b2c1e),
+  tertiaryContainer: Color(0xfffef0e6),
+  onTertiaryContainer: Color(0xff522108),
+  error: Color(0xff9e281b),
   onError: Colors.white,
-  errorContainer: Color(0xfffbe4df),
+  errorContainer: Color(0xfffce4df),
   onErrorContainer: Color(0xff4a1209),
   surface: Colors.white,
-  onSurface: Color(0xff18231d),
-  onSurfaceVariant: Color(0xff4e5a52),
+  onSurface: Color(0xff121c17),
+  onSurfaceVariant: Color(0xff4b5a52),
   surfaceContainerLowest: Colors.white,
-  surfaceContainerLow: Color(0xfff5f7f4),
-  surfaceContainer: Color(0xffeff2ee),
-  surfaceContainerHigh: Color(0xffe9ede9),
-  surfaceContainerHighest: Color(0xffe3e8e4),
-  outline: Color(0xff7d8d83),
-  outlineVariant: Color(0xffd9e0db),
-  inverseSurface: Color(0xff2b3530),
-  onInverseSurface: Color(0xffeef3ef),
-  inversePrimary: Color(0xff8ccba6),
+  surfaceContainerLow: Color(0xfff2f5f2),
+  surfaceContainer: Color(0xffedf2ee),
+  surfaceContainerHigh: Color(0xffe6ede8),
+  surfaceContainerHighest: Color(0xffdfe8e2),
+  outline: Color(0xff7c8d83),
+  outlineVariant: Color(0xffdbe3de),
+  inverseSurface: Color(0xff1e2a24),
+  onInverseSurface: Color(0xffedf4ef),
+  inversePrimary: Color(0xff86cfa6),
   shadow: Colors.black,
   scrim: Colors.black,
 );
 
 const _darkScheme = ColorScheme(
   brightness: Brightness.dark,
-  primary: Color(0xff8ccba6),
-  onPrimary: Color(0xff06291a),
-  primaryContainer: Color(0xff1f3b2e),
-  onPrimaryContainer: Color(0xffcfebd9),
-  secondary: Color(0xffb3c8ba),
-  onSecondary: Color(0xff1d3026),
-  secondaryContainer: Color(0xff2a3730),
-  onSecondaryContainer: Color(0xffdbe7df),
-  tertiary: Color(0xfff6c784),
-  onTertiary: Color(0xff3d2a0c),
-  tertiaryContainer: Color(0xff3d2a0c),
-  onTertiaryContainer: Color(0xfffde3bd),
-  error: Color(0xfff4b3a7),
+  primary: Color(0xff86cfa6),
+  onPrimary: Color(0xff062517),
+  primaryContainer: Color(0xff1b382b),
+  onPrimaryContainer: Color(0xffd3f0df),
+  secondary: Color(0xffb1c9ba),
+  onSecondary: Color(0xff182c22),
+  secondaryContainer: Color(0xff23332b),
+  onSecondaryContainer: Color(0xffdde9e1),
+  tertiary: hulamAccentDark,
+  onTertiary: Color(0xff3b1a07),
+  tertiaryContainer: Color(0xff3b2214),
+  onTertiaryContainer: Color(0xfffde6d6),
+  error: Color(0xfff5b1a4),
   onError: Color(0xff4a1c15),
   errorContainer: Color(0xff4a1c15),
   onErrorContainer: Color(0xfffbdcd5),
-  surface: Color(0xff18211d),
-  onSurface: Color(0xffe3eae5),
-  onSurfaceVariant: Color(0xffa7b5ac),
-  surfaceContainerLowest: Color(0xff0b110e),
-  surfaceContainerLow: Color(0xff0f1613),
-  surfaceContainer: Color(0xff1c2621),
-  surfaceContainerHigh: Color(0xff222d28),
-  surfaceContainerHighest: Color(0xff2a3530),
-  outline: Color(0xff6e8077),
-  outlineVariant: Color(0xff2f3b35),
-  inverseSurface: Color(0xffe3eae5),
-  onInverseSurface: Color(0xff1c2621),
+  surface: Color(0xff131d19),
+  onSurface: Color(0xffe8efea),
+  onSurfaceVariant: Color(0xff9eb0a5),
+  surfaceContainerLowest: Color(0xff080d0b),
+  surfaceContainerLow: Color(0xff0b120f),
+  surfaceContainer: Color(0xff1a2621),
+  surfaceContainerHigh: Color(0xff202e28),
+  surfaceContainerHighest: Color(0xff283730),
+  outline: Color(0xff687c71),
+  outlineVariant: Color(0xff25332c),
+  inverseSurface: Color(0xffe8efea),
+  onInverseSurface: Color(0xff131d19),
   inversePrimary: forest,
   shadow: Colors.black,
   scrim: Colors.black,
@@ -331,7 +393,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       margin: const EdgeInsets.symmetric(vertical: HulamSpace.xs + 2),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(HulamRadius.lg),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
       ),
     ),
     listTileTheme: const ListTileThemeData(
@@ -346,20 +408,47 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
       surfaceTintColor: Colors.transparent,
       indicatorColor: colors.primaryContainer,
       indicatorShape: const StadiumBorder(),
-      height: 70,
-      labelTextStyle: WidgetStatePropertyAll(
-        baseLabel.copyWith(
-          color: ink,
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
+      height: 64,
+      labelPadding: const EdgeInsets.only(top: 2),
+      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => baseLabel.copyWith(
+          color: states.contains(WidgetState.selected)
+              ? colors.primary
+              : colors.onSurfaceVariant,
+          fontSize: 11,
+          height: 1.15,
+          letterSpacing: -0.1,
+          overflow: TextOverflow.ellipsis,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
         (states) => IconThemeData(
+          size: 22,
           color: states.contains(WidgetState.selected)
               ? colors.onPrimaryContainer
               : colors.onSurfaceVariant,
         ),
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(HulamRadius.xl),
+        ),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        side: BorderSide(color: colors.outlineVariant),
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
@@ -429,6 +518,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     inputDecorationTheme: InputDecorationThemeData(
       filled: true,
       fillColor: colors.surface,
+      errorMaxLines: 2,
       contentPadding: const EdgeInsets.symmetric(
         horizontal: HulamSpace.lg,
         vertical: HulamSpace.md + 2,

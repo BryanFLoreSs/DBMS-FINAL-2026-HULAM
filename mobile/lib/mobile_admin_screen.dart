@@ -285,7 +285,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
             .select(
               'transaction_id, transaction_status, deposit_confirmed_at, '
               'return_due_at, released_at, returned_at, agreed_rental_fee, '
-              'service_fee, payment_method, payment_status, paid_at, '
+              'deposit_amount, service_fee, payment_method, payment_status, paid_at, '
               'equipment_requests(requested_start_date, requested_end_date, '
               'request_type, requester:user_accounts(full_name), '
               'equipment_listings(item_name, owner:user_accounts(full_name)))',
@@ -544,6 +544,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     final returnedAt = row['returned_at'] as String?;
     final fee = num.tryParse('${row['service_fee'] ?? 0}') ?? 0;
     final rent = num.tryParse('${row['agreed_rental_fee'] ?? ''}');
+    final deposit = num.tryParse('${row['deposit_amount'] ?? ''}');
     final payLabel = _paymentLabel(row['payment_status'] as String?);
     final (txLabel, txTone) = _transactionBadge(row);
 
@@ -626,8 +627,8 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                 ),
                 child: Text(
                   rent != null
-                      ? 'Rent ${_peso(rent)} · Maintainer fee ${_peso(fee)} · $payLabel'
-                      : 'Free borrow · $payLabel',
+                      ? 'Deposit ${_peso(deposit ?? 100)} · Rent ${_peso(rent)} · Maintainer fee ${_peso(fee)} · $payLabel'
+                      : 'Deposit ${_peso(deposit ?? 100)} (Free borrow) · $payLabel',
                   style: theme.textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
@@ -1143,35 +1144,39 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                 ),
               ),
       ),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: (index) {
-          if (index == _tab) return;
-          _search.clear();
-          setState(() {
-            _searchQuery = '';
-            _tab = index;
-          });
-          _load();
-        },
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Listings',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Transactions',
-          ),
-          if (_isSystemAdmin)
+      bottomNavigationBar: ResidentBarSurface(
+        child: NavigationBar(
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          selectedIndex: _tab,
+          onDestinationSelected: (index) {
+            if (index == _tab) return;
+            _search.clear();
+            setState(() {
+              _searchQuery = '';
+              _tab = index;
+            });
+            _load();
+          },
+          destinations: [
             const NavigationDestination(
-              icon: Icon(Icons.verified_user_outlined),
-              selectedIcon: Icon(Icons.verified_user),
-              label: 'Accounts',
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2_rounded),
+              label: 'Listings',
             ),
-        ],
+            const NavigationDestination(
+              icon: Icon(Icons.receipt_long_outlined),
+              selectedIcon: Icon(Icons.receipt_long_rounded),
+              label: 'Transactions',
+            ),
+            if (_isSystemAdmin)
+              const NavigationDestination(
+                icon: Icon(Icons.verified_user_outlined),
+                selectedIcon: Icon(Icons.verified_user_rounded),
+                label: 'Accounts',
+              ),
+          ],
+        ),
       ),
     );
   }

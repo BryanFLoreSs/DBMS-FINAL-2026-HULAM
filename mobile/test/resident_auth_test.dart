@@ -40,10 +40,11 @@ void main() {
       find.widgetWithText(TextFormField, 'Email'),
       'resident@example.invalid',
     );
-    await tester.tap(find.text('Send reset link'));
+    await tester.tap(find.text('Send reset code'));
     await tester.pumpAndSettle();
     expect(emails, ['resident@example.invalid']);
-    expect(find.textContaining('open the reset link'), findsOneWidget);
+    expect(find.textContaining('verification code'), findsWidgets);
+    expect(find.text('Verify code'), findsOneWidget);
   });
 
   testWidgets('invalid credentials show an error and allow retrying', (
@@ -187,13 +188,15 @@ void main() {
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Password'),
-        'test-password',
+        'StrongPass1!',
       );
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Confirm password'),
         'wrong-password',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+      final nextButton = find.widgetWithText(FilledButton, 'Next');
+      await tester.ensureVisible(nextButton);
+      await tester.tap(nextButton);
       await tester.pumpAndSettle();
       expect(find.text('Passwords do not match.'), findsOneWidget);
       expect(requests, isEmpty);
@@ -201,9 +204,10 @@ void main() {
       // Matching confirm password submits signup and advances to Step 2 (OTP).
       await tester.enterText(
         find.widgetWithText(TextFormField, 'Confirm password'),
-        'test-password',
+        'StrongPass1!',
       );
-      await tester.tap(find.widgetWithText(FilledButton, 'Next'));
+      await tester.ensureVisible(nextButton);
+      await tester.tap(nextButton);
       await tester.pumpAndSettle();
 
       expect(requests.single.url.path, '/auth/v1/signup');
@@ -325,11 +329,11 @@ void main() {
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Password'),
-      'test-password',
+      'StrongPass1!',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Confirm password'),
-      'test-password',
+      'StrongPass1!',
     );
     final nextButton = find.widgetWithText(FilledButton, 'Next');
     await tester.ensureVisible(nextButton);
@@ -384,11 +388,11 @@ void main() {
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Password'),
-      'test-password',
+      'StrongPass1!',
     );
     await tester.enterText(
       find.widgetWithText(TextFormField, 'Confirm password'),
-      'test-password',
+      'StrongPass1!',
     );
     final nextButton = find.widgetWithText(FilledButton, 'Next');
     await tester.ensureVisible(nextButton);
@@ -643,6 +647,110 @@ void main() {
       expect(facebookRect.height, greaterThanOrEqualTo(48));
       expect(facebookRect.top, greaterThan(googleRect.bottom));
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'signup password strength bar stays visible, turns red on weak or name/email patterns, and turns green when strong',
+    (tester) async {
+      final requests = <http.Request>[];
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            requests.add(request);
+            return http.Response('{}', 500, request: request);
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: AuthScreen(
+            auth: client.auth,
+            session: null,
+            sessionError: false,
+          ),
+        ),
+      );
+      await tester.tap(find.text('Create an account'));
+      await tester.pumpAndSettle();
+
+      // Always visible before typing, with requirements shown upfront.
+      final barFinder = find.byKey(const ValueKey('password_strength_bar'));
+      expect(barFinder, findsOneWidget);
+      expect(find.text('Password strength'), findsOneWidget);
+      expect(find.text('At least 8 characters'), findsOneWidget);
+      expect(find.text('At least one capital letter (A–Z)'), findsOneWidget);
+      expect(find.text('Number (0–9)'), findsOneWidget);
+      expect(find.text('Valid symbol like ( ) ! @ # \$'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Full name'),
+        'Bryan Flores',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Email'),
+        'bryan.flores@example.invalid',
+      );
+
+      // Weak password turns the progress bar red and blocks submission.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'),
+        'weak',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Weak'), findsOneWidget);
+      final weakBar = tester.widget<LinearProgressIndicator>(barFinder);
+      expect(
+        weakBar.color,
+        HulamStatusColors.light.foreground[HulamTone.danger],
+      );
+
+      // Password containing a name or email pattern turns red with clear warning.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'),
+        'Bryan123!',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Confirm password'),
+        'Bryan123!',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Avoid email or name'), findsOneWidget);
+      expect(
+        find.text(
+          'Do not include your name or email address in your password.',
+        ),
+        findsAtLeastNWidgets(1),
+      );
+      final personalBar = tester.widget<LinearProgressIndicator>(barFinder);
+      expect(
+        personalBar.color,
+        HulamStatusColors.light.foreground[HulamTone.danger],
+      );
+
+      final nextButton = find.widgetWithText(FilledButton, 'Next');
+      await tester.ensureVisible(nextButton);
+      await tester.tap(nextButton);
+      await tester.pumpAndSettle();
+      expect(requests, isEmpty);
+
+      // Strong password without personal patterns turns green.
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Password'),
+        'K9#mP2vQ!',
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Strong'), findsOneWidget);
+      final strongBar = tester.widget<LinearProgressIndicator>(barFinder);
+      expect(
+        strongBar.color,
+        HulamStatusColors.light.foreground[HulamTone.success],
+      );
     },
   );
 }

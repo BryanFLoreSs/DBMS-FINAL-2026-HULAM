@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'hulam_formatters.dart';
 import 'resident_booking_chat.dart';
+import 'resident_borrower_rating_card.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
@@ -33,6 +36,9 @@ class HandoverPassData {
     this.serviceFee,
     this.paymentStatus,
     this.paymongoCheckoutUrl,
+    this.borrowerAvgRating,
+    this.borrowerRatingCount = 0,
+    this.bookingRating,
   });
 
   factory HandoverPassData.fromRow(
@@ -101,6 +107,9 @@ class HandoverPassData {
       serviceFee: transaction?['service_fee'] as num?,
       paymentStatus: transaction?['payment_status'] as String?,
       paymongoCheckoutUrl: transaction?['paymongo_checkout_url'] as String?,
+      borrowerAvgRating: request['borrower_avg_rating'] as num?,
+      borrowerRatingCount: (request['borrower_rating_count'] as int?) ?? 0,
+      bookingRating: request['booking_rating'] as int?,
     );
   }
 
@@ -127,6 +136,15 @@ class HandoverPassData {
   final num? serviceFee;
   final String? paymentStatus;
   final String? paymongoCheckoutUrl;
+  final num? borrowerAvgRating;
+  final int borrowerRatingCount;
+  final int? bookingRating;
+
+  String? get formattedBorrowerRating {
+    final avg = borrowerAvgRating;
+    if (avg == null || borrowerRatingCount <= 0) return null;
+    return '★ ${avg.toStringAsFixed(1)} ($borrowerRatingCount)';
+  }
 
   String get displayTitle => itemName ?? reference;
   String get roleLabel => isOwner ? 'Lending' : 'Borrowing';
@@ -137,8 +155,7 @@ class HandoverPassData {
 
   num get effectiveDeposit => depositAmount ?? 100;
 
-  String get formattedDeposit =>
-      '₱${effectiveDeposit.toStringAsFixed(effectiveDeposit % 1 == 0 ? 0 : 2)}';
+  String get formattedDeposit => formatPeso(effectiveDeposit);
 
   num get computedServiceFee {
     if (serviceFee != null) return serviceFee!;
@@ -168,18 +185,15 @@ class HandoverPassData {
   String? get formattedAgreedFee {
     final fee = agreedRentalFee;
     if (fee == null) return null;
-    return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
+    return formatPeso(fee);
   }
 
-  String get formattedServiceFee {
-    final fee = computedServiceFee;
-    return '₱${fee.toStringAsFixed(fee % 1 == 0 ? 0 : 2)}';
-  }
+  String get formattedServiceFee => formatPeso(computedServiceFee);
 
   String? get formattedTotalPayable {
     final total = totalPayable;
     if (total == null) return null;
-    return '₱${total.toStringAsFixed(total % 1 == 0 ? 0 : 2)}';
+    return formatPeso(total);
   }
 
   String? get counterpartLabel {
@@ -204,6 +218,37 @@ class HandoverPassData {
 
   bool get isReadyToRelease =>
       transactionStatus == 'awaiting_release' && depositConfirmedAt != null;
+
+  /// Plain-language next action shown at the bottom of each booking card.
+  String get nextActionHint {
+    if (isOverdue) {
+      return isOwner
+          ? 'Overdue · Tap to mark returned'
+          : 'Overdue · Return item now';
+    }
+    if (isReturned) {
+      return isOwner && bookingRating == null
+          ? 'Returned · Tap to rate borrower'
+          : 'View booking summary';
+    }
+    if (isDeclined || isCancelled) return 'View booking summary';
+    if (isAwaitingDeposit) {
+      return isOwner
+          ? 'Waiting for borrower’s GCash deposit'
+          : 'Tap to pay ${formattedTotalPayable ?? formattedDeposit} via GCash';
+    }
+    if (isReadyToRelease) {
+      return isOwner
+          ? 'Deposit paid · Tap to release item'
+          : 'Deposit paid · Ready for pickup';
+    }
+    if (transactionStatus == 'released') {
+      return isOwner
+          ? 'Borrowed · Tap when returned'
+          : 'In your care · View return details';
+    }
+    return isOwner ? 'Tap to review & approve' : 'Waiting for owner approval';
+  }
 
   bool get isYourTurn {
     if (isHistory) return false;
@@ -245,9 +290,9 @@ class HandoverPassData {
     if (isAwaitingDeposit) {
       return isOwner
           ? 'Waiting on borrower · Step 2 of 4'
-          : 'Your turn · Step 2 of 4';
+          : 'Action needed · Step 2 of 4';
     }
-    if (isOwner) return 'Your turn · Step $currentStep of 4';
+    if (isOwner) return 'Action needed · Step $currentStep of 4';
     return 'Waiting on owner · Step $currentStep of 4';
   }
 
@@ -277,7 +322,7 @@ class HandoverPassData {
           : 'Past the 11:59 PM deadline. Return the item to the owner as soon as possible so they can close this booking.';
     }
     if (isReturned) {
-      return 'This equipment has been returned and any remaining dates are free again.';
+      return 'This equipment has been returned and any remaining dates are free again. The refundable deposit ($formattedDeposit) is cleared for return settlement upon item inspection.';
     }
     if (isDeclined) {
       return 'This request was declined. You can browse other available Barangay 10 listings anytime.';
@@ -310,92 +355,6 @@ class HandoverPassData {
   }
 }
 
-/// 4-segment progress meter matching the locked High-Contrast Field Pass design.
-class HulamNotchMeter extends StatelessWidget {
-  const HulamNotchMeter({
-    super.key,
-    required this.currentStep,
-    this.isOverdue = false,
-    this.isDeclined = false,
-    this.isCancelled = false,
-    this.onDarkHeader = false,
-    this.height = 6,
-  });
-
-  final int currentStep;
-  final bool isOverdue;
-  final bool isDeclined;
-  final bool isCancelled;
-  final bool onDarkHeader;
-  final double height;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = HulamStatusColors.of(context);
-    final semanticLabel = isDeclined
-        ? 'Request declined'
-        : isCancelled
-        ? 'Request cancelled'
-        : isOverdue
-        ? 'Step 4 of 4, overdue'
-        : currentStep >= 5
-        ? 'Completed, 4 of 4 steps done'
-        : 'Step $currentStep of 4';
-
-    return Semantics(
-      label: semanticLabel,
-      child: Row(
-        children: List.generate(4, (index) {
-          final stepNum = index + 1;
-          Color color;
-          if (isDeclined || isCancelled) {
-            color = stepNum == 1
-                ? (onDarkHeader
-                      ? (isCancelled
-                            ? const Color(0xffd7e8df)
-                            : const Color(0xfff4b3a7))
-                      : (isCancelled
-                            ? status.foreground[HulamTone.neutral]!
-                            : status.foreground[HulamTone.danger]!))
-                : (onDarkHeader
-                      ? Colors.white.withValues(alpha: 0.22)
-                      : const Color(0xffe3e8e4));
-          } else if (stepNum < currentStep) {
-            color = onDarkHeader
-                ? const Color(0xff6ad499)
-                : status.foreground[HulamTone.success]!;
-          } else if (stepNum == currentStep) {
-            if (isOverdue) {
-              color = onDarkHeader
-                  ? const Color(0xfff4b3a7)
-                  : status.foreground[HulamTone.danger]!;
-            } else {
-              color = onDarkHeader ? const Color(0xfffdebcf) : forest;
-            }
-          } else {
-            color = onDarkHeader
-                ? Colors.white.withValues(alpha: 0.22)
-                : const Color(0xffe3e8e4);
-          }
-
-          return Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(right: index < 3 ? 6 : 0),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: SizedBox(height: height),
-              ),
-            ),
-          );
-        }),
-      ),
-    );
-  }
-}
-
 /// Full Field Pass hero screen for completing or tracking a booking handover.
 class ResidentHandoverPassScreen extends StatefulWidget {
   const ResidentHandoverPassScreen({
@@ -419,6 +378,12 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
   String? _errorMessage;
   bool _changed = false;
   bool _awaitingPaymongoReturn = false;
+  int? _submittedRating;
+  String? _submittedComment;
+  int _selectedStars = 5;
+  final _ratingCommentController = TextEditingController();
+  bool _submittingRating = false;
+  String? _ratingError;
 
   bool get _busy => _activeAction != null;
 
@@ -426,12 +391,79 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _submittedRating = _data.bookingRating;
+    if (_data.isReturned) {
+      _loadExistingRating();
+    }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _ratingCommentController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadExistingRating() async {
+    try {
+      final rows = await widget.client.rpc<PostgrestList>(
+        'get_booking_borrower_rating',
+        params: {'target_request_id': _data.requestId},
+      );
+      if (!mounted || rows.isEmpty) return;
+      final row = rows.first;
+      final rating = row['rating'];
+      if (rating is int) {
+        setState(() {
+          _submittedRating = rating;
+          _submittedComment = (row['comment'] as String?)?.trim();
+        });
+      }
+    } catch (_) {
+      // Graceful fallback when mock or offline environment omits RPC.
+    }
+  }
+
+  Future<void> _submitBorrowerRating() async {
+    if (_submittingRating || _submittedRating != null) return;
+    setState(() {
+      _submittingRating = true;
+      _ratingError = null;
+    });
+    final comment = _ratingCommentController.text.trim();
+    try {
+      await widget.client.rpc(
+        'submit_borrower_rating',
+        params: {
+          'target_request_id': _data.requestId,
+          'target_rating': _selectedStars,
+          if (comment.isNotEmpty) 'target_comment': comment,
+        },
+      );
+      if (!mounted) return;
+      setState(() {
+        _submittedRating = _selectedStars;
+        _submittedComment = comment.isEmpty ? null : comment;
+        _changed = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Borrower rating submitted.')),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _ratingError = e.message.isNotEmpty
+            ? e.message
+            : 'Could not submit borrower rating. Try again.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _ratingError = 'Could not submit borrower rating. Try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _submittingRating = false);
+    }
   }
 
   @override
@@ -448,13 +480,7 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
   Future<HandoverPassData> _fetchPassData() async {
     final row = await widget.client
         .from('equipment_requests')
-        .select(
-          'request_id, listing_id, request_type, request_status, requested_start_date, '
-          'requested_end_date, equipment_transactions(transaction_status, '
-          'released_at, return_due_at, returned_at, deposit_confirmed_at, '
-          'agreed_rental_fee, deposit_amount, service_fee, payment_status, paymongo_checkout_url), '
-          'equipment_listings(item_name, pickup_location)',
-        )
+        .select(kHandoverRequestSelect)
         .eq('request_id', _data.requestId)
         .single();
     return HandoverPassData.fromRow({
@@ -674,604 +700,731 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
           Navigator.pop(context, _changed);
         }
       },
-      child: Scaffold(
-        backgroundColor: forest,
-        body: SafeArea(
-          bottom: false,
-          child: Column(
-            children: [
-              // High-Contrast Field Pass Header
-              Container(
-                width: double.infinity,
-                color: forest,
-                padding: const EdgeInsets.fromLTRB(
-                  HulamSpace.lg,
-                  HulamSpace.xs,
-                  HulamSpace.lg,
-                  HulamSpace.lg,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        TextButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => Navigator.pop(context, _changed),
-                          style: TextButton.styleFrom(
-                            foregroundColor: const Color(0xffd7e8df),
-                            minimumSize: const Size(48, 48),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                          ),
-                          icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                          label: const Text('Back'),
-                        ),
-                        const Spacer(),
-                        Flexible(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: HulamSpace.md,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.14),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.24),
-                              ),
-                            ),
-                            child: Text(
-                              '${data.roleLabel} · ${data.offerType}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.light,
+        child: Scaffold(
+          backgroundColor: forest,
+          body: SafeArea(
+            bottom: false,
+            child: Column(
+              children: [
+                // High-Contrast Field Pass Header
+                Container(
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [forest, forestDeep],
                     ),
-                    const SizedBox(height: HulamSpace.xs),
-                    HulamNotchMeter(
-                      currentStep: data.currentStep,
-                      isOverdue: data.isOverdue,
-                      isDeclined: data.isDeclined,
-                      isCancelled: data.isCancelled,
-                      onDarkHeader: true,
-                    ),
-                    const SizedBox(height: HulamSpace.md),
-                    Text(
-                      data.displayTitle,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    if (data.counterpartLabel
-                        case final String counterpart) ...[
-                      const SizedBox(height: HulamSpace.xs),
-                      Text(
-                        counterpart,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: const Color(0xffc7ddd1),
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ],
-                    if (data.pickupLocation case final String pickup) ...[
-                      const SizedBox(height: 4),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(
+                    HulamSpace.lg,
+                    HulamSpace.xs,
+                    HulamSpace.lg,
+                    HulamSpace.md,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                       Row(
                         children: [
-                          const Icon(
-                            Icons.location_on_outlined,
-                            size: 14,
-                            color: Color(0xffc7ddd1),
+                          TextButton.icon(
+                            onPressed: _busy
+                                ? null
+                                : () => Navigator.pop(context, _changed),
+                            style: TextButton.styleFrom(
+                              foregroundColor: const Color(0xffd7e8df),
+                              minimumSize: const Size(48, 48),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                            ),
+                            icon: const Icon(
+                              Icons.arrow_back_rounded,
+                              size: 18,
+                            ),
+                            label: const Text('Back'),
                           ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              'Pickup: $pickup',
+                          const Spacer(),
+                          Flexible(
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: HulamSpace.md,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(999),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.24),
+                                ),
+                              ),
+                              child: Text(
+                                data.roleLabel.toLowerCase() ==
+                                        data.offerType.toLowerCase()
+                                    ? data.roleLabel
+                                    : '${data.roleLabel} · ${data.offerType}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: HulamSpace.sm),
+                      Text(
+                        data.displayTitle,
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (data.counterpartLabel
+                          case final String counterpart) ...[
+                        const SizedBox(height: HulamSpace.xs),
+                        Wrap(
+                          spacing: HulamSpace.sm,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              counterpart,
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: const Color(0xffc7ddd1),
+                                fontWeight: FontWeight.w600,
                               ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: HulamSpace.md),
-                    if (MediaQuery.textScalerOf(context).scale(1) >= 1.5)
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          _HeaderMetaCard(
-                            label: 'Booked dates',
-                            value:
-                                '${_formatDate(context, data.startDate)} – ${_formatDate(context, data.endDate)}',
-                          ),
-                          const SizedBox(height: HulamSpace.sm),
-                          _HeaderMetaCard(
-                            label: data.formattedAgreedFee != null
-                                ? 'Agreed fee'
-                                : 'Reference',
-                            value: data.formattedAgreedFee ?? data.reference,
-                          ),
-                        ],
-                      )
-                    else
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            flex: 6,
-                            child: _HeaderMetaCard(
-                              label: 'Booked dates',
-                              value:
-                                  '${_formatDate(context, data.startDate)} – ${_formatDate(context, data.endDate)}',
+                            if (data.isOwner &&
+                                data.formattedBorrowerRating != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xfff59e0b)
+                                      .withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Text(
+                                  data.formattedBorrowerRating!,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: const Color(0xfffef3c7),
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
+                      if (data.pickupLocation case final String pickup) ...[
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 14,
+                              color: Color(0xffc7ddd1),
                             ),
-                          ),
-                          const SizedBox(width: HulamSpace.sm),
-                          Expanded(
-                            flex: 5,
-                            child: _HeaderMetaCard(
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                'Pickup: $pickup',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: const Color(0xffc7ddd1),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                      const SizedBox(height: HulamSpace.md),
+                      if (MediaQuery.textScalerOf(context).scale(1) >= 1.5)
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _HeaderMetaCard(
+                              label: 'Booked dates',
+                              value: data.startDate == data.endDate
+                                  ? _formatDate(context, data.startDate)
+                                  : '${_formatDate(context, data.startDate)} – ${_formatDate(context, data.endDate)}',
+                            ),
+                            const SizedBox(height: HulamSpace.sm),
+                            _HeaderMetaCard(
                               label: data.formattedAgreedFee != null
                                   ? 'Agreed fee'
                                   : 'Reference',
                               value: data.formattedAgreedFee ?? data.reference,
                             ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-              // Sheet body with strict 1 → 2 → 3 → 4 chronological flow
-              Expanded(
-                child: Container(
-                  width: double.infinity,
-                  decoration: BoxDecoration(
-                    color: theme.scaffoldBackgroundColor,
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(24),
-                    ),
-                  ),
-                  child: SafeArea(
-                    top: false,
-                    child: RefreshIndicator(
-                      onRefresh: _refresh,
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(
-                          HulamSpace.lg,
-                          HulamSpace.lg,
-                          HulamSpace.lg,
-                          HulamSpace.xl,
+                          ],
+                        )
+                      else
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(
+                              flex: 6,
+                              child: _HeaderMetaCard(
+                                label: 'Booked dates',
+                                value: data.startDate == data.endDate
+                                    ? _formatDate(context, data.startDate)
+                                    : '${_formatDate(context, data.startDate)} – ${_formatDate(context, data.endDate)}',
+                              ),
+                            ),
+                            const SizedBox(width: HulamSpace.sm),
+                            Expanded(
+                              flex: 5,
+                              child: _HeaderMetaCard(
+                                label: data.formattedAgreedFee != null
+                                    ? 'Agreed fee'
+                                    : 'Reference',
+                                value:
+                                    data.formattedAgreedFee ?? data.reference,
+                              ),
+                            ),
+                          ],
                         ),
-                        children: [
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 46),
-                            child: OutlinedButton.icon(
-                              onPressed: () => Navigator.of(context).push(
-                                MaterialPageRoute(
-                                  builder: (_) => BookingChatScreen(
-                                    client: widget.client,
-                                    requestId: data.requestId,
-                                    listingId: data.listingId,
-                                    itemTitle: data.displayTitle,
-                                    bookingStatus: data.isOverdue
-                                        ? 'Overdue'
-                                        : data.statusLabel,
-                                    offerSummary:
-                                        data.formattedAgreedFee != null
-                                        ? '${data.offerType} · ${data.formattedAgreedFee}'
-                                        : data.offerType,
-                                    counterpartName: data.counterpartName,
-                                    pickupLocation: data.pickupLocation,
+                    ],
+                  ),
+                ),
+                // Sheet body with strict 1 → 2 → 3 → 4 chronological flow
+                Expanded(
+                  child: Container(
+                    width: double.infinity,
+                    decoration: BoxDecoration(
+                      color: theme.scaffoldBackgroundColor,
+                      borderRadius: const BorderRadius.vertical(
+                        top: Radius.circular(24),
+                      ),
+                    ),
+                    child: SafeArea(
+                      top: false,
+                      child: RefreshIndicator(
+                        onRefresh: _refresh,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(
+                            HulamSpace.lg,
+                            HulamSpace.lg,
+                            HulamSpace.lg,
+                            HulamSpace.xl,
+                          ),
+                          children: [
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 46),
+                              child: OutlinedButton.icon(
+                                onPressed: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => BookingChatScreen(
+                                      client: widget.client,
+                                      requestId: data.requestId,
+                                      listingId: data.listingId,
+                                      itemTitle: data.displayTitle,
+                                      bookingStatus: data.isOverdue
+                                          ? 'Overdue'
+                                          : data.statusLabel,
+                                      offerSummary:
+                                          data.formattedAgreedFee != null
+                                          ? '${data.offerType} · ${data.formattedAgreedFee}'
+                                          : data.offerType,
+                                      counterpartName: data.counterpartName,
+                                      pickupLocation: data.pickupLocation,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              icon: const Icon(
-                                Icons.chat_bubble_outline,
-                                size: 18,
-                              ),
-                              label: Text(
-                                data.isOwner
-                                    ? 'Message borrower'
-                                    : 'Message owner',
+                                icon: const Icon(
+                                  Icons.chat_bubble_outline,
+                                  size: 18,
+                                ),
+                                label: Text(
+                                  data.isOwner
+                                      ? 'Message borrower'
+                                      : 'Message owner',
+                                ),
                               ),
                             ),
-                          ),
-                          const SizedBox(height: HulamSpace.md),
-                          if (completedSteps.isNotEmpty) ...[
-                            _CompletedStepsCard(steps: completedSteps),
                             const SizedBox(height: HulamSpace.md),
-                          ],
+                            if (completedSteps.isNotEmpty) ...[
+                              _CompletedStepsCard(steps: completedSteps),
+                              const SizedBox(height: HulamSpace.md),
+                            ],
 
-                          // Active Step + Fused Lock Bridge Card
-                          Container(
-                            decoration: BoxDecoration(
-                              color: colors.surface,
-                              borderRadius: BorderRadius.circular(
-                                HulamRadius.lg,
-                              ),
-                              border: Border.all(
-                                color: data.isOverdue
-                                    ? status.foreground[HulamTone.danger]!
-                                    : colors.primary,
-                                width: 1.5,
-                              ),
-                            ),
-                            clipBehavior: Clip.antiAlias,
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Semantics(
-                                  liveRegion: true,
-                                  child: Container(
-                                    width: double.infinity,
-                                    color: topBg,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: HulamSpace.lg,
-                                      vertical: HulamSpace.sm + 2,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          data.isOverdue
-                                              ? Icons.warning_amber_rounded
-                                              : HulamStatusChip.defaultIcon(
-                                                  tone,
-                                                ),
-                                          size: 16,
-                                          color: topFg,
+                            // Active Step + Fused Lock Bridge Card
+                            Container(
+                              decoration: BoxDecoration(
+                                color: colors.surface,
+                                borderRadius: BorderRadius.circular(
+                                  HulamRadius.lg,
+                                ),
+                                border: Border.all(
+                                  color: data.isOverdue
+                                      ? status.foreground[HulamTone.danger]!
+                                      : colors.outlineVariant.withValues(
+                                          alpha: 0.75,
                                         ),
-                                        const SizedBox(width: 6),
-                                        Expanded(
-                                          child: Text(
-                                            data.turnBannerTitle,
+                                  width: 1,
+                                ),
+                              ),
+                              clipBehavior: Clip.antiAlias,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Container(
+                                      width: double.infinity,
+                                      color: topBg,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: HulamSpace.lg,
+                                        vertical: HulamSpace.sm + 2,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            data.isOverdue
+                                                ? Icons.warning_amber_rounded
+                                                : HulamStatusChip.defaultIcon(
+                                                    tone,
+                                                  ),
+                                            size: 16,
+                                            color: topFg,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              data.turnBannerTitle,
+                                              style: theme.textTheme.labelMedium
+                                                  ?.copyWith(
+                                                    color: topFg,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(
+                                      HulamSpace.lg,
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          data.activeStepHeading,
+                                          style: theme.textTheme.titleMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(
+                                          height: HulamSpace.xs + 2,
+                                        ),
+                                        Text(
+                                          data.activeStepBody,
+                                          style: theme.textTheme.bodyMedium
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                        if (data.returnDueAt
+                                            case final String due) ...[
+                                          const SizedBox(height: HulamSpace.sm),
+                                          Text(
+                                            'Return due ${_formatTimestamp(context, due)}',
                                             style: theme.textTheme.labelMedium
                                                 ?.copyWith(
-                                                  color: topFg,
-                                                  fontWeight: FontWeight.w600,
+                                                  color: data.isOverdue
+                                                      ? status
+                                                            .foreground[HulamTone
+                                                            .danger]
+                                                      : colors.onSurfaceVariant,
+                                                  fontWeight: FontWeight.w700,
                                                 ),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                Padding(
-                                  padding: const EdgeInsets.all(HulamSpace.lg),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        data.activeStepHeading,
-                                        style: theme.textTheme.titleMedium
-                                            ?.copyWith(
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(height: HulamSpace.xs + 2),
-                                      Text(
-                                        data.activeStepBody,
-                                        style: theme.textTheme.bodyMedium
-                                            ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                            ),
-                                      ),
-                                      if (data.returnDueAt
-                                          case final String due) ...[
-                                        const SizedBox(height: HulamSpace.sm),
-                                        Text(
-                                          'Return due ${_formatTimestamp(context, due)}',
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
-                                                color: data.isOverdue
-                                                    ? status
+                                        ],
+                                        if (data.returnedAt
+                                            case final String returned) ...[
+                                          const SizedBox(height: HulamSpace.xs),
+                                          Text(
+                                            'Returned ${_formatTimestamp(context, returned)}',
+                                            style: theme.textTheme.labelMedium
+                                                ?.copyWith(
+                                                  color:
+                                                      status
                                                           .foreground[HulamTone
-                                                          .danger]
-                                                    : colors.onSurfaceVariant,
-                                                fontWeight: FontWeight.w700,
+                                                          .success],
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ],
+                                        if (_errorMessage
+                                            case final String err) ...[
+                                          const SizedBox(height: HulamSpace.md),
+                                          Semantics(
+                                            liveRegion: true,
+                                            child: Container(
+                                              width: double.infinity,
+                                              padding: const EdgeInsets.all(
+                                                HulamSpace.md,
                                               ),
-                                        ),
-                                      ],
-                                      if (data.returnedAt
-                                          case final String returned) ...[
-                                        const SizedBox(height: HulamSpace.xs),
-                                        Text(
-                                          'Returned ${_formatTimestamp(context, returned)}',
-                                          style: theme.textTheme.labelMedium
-                                              ?.copyWith(
+                                              decoration: BoxDecoration(
                                                 color:
-                                                    status.foreground[HulamTone
-                                                        .success],
-                                                fontWeight: FontWeight.w700,
+                                                    status.background[HulamTone
+                                                        .danger],
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      HulamRadius.sm,
+                                                    ),
                                               ),
-                                        ),
-                                      ],
-                                      if (_errorMessage
-                                          case final String err) ...[
-                                        const SizedBox(height: HulamSpace.md),
-                                        Semantics(
-                                          liveRegion: true,
-                                          child: Container(
+                                              child: Text(
+                                                err,
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color:
+                                                          status
+                                                              .foreground[HulamTone
+                                                              .danger],
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (data.totalPayable != null) ...[
+                                          const SizedBox(height: HulamSpace.sm),
+                                          Container(
                                             width: double.infinity,
                                             padding: const EdgeInsets.all(
                                               HulamSpace.md,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: status
-                                                  .background[HulamTone.danger],
+                                              color: colors.surfaceContainerLow,
                                               borderRadius:
                                                   BorderRadius.circular(
-                                                    HulamRadius.sm,
+                                                    HulamRadius.md,
                                                   ),
                                             ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Icon(
+                                                      Icons
+                                                          .account_balance_wallet_outlined,
+                                                      size: 16,
+                                                      color: colors.primary,
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Expanded(
+                                                      child: Text(
+                                                        'PayMongo GCash Breakdown',
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelMedium
+                                                            ?.copyWith(
+                                                              color: colors
+                                                                  .primary,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(
+                                                  height: HulamSpace.xs,
+                                                ),
+                                                Text(
+                                                  data.offerType == 'Rental' &&
+                                                          data.agreedRentalFee !=
+                                                              null
+                                                      ? 'Refundable deposit ${data.formattedDeposit} + Rental ${data.formattedAgreedFee!} + Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
+                                                      : 'Refundable security deposit ${data.formattedDeposit} (Free borrow · ₱0 rental fee)',
+                                                  style: theme
+                                                      .textTheme
+                                                      .bodySmall
+                                                      ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                                const Divider(height: 12),
+                                                Row(
+                                                  mainAxisAlignment:
+                                                      MainAxisAlignment
+                                                          .spaceBetween,
+                                                  children: [
+                                                    Expanded(
+                                                      child: Text(
+                                                        'Total (PayMongo GCash)',
+                                                        style: theme
+                                                            .textTheme
+                                                            .labelMedium
+                                                            ?.copyWith(
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                      ),
+                                                    ),
+                                                    const SizedBox(
+                                                      width: HulamSpace.sm,
+                                                    ),
+                                                    Text(
+                                                      data.formattedTotalPayable!,
+                                                      style: theme
+                                                          .textTheme
+                                                          .labelLarge
+                                                          ?.copyWith(
+                                                            color:
+                                                                colors.primary,
+                                                            fontWeight:
+                                                                FontWeight.w800,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                if (data.paymentStatus ==
+                                                        'paid' ||
+                                                    data.paymentStatus ==
+                                                        'pending' ||
+                                                    data.paymentStatus ==
+                                                        'failed') ...[
+                                                  const SizedBox(
+                                                    height: HulamSpace.xs + 2,
+                                                  ),
+                                                  HulamStatusChip(
+                                                    label: switch (data
+                                                        .paymentStatus) {
+                                                      'paid' =>
+                                                        'GCash payment settled',
+                                                      'failed' => 'GCash payment failed — try again',
+                                                      _ =>
+                                                        'GCash payment pending',
+                                                    },
+                                                    tone: switch (data
+                                                        .paymentStatus) {
+                                                      'paid' =>
+                                                        HulamTone.success,
+                                                      'failed' =>
+                                                        HulamTone.danger,
+                                                      _ => HulamTone.attention,
+                                                    },
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                        if (data.canPayViaPaymongo) ...[
+                                          const SizedBox(height: HulamSpace.md),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 48,
+                                            child: FilledButton.icon(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : _payWithPaymongo,
+                                              icon: const Icon(
+                                                Icons.payment_outlined,
+                                              ),
+                                              label: Text(
+                                                _activeAction == 'pay'
+                                                    ? 'Opening PayMongo GCash…'
+                                                    : 'Pay ${data.formattedTotalPayable ?? ''} via GCash (PayMongo)',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (primaryAction case (
+                                          final label,
+                                          final action,
+                                        )) ...[
+                                          const SizedBox(height: HulamSpace.lg),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 52,
+                                            child: FilledButton(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : () => _advance(action),
+                                              child: Text(
+                                                _activeAction == 'advance'
+                                                    ? 'Saving…'
+                                                    : label,
+                                              ),
+                                            ),
+                                          ),
+                                        ] else if (!data.isHistory) ...[
+                                          const SizedBox(height: HulamSpace.lg),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 48,
+                                            child: OutlinedButton.icon(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : _refresh,
+                                              icon: const Icon(
+                                                Icons.refresh_rounded,
+                                                size: 18,
+                                              ),
+                                              label: Text(
+                                                _activeAction == 'refresh'
+                                                    ? 'Refreshing…'
+                                                    : 'Refresh handover status',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (data.canDecline) ...[
+                                          const SizedBox(height: HulamSpace.sm),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 48,
+                                            child: OutlinedButton(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : _decline,
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor:
+                                                    status.foreground[HulamTone
+                                                        .danger],
+                                              ),
+                                              child: const Text(
+                                                'Decline request',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (data.canCancel) ...[
+                                          const SizedBox(height: HulamSpace.sm),
+                                          SizedBox(
+                                            width: double.infinity,
+                                            height: 48,
+                                            child: OutlinedButton(
+                                              onPressed: _busy ? null : _cancel,
+                                              style: OutlinedButton.styleFrom(
+                                                foregroundColor:
+                                                    status.foreground[HulamTone
+                                                        .danger],
+                                              ),
+                                              child: const Text(
+                                                'Cancel request',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                  ),
+                                  // Fused Lock Bridge for Step 2 (Deposit → Locked Release)
+                                  if (data.isAwaitingDeposit)
+                                    Container(
+                                      width: double.infinity,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: HulamSpace.lg,
+                                        vertical: HulamSpace.md,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.surfaceContainerLow,
+                                        border: Border(
+                                          top: BorderSide(
+                                            color: colors.outlineVariant,
+                                          ),
+                                        ),
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Icon(
+                                            Icons.lock_outline_rounded,
+                                            size: 18,
+                                            color: colors.onSurfaceVariant,
+                                          ),
+                                          const SizedBox(width: HulamSpace.sm),
+                                          Expanded(
                                             child: Text(
-                                              err,
+                                              '3. Release item is locked until the borrower settles the deposit via PayMongo GCash.',
                                               style: theme.textTheme.bodySmall
                                                   ?.copyWith(
                                                     color:
-                                                        status
-                                                            .foreground[HulamTone
-                                                            .danger],
+                                                        colors.onSurfaceVariant,
                                                     fontWeight: FontWeight.w600,
                                                   ),
                                             ),
                                           ),
-                                        ),
-                                      ],
-                                      if (data.totalPayable != null) ...[
-                                        const SizedBox(height: HulamSpace.sm),
-                                        Container(
-                                          width: double.infinity,
-                                          padding: const EdgeInsets.all(
-                                            HulamSpace.sm + 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: colors.surfaceContainerLow,
-                                            borderRadius: BorderRadius.circular(
-                                              HulamRadius.sm,
-                                            ),
-                                          ),
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                data.offerType == 'Rental' &&
-                                                        data.agreedRentalFee !=
-                                                            null
-                                                    ? 'Refundable deposit ${data.formattedDeposit} + Rental ${data.formattedAgreedFee!} + Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
-                                                    : 'Refundable security deposit ${data.formattedDeposit} (Free borrow · ₱0 rental fee)',
-                                                style: theme.textTheme.bodySmall
-                                                    ?.copyWith(
-                                                      color: colors
-                                                          .onSurfaceVariant,
-                                                    ),
-                                              ),
-                                              const Divider(height: 12),
-                                              Row(
-                                                mainAxisAlignment:
-                                                    MainAxisAlignment
-                                                        .spaceBetween,
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      'Total (PayMongo GCash)',
-                                                      style: theme
-                                                          .textTheme
-                                                          .labelMedium
-                                                          ?.copyWith(
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                          ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(
-                                                    width: HulamSpace.sm,
-                                                  ),
-                                                  Text(
-                                                    data.formattedTotalPayable!,
-                                                    style: theme
-                                                        .textTheme
-                                                        .labelLarge
-                                                        ?.copyWith(
-                                                          color: colors.primary,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                        ),
-                                                  ),
-                                                ],
-                                              ),
-                                              if (data.paymentStatus ==
-                                                      'paid' ||
-                                                  data.paymentStatus ==
-                                                      'pending' ||
-                                                  data.paymentStatus ==
-                                                      'failed') ...[
-                                                const SizedBox(
-                                                  height: HulamSpace.xs + 2,
-                                                ),
-                                                HulamStatusChip(
-                                                  label: switch (data
-                                                      .paymentStatus) {
-                                                    'paid' =>
-                                                      'GCash payment settled',
-                                                    'failed' => 'GCash payment failed — try again',
-                                                    _ =>
-                                                      'GCash payment pending',
-                                                  },
-                                                  tone: switch (data
-                                                      .paymentStatus) {
-                                                    'paid' => HulamTone.success,
-                                                    'failed' =>
-                                                      HulamTone.danger,
-                                                    _ => HulamTone.attention,
-                                                  },
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                      if (data.canPayViaPaymongo) ...[
-                                        const SizedBox(height: HulamSpace.md),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 48,
-                                          child: FilledButton.icon(
-                                            onPressed: _busy
-                                                ? null
-                                                : _payWithPaymongo,
-                                            icon: const Icon(
-                                              Icons.payment_outlined,
-                                            ),
-                                            label: Text(
-                                              _activeAction == 'pay'
-                                                  ? 'Opening PayMongo GCash…'
-                                                  : 'Pay ${data.formattedTotalPayable ?? ''} via GCash (PayMongo)',
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                      if (primaryAction case (
-                                        final label,
-                                        final action,
-                                      )) ...[
-                                        const SizedBox(height: HulamSpace.lg),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 52,
-                                          child: FilledButton(
-                                            onPressed: _busy
-                                                ? null
-                                                : () => _advance(action),
-                                            child: Text(
-                                              _activeAction == 'advance'
-                                                  ? 'Saving…'
-                                                  : label,
-                                            ),
-                                          ),
-                                        ),
-                                      ] else if (!data.isHistory) ...[
-                                        const SizedBox(height: HulamSpace.lg),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 48,
-                                          child: OutlinedButton.icon(
-                                            onPressed: _busy ? null : _refresh,
-                                            icon: const Icon(
-                                              Icons.refresh_rounded,
-                                              size: 18,
-                                            ),
-                                            label: Text(
-                                              _activeAction == 'refresh'
-                                                  ? 'Refreshing…'
-                                                  : 'Refresh handover status',
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                      if (data.canDecline) ...[
-                                        const SizedBox(height: HulamSpace.sm),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 48,
-                                          child: OutlinedButton(
-                                            onPressed: _busy ? null : _decline,
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: status
-                                                  .foreground[HulamTone.danger],
-                                            ),
-                                            child: const Text(
-                                              'Decline request',
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                      if (data.canCancel) ...[
-                                        const SizedBox(height: HulamSpace.sm),
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 48,
-                                          child: OutlinedButton(
-                                            onPressed: _busy ? null : _cancel,
-                                            style: OutlinedButton.styleFrom(
-                                              foregroundColor: status
-                                                  .foreground[HulamTone.danger],
-                                            ),
-                                            child: const Text('Cancel request'),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                                // Fused Lock Bridge for Step 2 (Deposit → Locked Release)
-                                if (data.isAwaitingDeposit)
-                                  Container(
-                                    width: double.infinity,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: HulamSpace.lg,
-                                      vertical: HulamSpace.md,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: colors.surfaceContainerLow,
-                                      border: Border(
-                                        top: BorderSide(
-                                          color: colors.outlineVariant,
-                                        ),
+                                        ],
                                       ),
                                     ),
-                                    child: Row(
-                                      children: [
-                                        Icon(
-                                          Icons.lock_outline_rounded,
-                                          size: 18,
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                        const SizedBox(width: HulamSpace.sm),
-                                        Expanded(
-                                          child: Text(
-                                            '3. Release item is locked until the borrower settles the deposit via PayMongo GCash.',
-                                            style: theme.textTheme.bodySmall
-                                                ?.copyWith(
-                                                  color:
-                                                      colors.onSurfaceVariant,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
+                                ],
+                              ),
                             ),
-                          ),
 
-                          // Upcoming steps below the active card
-                          if (!data.isDeclined &&
-                              !data.isCancelled &&
-                              data.currentStep < 4) ...[
-                            const SizedBox(height: HulamSpace.md),
-                            const _UpcomingStepTile(
-                              stepNumber: 4,
-                              title: '4. Mark returned',
-                              subtitle: 'Due 11:59 PM on the last booked day. Early return frees remaining dates.',
-                            ),
+                            // Borrower rating card after item is returned
+                            if (data.isReturned &&
+                                (_submittedRating != null || data.isOwner)) ...[
+                              const SizedBox(height: HulamSpace.md),
+                              BorrowerRatingCard(
+                                isOwner: data.isOwner,
+                                submittedRating: _submittedRating,
+                                submittedComment: _submittedComment,
+                                selectedStars: _selectedStars,
+                                commentController: _ratingCommentController,
+                                submitting: _submittingRating,
+                                errorMessage: _ratingError,
+                                onSelectStars: (stars) =>
+                                    setState(() => _selectedStars = stars),
+                                onSubmit: _submitBorrowerRating,
+                              ),
+                            ],
+
+                            // Upcoming steps below the active card
+                            if (!data.isDeclined && !data.isCancelled) ...[
+                              if (data.currentStep < 2) ...[
+                                const SizedBox(height: HulamSpace.md),
+                                _UpcomingStepTile(
+                                  stepNumber: 2,
+                                  title: data.offerType == 'Rental'
+                                      ? '2. Pay deposit & rental via PayMongo GCash'
+                                      : '2. Pay refundable deposit via PayMongo GCash',
+                                  subtitle: 'Unlocks after owner approval so pickup can be scheduled.',
+                                ),
+                              ],
+                              if (data.currentStep < 3) ...[
+                                const SizedBox(height: HulamSpace.sm),
+                                const _UpcomingStepTile(
+                                  stepNumber: 3,
+                                  title: '3. Release & pick up item',
+                                  subtitle: 'Owner hands over the equipment and records release time.',
+                                ),
+                              ],
+                              if (data.currentStep < 4) ...[
+                                const SizedBox(height: HulamSpace.sm),
+                                const _UpcomingStepTile(
+                                  stepNumber: 4,
+                                  title: '4. Mark returned',
+                                  subtitle: 'Due 11:59 PM on the last booked day. Early return frees remaining dates.',
+                                ),
+                              ],
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -1309,8 +1462,11 @@ class _HeaderMetaCard extends StatelessWidget {
           value,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.labelMedium
-              ?.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
+          style: Theme.of(context).textTheme.labelMedium?.copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
         ),
       ],
     ),

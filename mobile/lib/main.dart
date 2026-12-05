@@ -8,6 +8,7 @@ import 'resident_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await loadHulamThemeMode();
   const url = String.fromEnvironment('SUPABASE_URL');
   const key = String.fromEnvironment('SUPABASE_PUBLISHABLE_KEY');
   if (url.isEmpty && key.isEmpty) {
@@ -84,12 +85,16 @@ class HulamApp extends StatelessWidget {
               sessionError: snapshot.hasError,
             ),
           );
-    return MaterialApp(
-      title: 'HULAM',
-      debugShowCheckedModeBanner: false,
-      theme: residentTheme(),
-      darkTheme: residentDarkTheme(),
-      home: showSplash ? HulamSplashOverlay(child: home) : home,
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: hulamThemeMode,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'HULAM',
+        debugShowCheckedModeBanner: false,
+        themeMode: mode,
+        theme: residentTheme(),
+        darkTheme: residentDarkTheme(),
+        home: showSplash ? HulamSplashOverlay(child: home) : home,
+      ),
     );
   }
 }

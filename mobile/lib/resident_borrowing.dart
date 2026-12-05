@@ -601,6 +601,116 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         : '${fmt(_dates.start)} – ${fmt(_dates.end)}';
   }
 
+  void _showHowItWorks() {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const steps = [
+      (
+        '1',
+        'Pick & request',
+        'Browse Barangay 10 tools, select your dates, and send a request. No charge today.',
+      ),
+      (
+        '2',
+        'Pay GCash deposit',
+        'Once the owner approves, pay the refundable deposit (and rental fee, if any) via PayMongo GCash.',
+      ),
+      (
+        '3',
+        'Chat & pick up',
+        'Message the owner in-app, check the pickup location, and collect the item.',
+      ),
+      (
+        '4',
+        'Return & build trust',
+        'Return by 11:59 PM on your last booked day. Owners rate borrowers to keep the community safe.',
+      ),
+    ];
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.lg,
+            0,
+            HulamSpace.lg,
+            HulamSpace.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'How HULAM works',
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: HulamSpace.xs),
+              Text(
+                'Borrow or rent tools from Barangay 10 neighbors in 4 simple steps.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: HulamSpace.md),
+              for (final (numLabel, title, body) in steps)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: HulamSpace.md),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 24,
+                        child: Text(
+                          '$numLabel.',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            color: colors.primary,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: HulamSpace.xs),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              body,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              const SizedBox(height: HulamSpace.xs),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: FilledButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  child: const Text('Got it'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -663,6 +773,11 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                                   ),
                                 ],
                               ),
+                            ),
+                            IconButton(
+                              onPressed: _showHowItWorks,
+                              tooltip: 'How HULAM works',
+                              icon: const Icon(Icons.help_outline_rounded),
                             ),
                             ...?widget.appBarActions,
                           ],
@@ -751,7 +866,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                         ),
                         const SizedBox(width: HulamSpace.sm),
                         HulamCategoryCircle(
-                          label: 'This weekend',
+                          label: 'Weekend',
                           icon: Icons.weekend_outlined,
                           selected: sameRange(_dates, weekendRange),
                           onTap: () => _selectDateRange(weekendRange),
@@ -902,7 +1017,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     final colors = theme.colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        244.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        264.0 + (textScale > 1.0 ? (textScale - 1.0) * 124.0 : 0.0);
     return SliverMainAxisGroup(
       slivers: [
         SliverPadding(
@@ -1108,12 +1223,12 @@ class _ProductCard extends StatelessWidget {
                       top: HulamSpace.sm,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: HulamSpace.sm + 2,
-                          vertical: HulamSpace.xs,
+                          horizontal: HulamSpace.sm,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
-                          color: colors.surface.withValues(alpha: 0.94),
-                          borderRadius: BorderRadius.circular(999),
+                          color: colors.surface.withValues(alpha: 0.96),
+                          borderRadius: BorderRadius.circular(HulamRadius.sm),
                           border: Border.all(color: colors.outlineVariant),
                         ),
                         child: Text(
@@ -1148,7 +1263,8 @@ class _ProductCard extends StatelessWidget {
                           text: free ? 'Free borrow' : _price(item),
                           style: theme.textTheme.titleMedium?.copyWith(
                             color: colors.primary,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                           ),
                           children: [
                             if (!free)
@@ -1159,6 +1275,23 @@ class _ProductCard extends StatelessWidget {
                                 ),
                               ),
                           ],
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        [
+                          if (item['deposit_amount'] case final num dep)
+                            '₱${dep.toStringAsFixed(dep % 1 == 0 ? 0 : 2)} deposit'
+                          else
+                            '₱100 deposit',
+                          if ((item['pickup_location'] as String?)?.trim()
+                              case final String loc when loc.isNotEmpty)
+                            loc,
+                        ].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
                       const Spacer(),
@@ -1202,7 +1335,7 @@ class _GridSkeleton extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final cardExtent =
-        244.0 + (textScale > 1.0 ? (textScale - 1.0) * 120.0 : 0.0);
+        264.0 + (textScale > 1.0 ? (textScale - 1.0) * 124.0 : 0.0);
     return Semantics(
       label: 'Loading equipment',
       child: GridView.builder(
@@ -1308,6 +1441,7 @@ class _ProductPageState extends State<_ProductPage> {
         rent: _rent,
         price: _rent ? '${_price(widget.listing)} per day' : null,
         total: _total,
+        depositAmount: (widget.listing['deposit_amount'] as num?) ?? 100,
       ),
     );
     if (!mounted || confirm != true) return;
@@ -1353,6 +1487,7 @@ class _ProductPageState extends State<_ProductPage> {
                           button: true,
                           label: MaterialLocalizations.of(context)
                               .backButtonTooltip,
+                          excludeSemantics: true,
                           child: Tooltip(
                             message: MaterialLocalizations.of(context)
                                 .backButtonTooltip,
@@ -1362,8 +1497,8 @@ class _ProductPageState extends State<_ProductPage> {
                                   : () => Navigator.of(context).maybePop(),
                               customBorder: const CircleBorder(),
                               child: Container(
-                                width: 40,
-                                height: 40,
+                                width: 44,
+                                height: 44,
                                 decoration: BoxDecoration(
                                   color: Colors.black.withValues(alpha: 0.36),
                                   shape: BoxShape.circle,
@@ -1413,7 +1548,7 @@ class _ProductPageState extends State<_ProductPage> {
                                     begin: Alignment.topCenter,
                                     end: Alignment.bottomCenter,
                                     colors: [
-                                      Colors.black.withValues(alpha: 0.36),
+                                      Colors.black.withValues(alpha: 0.52),
                                       Colors.transparent,
                                     ],
                                     stops: const [0.0, 0.42],
@@ -1491,7 +1626,7 @@ class _ProductPageState extends State<_ProductPage> {
                                     runSpacing: HulamSpace.xs,
                                     children: [
                                       const HulamStatusChip(
-                                        label: 'Verified Barangay 10',
+                                        label: 'Verified Barangay 10 owner',
                                         tone: HulamTone.success,
                                         icon: Icons.verified_user_outlined,
                                       ),
@@ -1571,8 +1706,8 @@ class _ProductPageState extends State<_ProductPage> {
                                     (
                                       Icons.payments_outlined,
                                       _rent
-                                          ? 'After approval, pay rental + 5% fee via GCash (or settle in person) to unlock pickup.'
-                                          : 'Settle deposit in person — owner unlocks pickup.',
+                                          ? 'After approval, pay the refundable deposit, rental fee, and 5% platform fee via PayMongo GCash to unlock pickup.'
+                                          : 'After approval, pay the refundable security deposit via PayMongo GCash to unlock pickup.',
                                     ),
                                     (
                                       Icons.assignment_return_outlined,
@@ -1799,8 +1934,8 @@ class _ProductPageState extends State<_ProductPage> {
                                 Flexible(
                                   child: Text(
                                     _rent
-                                        ? 'No charge today · Pay via GCash or at pickup after approval'
-                                        : 'Free to request · Owner confirms first · Deposit in person',
+                                        ? 'No charge today · Pay deposit & rental via PayMongo GCash after approval'
+                                        : 'Free to request · Owner confirms first · Refundable GCash deposit after approval',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: colors.onSurfaceVariant,
                                     ),
@@ -1861,6 +1996,7 @@ class _ReviewSheet extends StatelessWidget {
     required this.rent,
     required this.price,
     required this.total,
+    this.depositAmount = 100,
   });
 
   final String name;
@@ -1869,6 +2005,7 @@ class _ReviewSheet extends StatelessWidget {
   final bool rent;
   final String? price;
   final String? total;
+  final num depositAmount;
 
   @override
   Widget build(BuildContext context) {
@@ -1944,8 +2081,17 @@ class _ReviewSheet extends StatelessWidget {
                     '$dateLabel ($days ${days == 1 ? 'day' : 'days'})',
                   ),
                   if (price case final price?) row('Rate', price),
+                  row(
+                    'Refundable deposit (GCash)',
+                    '₱${depositAmount.toStringAsFixed(depositAmount % 1 == 0 ? 0 : 2)}',
+                  ),
                   Divider(height: HulamSpace.lg, color: colors.outlineVariant),
-                  row('Total', total ?? 'Free', strong: true),
+                  row('Due today', '₱0 (pay after approval)'),
+                  row(
+                    rent ? 'Estimated rental' : 'Rental fee',
+                    total ?? 'Free',
+                    strong: true,
+                  ),
                 ],
               ),
             ),
@@ -1962,8 +2108,8 @@ class _ReviewSheet extends StatelessWidget {
                 Expanded(
                   child: Text(
                     rent
-                        ? 'No charge today. After owner approval, pay via GCash (5% platform fee, min ₱10) or settle deposit in person.'
-                        : 'No rental fee. Hand over any agreed deposit to the owner in person at pickup.',
+                        ? 'No charge today. After owner approval, pay the refundable deposit, rental fee, and 5% platform fee (min ₱10) via PayMongo GCash.'
+                        : 'No rental fee. After owner approval, settle the refundable security deposit via PayMongo GCash to unlock pickup.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),

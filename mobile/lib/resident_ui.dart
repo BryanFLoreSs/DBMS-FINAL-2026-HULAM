@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 
 import 'resident_theme.dart';
@@ -32,12 +30,13 @@ class HulamStatusChip extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: status.background[tone],
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(HulamRadius.pill),
+        border: Border.all(color: foreground.withValues(alpha: 0.16)),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
-          horizontal: HulamSpace.sm + 1,
-          vertical: 3,
+          horizontal: HulamSpace.sm + 2,
+          vertical: 4,
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -48,7 +47,7 @@ class HulamStatusChip extends StatelessWidget {
               child: Text(
                 label,
                 style: Theme.of(context).textTheme.labelMedium
-                    ?.copyWith(color: foreground, fontWeight: FontWeight.w600),
+                    ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
               ),
             ),
           ],
@@ -94,6 +93,9 @@ class HulamStateMessage extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: status.background[tone],
                   shape: BoxShape.circle,
+                  border: Border.all(
+                    color: status.foreground[tone]!.withValues(alpha: 0.16),
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.all(HulamSpace.lg),
@@ -208,7 +210,8 @@ class HulamErrorBanner extends StatelessWidget {
         padding: const EdgeInsets.all(HulamSpace.md),
         decoration: BoxDecoration(
           color: status.background[HulamTone.danger],
-          borderRadius: BorderRadius.circular(HulamRadius.sm),
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+          border: Border.all(color: foreground.withValues(alpha: 0.2)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,8 +274,7 @@ class HulamTitleStatusHeader extends StatelessWidget {
   );
 }
 
-/// Fades and slides a child up once when it first appears. [index] staggers
-/// list items by 30 ms each, capped so long lists don't wait.
+/// Renders a child steadily without layout-shifting slide/stagger motion.
 class HulamFadeSlideIn extends StatelessWidget {
   const HulamFadeSlideIn({super.key, required this.child, this.index = 0});
 
@@ -280,27 +282,7 @@ class HulamFadeSlideIn extends StatelessWidget {
   final int index;
 
   @override
-  Widget build(BuildContext context) {
-    final duration = HulamMotion.of(
-      context,
-      HulamMotion.slow + Duration(milliseconds: 30 * index.clamp(0, 5)),
-    );
-    if (duration == Duration.zero) return child;
-    final start = (30 * index.clamp(0, 5)) / duration.inMilliseconds;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: duration,
-      curve: Interval(start.clamp(0.0, 0.9), 1, curve: HulamMotion.enter),
-      child: child,
-      builder: (context, value, child) => Opacity(
-        opacity: value,
-        child: Transform.translate(
-          offset: Offset(0, 14 * (1 - value)),
-          child: child,
-        ),
-      ),
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 /// Shrinks a tappable child slightly while pressed, then springs back.
@@ -446,7 +428,7 @@ class HulamStepProgress extends StatelessWidget {
   }
 }
 
-/// Shakes its child sideways each time [trigger] changes, for errors.
+/// Keeps form layouts stationary when validation errors appear (no shake).
 class HulamShake extends StatelessWidget {
   const HulamShake({super.key, required this.trigger, required this.child});
 
@@ -454,21 +436,7 @@ class HulamShake extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    final duration = HulamMotion.of(context, HulamMotion.slow);
-    if (trigger == 0 || duration == Duration.zero) return child;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(trigger),
-      tween: Tween(begin: 0, end: 1),
-      duration: duration,
-      child: child,
-      builder: (context, t, child) {
-        // Three damped swings: 8 px, then 5, then 2.
-        final offset = (1 - t) * 8 * math.sin(t * 6 * math.pi);
-        return Transform.translate(offset: Offset(offset, 0), child: child);
-      },
-    );
-  }
+  Widget build(BuildContext context) => child;
 }
 
 /// A check mark that pops in, for completed actions.
@@ -530,16 +498,16 @@ class HulamExploreHero extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = colors.brightness == Brightness.dark;
-    final topColor = isDark ? const Color(0xff13221b) : const Color(0xffeaf2ec);
+    final topColor = isDark ? const Color(0xff0f1e17) : const Color(0xffe8f3ec);
     final bottomColor = isDark
-        ? const Color(0xff1d3429)
-        : const Color(0xffcfe4d6);
+        ? const Color(0xff193226)
+        : const Color(0xffcbe3d4);
     final hillBack = isDark
-        ? const Color(0xff233d31).withValues(alpha: 0.7)
-        : const Color(0xffb8d5c2).withValues(alpha: 0.65);
+        ? const Color(0xff203d2f).withValues(alpha: 0.72)
+        : const Color(0xffb1d3be).withValues(alpha: 0.65);
     final hillFront = isDark
-        ? const Color(0xff2a483a).withValues(alpha: 0.85)
-        : const Color(0xff9ec4ac).withValues(alpha: 0.55);
+        ? const Color(0xff284a39).withValues(alpha: 0.85)
+        : const Color(0xff94bfa5).withValues(alpha: 0.52);
 
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final compact =
@@ -715,7 +683,9 @@ class HulamFloatingSearchBar extends StatelessWidget {
         color: colors.surface,
         borderRadius: BorderRadius.circular(HulamRadius.pill),
         border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.55),
+          color: hasActiveFilter
+              ? colors.primary.withValues(alpha: 0.45)
+              : colors.outlineVariant.withValues(alpha: 0.85),
         ),
         boxShadow: HulamShadows.floating(colors),
       ),
@@ -773,10 +743,12 @@ class HulamFloatingSearchBar extends StatelessWidget {
                     customBorder: const CircleBorder(),
                     onTap: onFilterTap,
                     child: SizedBox(
-                      width: 40,
-                      height: 40,
+                      width: 44,
+                      height: 44,
                       child: Icon(
-                        Icons.tune_rounded,
+                        filterTooltip.toLowerCase().contains('date')
+                            ? Icons.calendar_month_outlined
+                            : Icons.tune_rounded,
                         size: 20,
                         color: hasActiveFilter
                             ? colors.onPrimaryContainer
@@ -867,8 +839,9 @@ class HulamAvailabilityBanner extends StatelessWidget {
         ),
         borderRadius: BorderRadius.circular(HulamRadius.lg),
         border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.45),
+          color: colors.primary.withValues(alpha: isDark ? 0.28 : 0.16),
         ),
+        boxShadow: HulamShadows.card(colors),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -919,6 +892,7 @@ class HulamCategoryCircle extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(HulamRadius.md),
@@ -965,6 +939,106 @@ class HulamCategoryCircle extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One metric entry inside [HulamMetricRow].
+class HulamMetricItem {
+  const HulamMetricItem({
+    required this.label,
+    required this.value,
+    this.valueColor,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final Color? valueColor;
+  final VoidCallback? onTap;
+}
+
+/// Unified horizontal summary bar with hairline dividers, replacing separate
+/// squat stat cards across Profile and My Listings.
+class HulamMetricRow extends StatelessWidget {
+  const HulamMetricRow({super.key, required this.items});
+
+  final List<HulamMetricItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.85),
+        ),
+        boxShadow: HulamShadows.card(colors),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0)
+                  VerticalDivider(
+                    width: 1,
+                    thickness: 1,
+                    indent: 14,
+                    endIndent: 14,
+                    color: colors.outlineVariant.withValues(alpha: 0.6),
+                  ),
+                Expanded(
+                  child: InkWell(
+                    onTap: items[i].onTap,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: HulamSpace.md + 2,
+                        horizontal: HulamSpace.sm,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            items[i].value,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              color: items[i].valueColor ?? colors.onSurface,
+                              height: 1.1,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            items[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
       ),
