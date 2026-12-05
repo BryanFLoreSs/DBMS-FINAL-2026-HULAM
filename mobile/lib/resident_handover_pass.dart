@@ -968,7 +968,10 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                             const SizedBox(height: HulamSpace.md),
                             if (data.pickupCoordinates case final coords?
                                 when !data.isDeclined &&
-                                    !data.isCancelled) ...[
+                                    !data.isCancelled &&
+                                    (data.isOwner ||
+                                        (data.requestStatus == 'approved' &&
+                                            !data.isReturned))) ...[
                               ConstrainedBox(
                                 constraints: const BoxConstraints(
                                   minHeight: 48,
@@ -998,19 +1001,49 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                         ),
                                       )
                                     : FilledButton.tonalIcon(
-                                        onPressed: () =>
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (_) =>
-                                                    PickupDirectionsScreen(
-                                                      pickup: coords,
-                                                      itemTitle:
-                                                          data.displayTitle,
-                                                      pickupLandmark:
-                                                          data.pickupLocation,
+                                        onPressed: () {
+                                          final nav = Navigator.of(context);
+                                          nav.push(
+                                            MaterialPageRoute(
+                                              builder: (_) =>
+                                                  PickupDirectionsScreen(
+                                                    pickup: coords,
+                                                    itemTitle:
+                                                        data.displayTitle,
+                                                    pickupLandmark:
+                                                        data.pickupLocation,
+                                                    onMessageOwner: () => nav.push(
+                                                      MaterialPageRoute(
+                                                        builder: (_) =>
+                                                            BookingChatScreen(
+                                                              client:
+                                                                  widget.client,
+                                                              requestId:
+                                                                  data.requestId,
+                                                              listingId:
+                                                                  data.listingId,
+                                                              itemTitle: data
+                                                                  .displayTitle,
+                                                              bookingStatus:
+                                                                  data.isOverdue
+                                                                  ? 'Overdue'
+                                                                  : data.statusLabel,
+                                                              offerSummary:
+                                                                  data.formattedAgreedFee !=
+                                                                      null
+                                                                  ? '${data.offerType} · ${data.formattedAgreedFee}'
+                                                                  : data.offerType,
+                                                              counterpartName: data
+                                                                  .counterpartName,
+                                                              pickupLocation: data
+                                                                  .pickupLocation,
+                                                            ),
+                                                      ),
                                                     ),
-                                              ),
+                                                  ),
                                             ),
+                                          );
+                                        },
                                         icon: const Icon(
                                           Icons.directions_rounded,
                                           size: 20,

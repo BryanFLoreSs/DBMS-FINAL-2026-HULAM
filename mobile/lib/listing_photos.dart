@@ -8,7 +8,8 @@ import 'resident_theme.dart';
 import 'resident_ui.dart';
 
 const int kMaxListingPhotoBytes = 5 * 1024 * 1024;
-const int kTargetListingPhotoBytes = 350 * 1024;
+const int kTargetListingPhotoBytes = 250 * 1024;
+const int kMaxCreateListingPhotos = 4;
 
 /// A listing photo that has been resized and compressed into a compact JPEG
 /// before uploading to Supabase Storage.
@@ -35,39 +36,69 @@ String formatPhotoBytes(int bytes) {
   return '${(bytes / 1024).round()} KB';
 }
 
-/// Resizes and compresses image bytes into a small JPEG (typically 80–250 KB)
-/// before storing in Supabase Storage. Falls back gracefully if the native
-/// compressor plugin is unavailable (e.g. in widget tests).
+/// Resizes and compresses image bytes into a compact WebP (typically 70–180 KB,
+/// falling back to JPEG if WebP encoding isn't available on the device) before
+/// storing in Supabase Storage. Falls back gracefully in headless widget tests.
 Future<CompressedListingPhoto> compressListingPhotoBytes(
   Uint8List rawBytes, {
   String fallbackExtension = 'jpg',
 }) async {
   Uint8List processed = rawBytes;
-  String contentType = 'image/jpeg';
-  String extension = 'jpg';
+  String contentType = 'image/webp';
+  String extension = 'webp';
 
-  try {
-    final firstPass = await FlutterImageCompress.compressWithList(
-      rawBytes,
-      minWidth: 1024,
-      minHeight: 1024,
-      quality: 68,
-      format: CompressFormat.jpeg,
+  Future<Uint8List?> runCompress(
+    Uint8List input, {
+    required int maxDim,
+    required int quality,
+    required CompressFormat format,
+  }) async {
+    final result = await FlutterImageCompress.compressWithList(
+      input,
+      minWidth: maxDim,
+      minHeight: maxDim,
+      quality: quality,
+      format: format,
       keepExif: false,
     );
-    if (firstPass.isNotEmpty) {
+    return result.isNotEmpty ? result : null;
+  }
+
+  try {
+    var activeFormat = CompressFormat.webp;
+    Uint8List? firstPass;
+    try {
+      firstPass = await runCompress(
+        rawBytes,
+        maxDim: 1024,
+        quality: 72,
+        format: CompressFormat.webp,
+      );
+    } catch (_) {
+      firstPass = null;
+    }
+    if (firstPass == null) {
+      activeFormat = CompressFormat.jpeg;
+      contentType = 'image/jpeg';
+      extension = 'jpg';
+      firstPass = await runCompress(
+        rawBytes,
+        maxDim: 1024,
+        quality: 68,
+        format: CompressFormat.jpeg,
+      );
+    }
+    if (firstPass != null) {
       processed = firstPass;
     }
     if (processed.length > kTargetListingPhotoBytes) {
-      final secondPass = await FlutterImageCompress.compressWithList(
+      final secondPass = await runCompress(
         processed,
-        minWidth: 800,
-        minHeight: 800,
-        quality: 52,
-        format: CompressFormat.jpeg,
-        keepExif: false,
+        maxDim: 800,
+        quality: activeFormat == CompressFormat.webp ? 58 : 52,
+        format: activeFormat,
       );
-      if (secondPass.isNotEmpty && secondPass.length < processed.length) {
+      if (secondPass != null && secondPass.length < processed.length) {
         processed = secondPass;
       }
     }
@@ -381,7 +412,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'Auto-compressed to compact JPEG before upload',
+                      'Auto-compressed to compact WebP before upload',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),

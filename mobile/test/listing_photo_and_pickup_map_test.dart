@@ -9,6 +9,7 @@ import 'package:hulam/pickup_map.dart';
 import 'package:hulam/resident_borrowing.dart';
 import 'package:hulam/resident_handover_pass.dart';
 import 'package:hulam/resident_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 Future<SupabaseClient> _mockClient(WidgetTester tester) async =>
@@ -51,9 +52,50 @@ void main() {
     expect(PickupCoordinates.fromRow({}), isNull);
   });
 
+  test('parseNextOsrmStep extracts upcoming turn instruction and distance', () {
+    final step = parseNextOsrmStep({
+      'legs': [
+        {
+          'steps': [
+            {
+              'distance': 120.5,
+              'name': 'Burgos Street',
+              'maneuver': {'type': 'depart'},
+            },
+            {
+              'distance': 85.0,
+              'name': 'San Juan Street',
+              'maneuver': {'type': 'turn', 'modifier': 'right'},
+            },
+          ],
+        },
+      ],
+    });
+    expect(step, isNotNull);
+    expect(step!.instruction, 'Turn right onto San Juan Street');
+    expect(step.distanceMeters, 120.5);
+    expect(step.icon, Icons.turn_right_rounded);
+  });
+
+  test('saveUsualPickupPin and loadUsualPickupPin persist usual spot', () async {
+    SharedPreferences.setMockInitialValues({});
+    expect(await loadUsualPickupPin(), isNull);
+
+    await saveUsualPickupPin(
+      const PickupCoordinates(lat: 10.6742, lng: 122.9482),
+      label: 'San Juan Street, Bacolod',
+    );
+    final loaded = await loadUsualPickupPin();
+    expect(loaded, isNotNull);
+    expect(loaded!.coordinates.lat, 10.6742);
+    expect(loaded.coordinates.lng, 122.9482);
+    expect(loaded.suggestedAddress, 'San Juan Street, Bacolod');
+  });
+
   testWidgets('CreateBorrowListing requires a photo and shows map pin picker', (
     tester,
   ) async {
+    SharedPreferences.setMockInitialValues({});
     final client = await _mockClient(tester);
     addTearDown(() => tester.runAsync(client.dispose));
 
@@ -65,7 +107,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Item photo *'), findsOneWidget);
+    expect(find.text('Item photos * (0/4)'), findsOneWidget);
     expect(find.text('Take photo'), findsOneWidget);
     expect(find.text('Gallery'), findsOneWidget);
     expect(find.text('Pin pickup on map'), findsOneWidget);
@@ -89,49 +131,79 @@ void main() {
     );
   });
 
-  testWidgets('Borrower Handover Pass shows live GPS directions when pickup pin exists', (
-    tester,
-  ) async {
-    final client = await _mockClient(tester);
-    addTearDown(() => tester.runAsync(client.dispose));
+  testWidgets(
+    'Borrower Handover Pass gates live GPS directions to approved bookings',
+    (tester) async {
+      final client = await _mockClient(tester);
+      addTearDown(() => tester.runAsync(client.dispose));
 
-    final borrowerPass = HandoverPassData.fromRow({
-      'request_id': 42,
-      'listing_id': 9,
-      'request_type': 'borrow',
-      'request_status': 'approved',
-      'requested_start_date': '2026-12-06',
-      'requested_end_date': '2026-12-07',
-      'equipment_transactions': {
-        'transaction_status': 'awaiting_release',
-        'deposit_confirmed_at': '2026-12-06T08:00:00Z',
-        'deposit_amount': 100,
-        'payment_status': 'paid',
-      },
-      'equipment_listings': {
-        'item_name': 'Folding Table',
-        'pickup_location': 'Purok 3, Barangay 10',
-        'pickup_lat': 10.6765,
-        'pickup_lng': 122.9509,
-      },
-    }, isOwner: false);
+      final pendingPass = HandoverPassData.fromRow({
+        'request_id': 41,
+        'listing_id': 9,
+        'request_type': 'borrow',
+        'request_status': 'pending',
+        'requested_start_date': '2026-12-06',
+        'requested_end_date': '2026-12-07',
+        'equipment_listings': {
+          'item_name': 'Folding Table',
+          'pickup_location': 'Purok 3, Barangay 10',
+          'pickup_lat': 10.6765,
+          'pickup_lng': 122.9509,
+        },
+      }, isOwner: false);
 
-    expect(borrowerPass.pickupCoordinates, isNotNull);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: residentTheme(),
-        home: ResidentHandoverPassScreen(
-          client: client,
-          initialData: borrowerPass,
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: pendingPass,
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Show directions to pickup (Live GPS)'),
+        findsNothing,
+      );
 
-    expect(
-      find.text('Show directions to pickup (Live GPS)'),
-      findsOneWidget,
-    );
-  });
+      final approvedPass = HandoverPassData.fromRow({
+        'request_id': 42,
+        'listing_id': 9,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-06',
+        'requested_end_date': '2026-12-07',
+        'equipment_transactions': {
+          'transaction_status': 'awaiting_release',
+          'deposit_confirmed_at': '2026-12-06T08:00:00Z',
+          'deposit_amount': 100,
+          'payment_status': 'paid',
+        },
+        'equipment_listings': {
+          'item_name': 'Folding Table',
+          'pickup_location': 'Purok 3, Barangay 10',
+          'pickup_lat': 10.6765,
+          'pickup_lng': 122.9509,
+        },
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: ResidentHandoverPassScreen(
+            key: const ValueKey('approved'),
+            client: client,
+            initialData: approvedPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Show directions to pickup (Live GPS)'),
+        findsOneWidget,
+      );
+    },
+  );
 }

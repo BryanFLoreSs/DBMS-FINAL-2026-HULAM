@@ -1104,6 +1104,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   enabled: !_saving,
                   onChanged: (coords) =>
                       setState(() => _pickupCoordinates = coords),
+                  onSuggestedLandmark: (label) {
+                    if ((_pickupLocation?.trim() ?? '').isEmpty) {
+                      setState(() => _pickupLocation = label);
+                    }
+                  },
                 ),
                 if (_rateUnit case final unit?) ...[
                   const SizedBox(height: HulamSpace.md),

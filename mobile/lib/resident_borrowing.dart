@@ -81,7 +81,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   PostgrestList _categories = const [];
   int? _categoryId;
   PickupCoordinates? _pickupCoordinates;
-  CompressedListingPhoto? _selectedPhoto;
+  final List<CompressedListingPhoto> _selectedPhotos = [];
+  int? _pendingUploadListingId;
   bool _pickingPhoto = false;
   bool _saving = false;
   String _offer = 'borrow';
@@ -114,6 +115,13 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
 
   Future<void> _pickPhoto(ImageSource source) async {
     if (_pickingPhoto || _saving) return;
+    if (_selectedPhotos.length >= kMaxCreateListingPhotos) {
+      setState(
+        () => _photoError =
+            'You can attach up to $kMaxCreateListingPhotos photos here.',
+      );
+      return;
+    }
     setState(() {
       _pickingPhoto = true;
       _photoError = null;
@@ -122,7 +130,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
       final compressed = await pickAndCompressListingPhoto(source);
       if (!mounted || compressed == null) return;
       setState(() {
-        _selectedPhoto = compressed;
+        _selectedPhotos.add(compressed);
         _photoError = null;
       });
     } catch (_) {
@@ -137,10 +145,40 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     }
   }
 
+  Future<bool> _uploadSelectedPhotos(int listingId) async {
+    while (_selectedPhotos.isNotEmpty) {
+      final next = _selectedPhotos.first;
+      await uploadListingPhoto(widget.client, listingId, next);
+      _selectedPhotos.removeAt(0);
+    }
+    return true;
+  }
+
   Future<void> _save() async {
     if (_saving || _pickingPhoto) return;
+    if (_pendingUploadListingId case final existingId?) {
+      setState(() {
+        _saving = true;
+        _photoError = null;
+        _error = null;
+      });
+      try {
+        await _uploadSelectedPhotos(existingId);
+        if (mounted) Navigator.pop(context, true);
+      } catch (_) {
+        if (mounted) {
+          setState(() {
+            _saving = false;
+            _photoError =
+                'Photo upload still failed. Check your connection and tap Retry photo upload.';
+          });
+        }
+      }
+      return;
+    }
+
     final formValid = _form.currentState!.validate();
-    if (widget.requirePhoto && _selectedPhoto == null) {
+    if (widget.requirePhoto && _selectedPhotos.isEmpty) {
       setState(() {
         _photoError = 'Add at least one photo of your equipment before listing.';
       });
@@ -173,19 +211,17 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
         },
       );
       final listingId = created is num ? created.toInt() : null;
-      if (_selectedPhoto case final photo? when listingId != null) {
+      if (_selectedPhotos.isNotEmpty && listingId != null) {
         try {
-          await uploadListingPhoto(widget.client, listingId, photo);
+          await _uploadSelectedPhotos(listingId);
         } catch (_) {
           if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text(
-                  'Listing created, but photo upload failed. You can retry in My Listings.',
-                ),
-              ),
-            );
-            Navigator.pop(context, true);
+            setState(() {
+              _saving = false;
+              _pendingUploadListingId = listingId;
+              _photoError =
+                  'Listing created, but photo upload failed. Tap Retry photo upload below.';
+            });
           }
           return;
         }
@@ -296,97 +332,171 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                           children: [
                             Text(
                               widget.requirePhoto
-                                  ? 'Item photo *'
-                                  : 'Item photo (optional)',
+                                  ? 'Item photos * (${_selectedPhotos.length}/$kMaxCreateListingPhotos)'
+                                  : 'Item photos (${_selectedPhotos.length}/$kMaxCreateListingPhotos)',
                               style: theme.textTheme.labelLarge?.copyWith(
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Automatically resized & compressed before upload.',
+                              'Automatically resized & compressed to compact WebP before upload.',
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.onSurfaceVariant,
                               ),
                             ),
                             const SizedBox(height: HulamSpace.sm),
-                            if (_selectedPhoto case final photo?) ...[
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(
-                                  HulamRadius.md,
-                                ),
-                                child: Image.memory(
-                                  photo.bytes,
-                                  height: 168,
-                                  width: double.infinity,
-                                  fit: BoxFit.cover,
-                                  semanticLabel: 'Selected equipment photo',
+                            if (_selectedPhotos.isNotEmpty) ...[
+                              SizedBox(
+                                height: 148,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  itemCount: _selectedPhotos.length,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: HulamSpace.sm),
+                                  itemBuilder: (context, index) {
+                                    final photo = _selectedPhotos[index];
+                                    return SizedBox(
+                                      width: 148,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          Expanded(
+                                            child: Stack(
+                                              fit: StackFit.expand,
+                                              children: [
+                                                ClipRRect(
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        HulamRadius.md,
+                                                      ),
+                                                  child: Image.memory(
+                                                    photo.bytes,
+                                                    fit: BoxFit.cover,
+                                                    semanticLabel:
+                                                        'Selected equipment photo ${index + 1}',
+                                                  ),
+                                                ),
+                                                if (index == 0)
+                                                  Positioned(
+                                                    left: 6,
+                                                    top: 6,
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 8,
+                                                            vertical: 2,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.black
+                                                            .withValues(
+                                                              alpha: 0.65,
+                                                            ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              99,
+                                                            ),
+                                                      ),
+                                                      child: const Text(
+                                                        'Cover',
+                                                        style: TextStyle(
+                                                          color: Colors.white,
+                                                          fontSize: 11,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                Positioned(
+                                                  right: 4,
+                                                  top: 4,
+                                                  child: Material(
+                                                    color: Colors.black
+                                                        .withValues(
+                                                          alpha: 0.6,
+                                                        ),
+                                                    shape: const CircleBorder(),
+                                                    child: InkWell(
+                                                      customBorder:
+                                                          const CircleBorder(),
+                                                      onTap: _saving
+                                                          ? null
+                                                          : () => setState(
+                                                              () => _selectedPhotos
+                                                                  .removeAt(
+                                                                    index,
+                                                                  ),
+                                                            ),
+                                                      child: const Padding(
+                                                        padding: EdgeInsets.all(
+                                                          4,
+                                                        ),
+                                                        child: Icon(
+                                                          Icons.close_rounded,
+                                                          size: 16,
+                                                          color: Colors.white,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            'Compressed to ${photo.formattedSize} · ready to upload',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: theme.textTheme.bodySmall
+                                                ?.copyWith(
+                                                  color: status.foreground[
+                                                      HulamTone.success],
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
                                 ),
                               ),
-                              const SizedBox(height: HulamSpace.xs),
-                              Row(
+                              const SizedBox(height: HulamSpace.sm),
+                            ],
+                            if (_selectedPhotos.length <
+                                kMaxCreateListingPhotos)
+                              Wrap(
+                                spacing: HulamSpace.sm,
+                                runSpacing: HulamSpace.xs,
                                 children: [
-                                  Icon(
-                                    Icons.check_circle_outline_rounded,
-                                    size: 16,
-                                    color: status.foreground[HulamTone.success],
-                                  ),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                    child: Text(
-                                      'Compressed to ${photo.formattedSize} · ready to upload',
-                                      style: theme.textTheme.bodySmall
-                                          ?.copyWith(
-                                            color: status
-                                                .foreground[HulamTone.success],
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: _saving
+                                  OutlinedButton.icon(
+                                    onPressed: _saving || _pickingPhoto
                                         ? null
-                                        : () => setState(
-                                            () => _selectedPhoto = null,
-                                          ),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: colors.error,
+                                        : () => _pickPhoto(ImageSource.camera),
+                                    icon: const Icon(
+                                      Icons.photo_camera_outlined,
+                                      size: 18,
                                     ),
-                                    child: const Text('Remove'),
+                                    label: Text(
+                                      _pickingPhoto
+                                          ? 'Compressing…'
+                                          : 'Take photo',
+                                    ),
+                                  ),
+                                  OutlinedButton.icon(
+                                    onPressed: _saving || _pickingPhoto
+                                        ? null
+                                        : () => _pickPhoto(ImageSource.gallery),
+                                    icon: const Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 18,
+                                    ),
+                                    label: const Text('Gallery'),
                                   ),
                                 ],
                               ),
-                            ],
-                            Wrap(
-                              spacing: HulamSpace.sm,
-                              runSpacing: HulamSpace.xs,
-                              children: [
-                                OutlinedButton.icon(
-                                  onPressed: _saving || _pickingPhoto
-                                      ? null
-                                      : () => _pickPhoto(ImageSource.camera),
-                                  icon: const Icon(
-                                    Icons.photo_camera_outlined,
-                                    size: 18,
-                                  ),
-                                  label: Text(
-                                    _pickingPhoto
-                                        ? 'Compressing…'
-                                        : 'Take photo',
-                                  ),
-                                ),
-                                OutlinedButton.icon(
-                                  onPressed: _saving || _pickingPhoto
-                                      ? null
-                                      : () => _pickPhoto(ImageSource.gallery),
-                                  icon: const Icon(
-                                    Icons.photo_library_outlined,
-                                    size: 18,
-                                  ),
-                                  label: const Text('Gallery'),
-                                ),
-                              ],
-                            ),
                             if (_photoError case final err?) ...[
                               const SizedBox(height: HulamSpace.sm),
                               HulamErrorBanner(message: err),
@@ -452,6 +562,11 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         enabled: !_saving,
                         onChanged: (coords) =>
                             setState(() => _pickupCoordinates = coords),
+                        onSuggestedLandmark: (label) {
+                          if (_pickupLocation.text.trim().isEmpty) {
+                            _pickupLocation.text = label;
+                          }
+                        },
                       ),
                       const SizedBox(height: HulamSpace.md),
                       DropdownButtonFormField<String>(
@@ -533,7 +648,13 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         constraints: const BoxConstraints(minHeight: 52),
                         child: FilledButton(
                           onPressed: _saving ? null : _save,
-                          child: Text(_saving ? 'Saving…' : 'Create listing'),
+                          child: Text(
+                            _saving
+                                ? 'Saving…'
+                                : _pendingUploadListingId != null
+                                ? 'Retry photo upload'
+                                : 'Create listing',
+                          ),
                         ),
                       ),
                       const SizedBox(height: HulamSpace.sm),
