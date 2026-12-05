@@ -16,8 +16,14 @@ tags:
 - tapOn: "Add listing"
 - assertVisible: "Equipment name"
 - assertVisible: "Description"
+- scrollUntilVisible:
+    element: "Create listing"
+    direction: DOWN
 - tapOn: "Create listing"
-- assertVisible: ".*(Enter|required|name|description).*"
+- scrollUntilVisible:
+    element: ".*(Add at least one photo|This field is required|Enter|required).*"
+    direction: UP
+- assertVisible: ".*(Add at least one photo|This field is required|Enter|required).*"
 
 # Cancel back to My listings without creating data
 - tapOn: "Back"
