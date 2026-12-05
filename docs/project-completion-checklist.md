@@ -1,6 +1,6 @@
 # HULAM project completion checklist
 
-Status updated December 3, 2026 against `origin/development` (`a243af1`), covering the [README status](../README.md#project-status), the [Audit & Implementation Timeline](#audit--implementation-timeline), and the [December 3 verification summary](#december-3-verification-summary). Originally reviewed November 14, 2026 against GitHub `development` at `489cf82`, the local Flutter worktrees, the Day 1 and Day 2 plans, the ERD and SQL draft, the resident design export, and the live issue tracker. Check a work item when its stated result has been verified.
+Status updated December 5, 2026 against `development` (`151e621`, plus uncommitted Day 24–25 local working-tree updates), covering the [README status](../README.md#project-status), the [Audit & Implementation Timeline](#audit--implementation-timeline), and the [December 3 verification summary](#december-3-verification-summary). Originally reviewed November 14, 2026 against GitHub `development` at `489cf82`, the local Flutter worktrees, the Day 1 and Day 2 plans, the ERD and SQL draft, the resident design export, and the live issue tracker. Check a work item when its stated result has been verified.
 
 ## What is in place
 
@@ -61,6 +61,11 @@ The [Day 1 scope](../day-01/DBMS_Day01_HULAM.md) and [Day 2 plan](../day-02/DBMS
   - **Residency & Email OTP:** Resend OTP Edge Function (`send-otp-resend`) + Email OTP resend/change-email UX, Google/Facebook OAuth support, Barangay ID upload (`BarangayIdUploadScreen` + `resident-ids`), System Admin ID verification (`review_resident_verification`), and browse-only Explore access for unverified residents.
   - **PayMongo & Maintainer Ledger:** `create-paymongo-checkout` and `paymongo-webhook` Edge Functions, `compute_hulam_service_fee` (5%, min ₱10), `payment_events`, `admin_service_fee_summary` RPC, and `ResidentHandoverPassScreen` PayMongo GCash checkout button.
   - **Admin RBAC & Export:** `web_admin` vs `administrator` RBAC (`20261125000400`), `MobileAdminScreen` (with inline ID preview, photo toggle, Overdue/Unpaid filters, and CSV ledger copy), and `admin-web` table redesign with search, batch filtering, inline rejection validation, maintainer ledger KPIs, and formula-safe CSV export (`admin_helpers.js` + `admin_helpers.test.mjs`).
+- **December 1–5, 2026 (Days 21–25, commits through `151e621` + local working tree):**
+  - **Explore & Auth Polish:** Atmospheric Explore hero with floating search, 3-step Create Account wizard (confirm password, 1-minute OTP cooldown, live email availability via `20261203000000`, low-MB camera ID upload), `send-otp-resend` `{}` response fix, choreographed HULAM splash screen, and sign-out confirmation dialog.
+  - **Trust, Chat & Mandatory GCash Deposits:** P2P Profile tab, item pickup locations and participant-only booking chat (`20261203000200`) with direct borrower–owner `+` item switcher (`20261204000000`), and mandatory PayMongo GCash refundable deposits for all bookings (`20261204000100`).
+  - **Admin Refinements:** Resident email/activity counts and safe System Admin account delete (`20261203000100`), plus refactored Mobile Admin account and transaction cards with bottom sheets.
+  - **Local working tree (Dec 4–5, pending commit & re-verification):** Post-return borrower ratings (`20261204000200_borrower_ratings.sql`, `resident_borrower_rating_card.dart`), signup password strength card, Edge Function HTML escaping and DB error checks, `admin-web` 2-step email OTP password reset and typography polish, Maestro E2E flows (`.maestro/`), and Day 12–25 progress logs.
 
 ### December 3 verification summary
 
