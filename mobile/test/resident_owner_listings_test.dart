@@ -466,11 +466,10 @@ void main() {
         find.widgetWithText(TextFormField, 'Aluminum Extension Ladder'),
         'Aluminum Ladder 20ft',
       );
-      await tester.scrollUntilVisible(
-        find.text('Save changes'),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
+      await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Save changes'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Save changes'));
       await tester.pumpAndSettle();
 
@@ -501,7 +500,9 @@ void main() {
       addTearDown(() => tester.runAsync(client.dispose));
 
       await tester.pumpWidget(
-        MaterialApp(home: CreateBorrowListing(client: client)),
+        MaterialApp(
+          home: CreateBorrowListing(client: client, requirePhoto: false),
+        ),
       );
       await tester.pumpAndSettle();
 
