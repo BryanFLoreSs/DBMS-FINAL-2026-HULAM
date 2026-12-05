@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'listing_photos.dart';
+import 'pickup_map.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
-import 'listing_photos.dart';
 
 Future<PostgrestList> loadActiveEquipmentCategories(
   SupabaseClient client,
@@ -56,9 +58,14 @@ Widget equipmentCategoryDropdownField({
 }
 
 class CreateBorrowListing extends StatefulWidget {
-  const CreateBorrowListing({super.key, required this.client});
+  const CreateBorrowListing({
+    super.key,
+    required this.client,
+    this.requirePhoto = true,
+  });
 
   final SupabaseClient client;
+  final bool requirePhoto;
 
   @override
   State<CreateBorrowListing> createState() => _CreateBorrowListingState();
@@ -73,8 +80,12 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _rate = TextEditingController();
   PostgrestList _categories = const [];
   int? _categoryId;
+  PickupCoordinates? _pickupCoordinates;
+  CompressedListingPhoto? _selectedPhoto;
+  bool _pickingPhoto = false;
   bool _saving = false;
   String _offer = 'borrow';
+  String? _photoError;
   String? _error;
 
   @override
@@ -101,14 +112,48 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     super.dispose();
   }
 
+  Future<void> _pickPhoto(ImageSource source) async {
+    if (_pickingPhoto || _saving) return;
+    setState(() {
+      _pickingPhoto = true;
+      _photoError = null;
+    });
+    try {
+      final compressed = await pickAndCompressListingPhoto(source);
+      if (!mounted || compressed == null) return;
+      setState(() {
+        _selectedPhoto = compressed;
+        _photoError = null;
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _photoError =
+              'Could not process that photo. Try another JPG, PNG, or WebP image.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
   Future<void> _save() async {
-    if (_saving || !_form.currentState!.validate()) return;
+    if (_saving || _pickingPhoto) return;
+    final formValid = _form.currentState!.validate();
+    if (widget.requirePhoto && _selectedPhoto == null) {
+      setState(() {
+        _photoError = 'Add at least one photo of your equipment before listing.';
+      });
+      return;
+    }
+    if (!formValid) return;
     setState(() {
       _saving = true;
       _error = null;
+      _photoError = null;
     });
     try {
-      await widget.client.rpc(
+      final created = await widget.client.rpc(
         'create_equipment_listing',
         params: {
           'equipment_name': _name.text.trim(),
@@ -121,8 +166,30 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
           if (_pickupLocation.text.trim().isNotEmpty)
             'target_pickup_location': _pickupLocation.text.trim(),
           'target_deposit_amount': num.parse(_deposit.text.trim()),
+          if (_pickupCoordinates case final coords?) ...{
+            'target_pickup_lat': coords.lat,
+            'target_pickup_lng': coords.lng,
+          },
         },
       );
+      final listingId = created is num ? created.toInt() : null;
+      if (_selectedPhoto case final photo? when listingId != null) {
+        try {
+          await uploadListingPhoto(widget.client, listingId, photo);
+        } catch (_) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'Listing created, but photo upload failed. You can retry in My Listings.',
+                ),
+              ),
+            );
+            Navigator.pop(context, true);
+          }
+          return;
+        }
+      }
       if (mounted) Navigator.pop(context, true);
     } on PostgrestException catch (error) {
       if (mounted) {
@@ -212,6 +279,122 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         ),
                       ),
                       const SizedBox(height: HulamSpace.lg),
+                      // Compressed item photo picker
+                      Container(
+                        padding: const EdgeInsets.all(HulamSpace.md),
+                        decoration: BoxDecoration(
+                          color: colors.surfaceContainerLow,
+                          borderRadius: BorderRadius.circular(HulamRadius.md),
+                          border: Border.all(
+                            color: _photoError != null
+                                ? colors.error
+                                : colors.outlineVariant,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              widget.requirePhoto
+                                  ? 'Item photo *'
+                                  : 'Item photo (optional)',
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Automatically resized & compressed before upload.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            const SizedBox(height: HulamSpace.sm),
+                            if (_selectedPhoto case final photo?) ...[
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(
+                                  HulamRadius.md,
+                                ),
+                                child: Image.memory(
+                                  photo.bytes,
+                                  height: 168,
+                                  width: double.infinity,
+                                  fit: BoxFit.cover,
+                                  semanticLabel: 'Selected equipment photo',
+                                ),
+                              ),
+                              const SizedBox(height: HulamSpace.xs),
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_outline_rounded,
+                                    size: 16,
+                                    color: status.foreground[HulamTone.success],
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      'Compressed to ${photo.formattedSize} · ready to upload',
+                                      style: theme.textTheme.bodySmall
+                                          ?.copyWith(
+                                            color: status
+                                                .foreground[HulamTone.success],
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: _saving
+                                        ? null
+                                        : () => setState(
+                                            () => _selectedPhoto = null,
+                                          ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: colors.error,
+                                    ),
+                                    child: const Text('Remove'),
+                                  ),
+                                ],
+                              ),
+                            ],
+                            Wrap(
+                              spacing: HulamSpace.sm,
+                              runSpacing: HulamSpace.xs,
+                              children: [
+                                OutlinedButton.icon(
+                                  onPressed: _saving || _pickingPhoto
+                                      ? null
+                                      : () => _pickPhoto(ImageSource.camera),
+                                  icon: const Icon(
+                                    Icons.photo_camera_outlined,
+                                    size: 18,
+                                  ),
+                                  label: Text(
+                                    _pickingPhoto
+                                        ? 'Compressing…'
+                                        : 'Take photo',
+                                  ),
+                                ),
+                                OutlinedButton.icon(
+                                  onPressed: _saving || _pickingPhoto
+                                      ? null
+                                      : () => _pickPhoto(ImageSource.gallery),
+                                  icon: const Icon(
+                                    Icons.photo_library_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('Gallery'),
+                                ),
+                              ],
+                            ),
+                            if (_photoError case final err?) ...[
+                              const SizedBox(height: HulamSpace.sm),
+                              HulamErrorBanner(message: err),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: HulamSpace.md),
                       TextFormField(
                         controller: _name,
                         enabled: !_saving,
@@ -262,6 +445,13 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                           }
                           return null;
                         },
+                      ),
+                      const SizedBox(height: HulamSpace.md),
+                      PickupPinField(
+                        coordinates: _pickupCoordinates,
+                        enabled: !_saving,
+                        onChanged: (coords) =>
+                            setState(() => _pickupCoordinates = coords),
                       ),
                       const SizedBox(height: HulamSpace.md),
                       DropdownButtonFormField<String>(
@@ -348,7 +538,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       ),
                       const SizedBox(height: HulamSpace.sm),
                       Text(
-                        'You can add photos and block unavailable dates right after creating.',
+                        'You can add more photos and block unavailable dates after creating.',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,

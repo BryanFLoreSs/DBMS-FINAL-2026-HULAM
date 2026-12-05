@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
 import 'listing_photos.dart';
+import 'pickup_map.dart';
 import 'resident_borrowing.dart';
 import 'resident_profile.dart';
 import 'resident_request_history.dart';
@@ -57,6 +58,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   String? _deposit;
   String? _pickupLocation;
   String? _originalPickupLocation;
+  PickupCoordinates? _pickupCoordinates;
+  PickupCoordinates? _originalPickupCoordinates;
   String? _editingReviewOutcome;
   String? _editingReviewNotes;
   String? _saveError;
@@ -116,6 +119,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         .from('equipment_listings')
         .select(
           'listing_id, category_id, item_name, description, pickup_location, '
+          'pickup_lat, pickup_lng, '
           'offer_type, listing_status, rental_rate, rate_unit, deposit_amount',
         )
         .eq('owner_id', profile['user_id'] as int)
@@ -200,6 +204,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _originalPickupLocation =
           (listing['pickup_location'] as String?)?.trim() ?? '';
       _pickupLocation = _originalPickupLocation;
+      _originalPickupCoordinates = PickupCoordinates.fromRow(listing);
+      _pickupCoordinates = _originalPickupCoordinates;
       _editingStatus = (listing['listing_status'] as String?) ?? 'active';
       _originalCategoryId = listing['category_id'] as int?;
       _categoryId = _originalCategoryId;
@@ -400,6 +406,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               'pickup_location': (_pickupLocation?.trim().isEmpty ?? true)
                   ? null
                   : _pickupLocation!.trim(),
+            if (_pickupCoordinates != _originalPickupCoordinates) ...{
+              'pickup_lat': _pickupCoordinates?.lat,
+              'pickup_lng': _pickupCoordinates?.lng,
+            },
             if (_categoryId != _originalCategoryId) 'category_id': _categoryId,
             if (rate != null && rate != _originalRate) 'rental_rate': rate,
             if (deposit != null && deposit != _originalDeposit)
@@ -1087,6 +1097,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     return null;
                   },
                   onSaved: (value) => _pickupLocation = value?.trim() ?? '',
+                ),
+                const SizedBox(height: HulamSpace.md),
+                PickupPinField(
+                  coordinates: _pickupCoordinates,
+                  enabled: !_saving,
+                  onChanged: (coords) =>
+                      setState(() => _pickupCoordinates = coords),
                 ),
                 if (_rateUnit case final unit?) ...[
                   const SizedBox(height: HulamSpace.md),

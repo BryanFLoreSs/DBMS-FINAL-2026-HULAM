@@ -1,9 +1,146 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+
+const int kMaxListingPhotoBytes = 5 * 1024 * 1024;
+const int kTargetListingPhotoBytes = 350 * 1024;
+
+/// A listing photo that has been resized and compressed into a compact JPEG
+/// before uploading to Supabase Storage.
+class CompressedListingPhoto {
+  const CompressedListingPhoto({
+    required this.bytes,
+    required this.originalBytes,
+    required this.contentType,
+    required this.extension,
+  });
+
+  final Uint8List bytes;
+  final int originalBytes;
+  final String contentType;
+  final String extension;
+
+  String get formattedSize => formatPhotoBytes(bytes.length);
+}
+
+String formatPhotoBytes(int bytes) {
+  if (bytes >= 1024 * 1024) {
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
+  }
+  return '${(bytes / 1024).round()} KB';
+}
+
+/// Resizes and compresses image bytes into a small JPEG (typically 80–250 KB)
+/// before storing in Supabase Storage. Falls back gracefully if the native
+/// compressor plugin is unavailable (e.g. in widget tests).
+Future<CompressedListingPhoto> compressListingPhotoBytes(
+  Uint8List rawBytes, {
+  String fallbackExtension = 'jpg',
+}) async {
+  Uint8List processed = rawBytes;
+  String contentType = 'image/jpeg';
+  String extension = 'jpg';
+
+  try {
+    final firstPass = await FlutterImageCompress.compressWithList(
+      rawBytes,
+      minWidth: 1024,
+      minHeight: 1024,
+      quality: 68,
+      format: CompressFormat.jpeg,
+      keepExif: false,
+    );
+    if (firstPass.isNotEmpty) {
+      processed = firstPass;
+    }
+    if (processed.length > kTargetListingPhotoBytes) {
+      final secondPass = await FlutterImageCompress.compressWithList(
+        processed,
+        minWidth: 800,
+        minHeight: 800,
+        quality: 52,
+        format: CompressFormat.jpeg,
+        keepExif: false,
+      );
+      if (secondPass.isNotEmpty && secondPass.length < processed.length) {
+        processed = secondPass;
+      }
+    }
+  } on MissingPluginException {
+    // Headless test environment without native image compression.
+    extension = _normalizedExtension(fallbackExtension);
+    contentType = _mimeForExtension(extension);
+  } on UnsupportedError {
+    extension = _normalizedExtension(fallbackExtension);
+    contentType = _mimeForExtension(extension);
+  }
+
+  if (processed.length > kMaxListingPhotoBytes) {
+    throw Exception('Photo exceeds 5 MB size limit even after compression.');
+  }
+
+  return CompressedListingPhoto(
+    bytes: processed,
+    originalBytes: rawBytes.length,
+    contentType: contentType,
+    extension: extension,
+  );
+}
+
+String _normalizedExtension(String ext) {
+  final lower = ext.toLowerCase();
+  if (lower == 'png' || lower == 'webp' || lower == 'jpeg' || lower == 'jpg') {
+    return lower == 'jpeg' ? 'jpg' : lower;
+  }
+  return 'jpg';
+}
+
+String _mimeForExtension(String ext) => switch (ext) {
+  'png' => 'image/png',
+  'webp' => 'image/webp',
+  _ => 'image/jpeg',
+};
+
+/// Picks an image from [source] and compresses it into a compact JPEG ready for
+/// Supabase Storage. Returns `null` if the user cancels the picker.
+Future<CompressedListingPhoto?> pickAndCompressListingPhoto(
+  ImageSource source,
+) async {
+  final photo = await ImagePicker().pickImage(
+    source: source,
+    maxWidth: 1400,
+    maxHeight: 1400,
+    imageQuality: 85,
+  );
+  if (photo == null) return null;
+  final rawBytes = await photo.readAsBytes();
+  final ext = photo.name.contains('.') ? photo.name.split('.').last : 'jpg';
+  return compressListingPhotoBytes(rawBytes, fallbackExtension: ext);
+}
+
+/// Uploads a compressed listing photo to the `equipment-photos` bucket under
+/// `<listingId>/<timestamp>.<ext>`.
+Future<String> uploadListingPhoto(
+  SupabaseClient client,
+  int listingId,
+  CompressedListingPhoto photo,
+) async {
+  final path =
+      '$listingId/${DateTime.now().microsecondsSinceEpoch}.${photo.extension}';
+  await client.storage
+      .from('equipment-photos')
+      .uploadBinary(
+        path,
+        photo.bytes,
+        fileOptions: FileOptions(contentType: photo.contentType),
+      );
+  return path;
+}
 
 /// Returns a short-lived signed URL for the first uploaded listing photo,
 /// or `null` if none are available or storage cannot be read.
@@ -55,46 +192,51 @@ class _ListingPhotosState extends State<ListingPhotos> {
     );
   }
 
-  Future<void> _upload() async {
+  Future<void> _chooseSourceAndUpload() async {
+    if (_busy) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Take a photo'),
+              subtitle: const Text('Automatically resized & compressed'),
+              onTap: () => Navigator.pop(context, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Choose from gallery'),
+              subtitle: const Text('Automatically resized & compressed'),
+              onTap: () => Navigator.pop(context, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    await _upload(source);
+  }
+
+  Future<void> _upload(ImageSource source) async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final photo = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-        maxWidth: 1600,
-        maxHeight: 1600,
-        imageQuality: 85,
-      );
-      if (photo == null) return;
-      final bytes = await photo.readAsBytes();
-      if (bytes.length > 5 * 1024 * 1024) {
-        throw Exception('Photo exceeds size limit');
-      }
-      final extension = photo.name.split('.').last.toLowerCase();
-      final mime = {
-        'jpg': 'image/jpeg',
-        'jpeg': 'image/jpeg',
-        'png': 'image/png',
-        'webp': 'image/webp',
-      }[extension];
-      if (mime == null) throw Exception('Unsupported image');
-      final path =
-          '${widget.listingId}/${DateTime.now().microsecondsSinceEpoch}.$extension';
-      await widget.client.storage
-          .from('equipment-photos')
-          .uploadBinary(
-            path,
-            bytes,
-            fileOptions: FileOptions(contentType: mime),
-          );
+      final compressed = await pickAndCompressListingPhoto(source);
+      if (compressed == null) return;
+      await uploadListingPhoto(widget.client, widget.listingId, compressed);
       if (mounted) setState(() => _photos = _load());
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error = 'Could not upload. Choose a JPG, PNG or WebP photo under 5 MB and retry.',
+          () => _error =
+              'Could not upload photo. Choose a JPG, PNG or WebP image and retry.',
         );
       }
     } finally {
@@ -145,7 +287,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    'Clear photos help neighbors verify condition.',
+                    'Photos are automatically compressed for fast loading.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -153,7 +295,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                 ],
               );
               final addButton = OutlinedButton.icon(
-                onPressed: _busy ? null : _upload,
+                onPressed: _busy ? null : _chooseSourceAndUpload,
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size(0, 44),
                   padding: const EdgeInsets.symmetric(
@@ -162,7 +304,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                   ),
                 ),
                 icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text(_busy ? 'Updating…' : 'Add photo'),
+                label: Text(_busy ? 'Compressing…' : 'Add photo'),
               );
               if (stackHeader) {
                 return Column(
@@ -239,7 +381,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'JPG, PNG, or WebP under 5 MB',
+                      'Auto-compressed to compact JPEG before upload',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: colors.onSurfaceVariant,
                       ),

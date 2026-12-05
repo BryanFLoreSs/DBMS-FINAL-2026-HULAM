@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'hulam_formatters.dart';
+import 'pickup_map.dart';
 import 'resident_booking_chat.dart';
 import 'resident_borrower_rating_card.dart';
 import 'resident_theme.dart';
@@ -31,6 +32,8 @@ class HandoverPassData {
     required this.isOverdue,
     this.counterpartName,
     this.pickupLocation,
+    this.pickupLat,
+    this.pickupLng,
     this.agreedRentalFee,
     this.depositAmount,
     this.serviceFee,
@@ -77,6 +80,12 @@ class HandoverPassData {
         loc.trim(),
       _ => null,
     };
+    final listingMap = request['equipment_listings'] is Map<String, dynamic>
+        ? request['equipment_listings'] as Map<String, dynamic>
+        : null;
+    final pickupCoords = listingMap != null
+        ? PickupCoordinates.fromRow(listingMap)
+        : null;
     final returnDueAt = transaction?['return_due_at'] as String?;
     final isOverdue =
         txStatus == 'released' &&
@@ -102,6 +111,8 @@ class HandoverPassData {
       isOverdue: isOverdue,
       counterpartName: request['counterpart_name'] as String?,
       pickupLocation: pickupLocation,
+      pickupLat: pickupCoords?.lat,
+      pickupLng: pickupCoords?.lng,
       agreedRentalFee: transaction?['agreed_rental_fee'] as num?,
       depositAmount: transaction?['deposit_amount'] as num?,
       serviceFee: transaction?['service_fee'] as num?,
@@ -131,6 +142,13 @@ class HandoverPassData {
   final bool isOverdue;
   final String? counterpartName;
   final String? pickupLocation;
+  final double? pickupLat;
+  final double? pickupLng;
+
+  PickupCoordinates? get pickupCoordinates =>
+      pickupLat != null && pickupLng != null
+          ? PickupCoordinates(lat: pickupLat!, lng: pickupLng!)
+          : null;
   final num? agreedRentalFee;
   final num? depositAmount;
   final num? serviceFee;
@@ -948,6 +966,62 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                               ),
                             ),
                             const SizedBox(height: HulamSpace.md),
+                            if (data.pickupCoordinates case final coords?
+                                when !data.isDeclined &&
+                                    !data.isCancelled) ...[
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 48,
+                                ),
+                                child: data.isOwner
+                                    ? OutlinedButton.icon(
+                                        onPressed: () =>
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    PickupDirectionsScreen(
+                                                      pickup: coords,
+                                                      itemTitle:
+                                                          data.displayTitle,
+                                                      pickupLandmark:
+                                                          data.pickupLocation,
+                                                      isOwnerPreview: true,
+                                                    ),
+                                              ),
+                                            ),
+                                        icon: const Icon(
+                                          Icons.pin_drop_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'View pickup pin on map',
+                                        ),
+                                      )
+                                    : FilledButton.tonalIcon(
+                                        onPressed: () =>
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    PickupDirectionsScreen(
+                                                      pickup: coords,
+                                                      itemTitle:
+                                                          data.displayTitle,
+                                                      pickupLandmark:
+                                                          data.pickupLocation,
+                                                    ),
+                                              ),
+                                            ),
+                                        icon: const Icon(
+                                          Icons.directions_rounded,
+                                          size: 20,
+                                        ),
+                                        label: const Text(
+                                          'Show directions to pickup (Live GPS)',
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(height: HulamSpace.md),
+                            ],
                             if (completedSteps.isNotEmpty) ...[
                               _CompletedStepsCard(steps: completedSteps),
                               const SizedBox(height: HulamSpace.md),

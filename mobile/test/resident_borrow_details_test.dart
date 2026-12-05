@@ -411,7 +411,7 @@ void main() {
                 .copyWith(textScaler: const TextScaler.linear(1.8)),
             child: child!,
           ),
-          home: CreateBorrowListing(client: client),
+          home: CreateBorrowListing(client: client, requirePhoto: false),
         ),
       );
       await tester.pumpAndSettle();
@@ -426,6 +426,8 @@ void main() {
       );
 
       // Switch to Rental and enter daily rate.
+      await tester.drag(find.byType(ListView).first, const Offset(0, -450));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Borrowing'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Borrowing'));

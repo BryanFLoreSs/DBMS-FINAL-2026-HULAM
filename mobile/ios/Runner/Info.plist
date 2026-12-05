@@ -26,6 +26,12 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>HULAM uses the camera so you can take photos of equipment you list or verify your Barangay ID.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>HULAM uses your photo library so you can upload equipment photos for your listings.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>HULAM uses your location to pin pickup spots on the map and show live GPS directions to pickup.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

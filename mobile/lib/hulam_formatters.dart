@@ -14,4 +14,4 @@ const String kHandoverRequestSelect =
     'equipment_transactions(transaction_status, released_at, return_due_at, '
     'returned_at, deposit_confirmed_at, agreed_rental_fee, deposit_amount, '
     'service_fee, payment_status, paymongo_checkout_url), '
-    'equipment_listings(item_name, pickup_location)';
+    'equipment_listings(item_name, pickup_location, pickup_lat, pickup_lng)';

@@ -148,7 +148,10 @@ void main() {
               onPressed: () async {
                 popped = await Navigator.of(context).push<bool>(
                   MaterialPageRoute(
-                    builder: (_) => CreateBorrowListing(client: client),
+                    builder: (_) => CreateBorrowListing(
+                      client: client,
+                      requirePhoto: false,
+                    ),
                   ),
                 );
               },
