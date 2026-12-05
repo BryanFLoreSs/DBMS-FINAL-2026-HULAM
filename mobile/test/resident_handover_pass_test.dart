@@ -89,7 +89,7 @@ void main() {
       await tester.tap(find.text('Refresh handover status'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Your turn · Step 3 of 4'), findsOneWidget);
+      expect(find.text('Action needed · Step 3 of 4'), findsOneWidget);
       expect(find.text('Release item now'), findsOneWidget);
     },
   );
@@ -148,17 +148,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Your turn (1)'), findsOneWidget);
+    expect(find.text('Action needed (1)'), findsOneWidget);
     expect(find.text('History (1)'), findsOneWidget);
 
-    await tester.tap(find.text('Your turn (1)'));
+    await tester.tap(find.text('Action needed (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Garden rake'), findsOneWidget);
     expect(find.text('Step ladder'), findsNothing);
 
     await tester.tap(find.text('Garden rake'));
     await tester.pumpAndSettle();
-    expect(find.text('Your turn · Step 2 of 4'), findsOneWidget);
+    expect(find.text('Action needed · Step 2 of 4'), findsOneWidget);
     expect(find.text('Pay ₱100 via GCash (PayMongo)'), findsOneWidget);
     expect(find.text('Refresh handover status'), findsOneWidget);
   });
@@ -512,12 +512,89 @@ void main() {
 
       expect(find.text('Item marked released.'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Your turn · Step 4 of 4'),
+        find.text('Action needed · Step 4 of 4'),
         -200,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Your turn · Step 4 of 4'), findsOneWidget);
+      expect(find.text('Action needed · Step 4 of 4'), findsOneWidget);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'owner can rate borrower after item is returned in Handover Pass',
+    (tester) async {
+      Map<String, dynamic>? submittedPayload;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path ==
+                '/rest/v1/rpc/get_booking_borrower_rating') {
+              return _jsonResponse(request, []);
+            }
+            if (request.url.path == '/rest/v1/rpc/submit_borrower_rating') {
+              submittedPayload =
+                  jsonDecode(request.body) as Map<String, dynamic>;
+              return _jsonResponse(request, 12);
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final returnedPass = HandoverPassData.fromRow({
+        'request_id': 98,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-11-28',
+        'requested_end_date': '2026-11-29',
+        'counterpart_name': 'Ana Santos',
+        'borrower_avg_rating': 4.8,
+        'borrower_rating_count': 5,
+        'equipment_transactions': [
+          {
+            'transaction_status': 'returned',
+            'deposit_confirmed_at': '2026-11-28T09:00:00Z',
+            'released_at': '2026-11-28T10:00:00Z',
+            'returned_at': '2026-11-29T12:00:00Z',
+            'return_due_at': '2026-11-29T15:59:00Z',
+            'deposit_amount': 100,
+            'payment_status': 'paid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Folding Ladder'},
+      }, isOwner: true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: returnedPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('★ 4.8 (5)'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text('Submit borrower rating'), 200);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('4 stars'));
+      await tester.enterText(find.byType(TextField), 'Returned clean on time');
+      await tester.tap(find.text('Submit borrower rating'));
+      await tester.pumpAndSettle();
+
+      expect(submittedPayload, {
+        'target_request_id': 98,
+        'target_rating': 4,
+        'target_comment': 'Returned clean on time',
+      });
+      expect(find.text('Your rating for this borrower'), findsOneWidget);
+      expect(find.text('4 / 5'), findsOneWidget);
+      expect(find.text('Returned clean on time'), findsOneWidget);
     },
   );
 }

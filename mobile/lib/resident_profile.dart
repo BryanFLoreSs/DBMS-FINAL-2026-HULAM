@@ -21,6 +21,7 @@ class ResidentProfileTab extends StatefulWidget {
     this.verificationNotes,
     this.onOpenVerification,
     this.onRefreshVerification,
+    this.refreshToken = 0,
     this.appBarActions = const [],
   });
 
@@ -34,6 +35,7 @@ class ResidentProfileTab extends StatefulWidget {
   final void Function(int tabIndex) onNavigateTab;
   final VoidCallback? onOpenVerification;
   final VoidCallback? onRefreshVerification;
+  final int refreshToken;
   final List<Widget> appBarActions;
 
   @override
@@ -48,6 +50,8 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
   int _listingsCount = 0;
   int _requestsCount = 0;
   int _completedCount = 0;
+  num? _borrowerAvgRating;
+  int _borrowerRatingCount = 0;
 
   @override
   void initState() {
@@ -55,12 +59,20 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
     _load();
   }
 
+  @override
+  void didUpdateWidget(covariant ResidentProfileTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshToken != oldWidget.refreshToken) {
+      _load();
+    }
+  }
+
   Future<void> _load() async {
     setState(() => _loading = true);
     try {
       final profile = await widget.client
           .from('user_accounts')
-          .select('user_id, full_name, email, registered_at')
+          .select('user_id, full_name')
           .eq('auth_user_id', widget.authUserId)
           .maybeSingle();
 
@@ -68,8 +80,20 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
       var listingsCount = 0;
       var requestsCount = 0;
       var completedCount = 0;
+      num? avgRating;
+      var ratingCount = 0;
 
       if (userId != null) {
+        try {
+          final ratings = await widget.client.rpc<PostgrestList>(
+            'get_borrower_rating_summary',
+          );
+          if (ratings.isNotEmpty) {
+            final row = ratings.first;
+            avgRating = row['average_rating'] as num?;
+            ratingCount = (row['rating_count'] as int?) ?? 0;
+          }
+        } catch (_) {}
         try {
           final listings = await widget.client
               .from('equipment_listings')
@@ -97,14 +121,16 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
       }
 
       if (!mounted) return;
-      final authEmail = widget.client.auth.currentUser?.email;
+      final authUser = widget.client.auth.currentUser;
       setState(() {
         _fullName = (profile?['full_name'] as String?)?.trim();
-        _email = authEmail ?? (profile?['email'] as String?)?.trim();
-        _registeredAt = profile?['registered_at'] as String?;
+        _email = authUser?.email;
+        _registeredAt = authUser?.createdAt;
         _listingsCount = listingsCount;
         _requestsCount = requestsCount;
         _completedCount = completedCount;
+        _borrowerAvgRating = avgRating;
+        _borrowerRatingCount = ratingCount;
         _loading = false;
       });
     } catch (_) {
@@ -157,6 +183,63 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
     return 'Member since ${months[parsed.month - 1]} ${parsed.year}';
   }
 
+  void _showThemeSheet() {
+    final theme = Theme.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ValueListenableBuilder<ThemeMode>(
+          valueListenable: hulamThemeMode,
+          builder: (context, current, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(
+              HulamSpace.lg,
+              0,
+              HulamSpace.lg,
+              HulamSpace.lg,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Appearance',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.sm),
+                for (final (mode, title, icon) in const [
+                  (
+                    ThemeMode.system,
+                    'Match device',
+                    Icons.brightness_auto_outlined,
+                  ),
+                  (ThemeMode.light, 'Light mode', Icons.light_mode_outlined),
+                  (ThemeMode.dark, 'Dark mode', Icons.dark_mode_outlined),
+                ])
+                  ListTile(
+                    leading: Icon(icon),
+                    title: Text(title),
+                    trailing: current == mode
+                        ? Icon(
+                            Icons.check_circle_rounded,
+                            color: theme.colorScheme.primary,
+                          )
+                        : null,
+                    onTap: () {
+                      setHulamThemeMode(mode);
+                      Navigator.pop(sheetContext);
+                    },
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _showRulesSheet() {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -194,7 +277,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
               ),
               _RuleBullet(
                 icon: Icons.payments_outlined,
-                text: 'Free borrows have ₱0 fee. Paid rentals include a 5% (min ₱10) maintainer service fee via PayMongo GCash or in-person settlement.',
+                text: 'All approved bookings require a refundable PayMongo GCash deposit (min ₱100). Paid rentals also include the daily fee plus a 5% (min ₱10) maintainer service fee.',
                 color: colors.primary,
               ),
               _RuleBullet(
@@ -320,18 +403,25 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                     ],
                   ),
                   const SizedBox(height: HulamSpace.md),
-                  Wrap(
-                    spacing: HulamSpace.xs,
-                    runSpacing: HulamSpace.xs,
+                  Row(
                     children: [
-                      const HulamStatusChip(
-                        label: 'Email verified',
-                        tone: HulamTone.success,
-                      ),
                       HulamStatusChip(label: idLabel, tone: idTone),
-                      const HulamStatusChip(
-                        label: 'Barangay 10',
-                        tone: HulamTone.neutral,
+                      const SizedBox(width: HulamSpace.sm),
+                      Expanded(
+                        child: Text(
+                          [
+                            'Barangay 10',
+                            if (_borrowerAvgRating != null &&
+                                _borrowerRatingCount > 0)
+                              '★ ${_borrowerAvgRating!.toStringAsFixed(1)} ($_borrowerRatingCount)',
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -340,31 +430,26 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
             ),
             const SizedBox(height: HulamSpace.md),
 
-            // Dual-role activity strip
-            Row(
-              children: [
-                Expanded(
-                  child: _StatTile(
-                    label: 'Listings',
-                    value: _loading ? '–' : '$_listingsCount',
-                    onTap: () => widget.onNavigateTab(3),
-                  ),
+            // Dual-role activity summary bar
+            HulamMetricRow(
+              items: [
+                HulamMetricItem(
+                  label: 'Listings',
+                  value: _loading ? '–' : '$_listingsCount',
+                  valueColor: colors.primary,
+                  onTap: () => widget.onNavigateTab(3),
                 ),
-                const SizedBox(width: HulamSpace.sm),
-                Expanded(
-                  child: _StatTile(
-                    label: 'Requests',
-                    value: _loading ? '–' : '$_requestsCount',
-                    onTap: () => widget.onNavigateTab(1),
-                  ),
+                HulamMetricItem(
+                  label: 'Requests',
+                  value: _loading ? '–' : '$_requestsCount',
+                  valueColor: colors.primary,
+                  onTap: () => widget.onNavigateTab(1),
                 ),
-                const SizedBox(width: HulamSpace.sm),
-                Expanded(
-                  child: _StatTile(
-                    label: 'Completed',
-                    value: _loading ? '–' : '$_completedCount',
-                    onTap: () => widget.onNavigateTab(1),
-                  ),
+                HulamMetricItem(
+                  label: 'Completed',
+                  value: _loading ? '–' : '$_completedCount',
+                  valueColor: colors.primary,
+                  onTap: () => widget.onNavigateTab(1),
                 ),
               ],
             ),
@@ -424,7 +509,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                   leading: const Icon(Icons.receipt_long_outlined),
                   title: const Text('Borrowing & rental history'),
                   subtitle: const Text(
-                    'Open Handover Passes and GCash payments',
+                    'Track bookings, GCash deposits, and returns',
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => widget.onNavigateTab(1),
@@ -446,6 +531,30 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                   ),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: _showRulesSheet,
+                ),
+                const Divider(height: 1),
+                ValueListenableBuilder<ThemeMode>(
+                  valueListenable: hulamThemeMode,
+                  builder: (context, mode, _) {
+                    final label = switch (mode) {
+                      ThemeMode.light => 'Light mode',
+                      ThemeMode.dark => 'Dark mode',
+                      ThemeMode.system => 'Match device',
+                    };
+                    return ListTile(
+                      leading: Icon(
+                        mode == ThemeMode.dark
+                            ? Icons.dark_mode_outlined
+                            : mode == ThemeMode.light
+                            ? Icons.light_mode_outlined
+                            : Icons.brightness_auto_outlined,
+                      ),
+                      title: const Text('Appearance'),
+                      subtitle: Text(label),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _showThemeSheet,
+                    );
+                  },
                 ),
                 const Divider(height: 1),
                 ListTile(
@@ -501,70 +610,14 @@ class _GroupedCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surface,
+    return Material(
+      color: colors.surface,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(HulamRadius.md),
-        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.7)),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: children),
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  const _StatTile({
-    required this.label,
-    required this.value,
-    required this.onTap,
-  });
-
-  final String label;
-  final String value;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    return Material(
-      color: colors.surface,
-      borderRadius: BorderRadius.circular(HulamRadius.md),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(HulamRadius.md),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(
-            vertical: HulamSpace.md,
-            horizontal: HulamSpace.sm,
-          ),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(HulamRadius.md),
-            border: Border.all(
-              color: colors.outlineVariant.withValues(alpha: 0.7),
-            ),
-          ),
-          child: Column(
-            children: [
-              Text(
-                value,
-                style: theme.textTheme.titleLarge?.copyWith(
-                  color: colors.primary,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

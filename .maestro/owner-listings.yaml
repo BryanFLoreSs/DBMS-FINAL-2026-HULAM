@@ -1,0 +1,24 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Owner Listings & Add Listing Validation Flow
+tags:
+  - owner
+  - listings
+---
+- launchApp
+- assertVisible: "Tools near you"
+
+# Open My listings tab
+- tapOn: "My listings.*"
+- assertVisible: ".*Your listings.*"
+- assertVisible: "Add listing"
+
+# Open Add listing form and test empty-form validation (non-destructive)
+- tapOn: "Add listing"
+- assertVisible: "Equipment name"
+- assertVisible: "Description"
+- tapOn: "Create listing"
+- assertVisible: ".*(Enter|required|name|description).*"
+
+# Cancel back to My listings without creating data
+- tapOn: "Back"
+- assertVisible: ".*Your listings.*"

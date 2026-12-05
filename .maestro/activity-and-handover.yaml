@@ -1,0 +1,33 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Requests, Handover Pass, Booking Chat & Inbox Flow
+tags:
+  - requests
+  - handover
+  - chat
+---
+- launchApp
+- assertVisible: "Tools near you"
+
+# Open Requests tab and verify dashboard & filter chips
+- tapOn: "Requests.*"
+- assertVisible: "Borrow & rental dashboard.*"
+- tapOn: "Action needed.*"
+- tapOn: "All \\(.*"
+
+# Open first request into Handover Pass
+- tapOn: ".*Step [1-4] of 4.*"
+- assertVisible: "Booked dates"
+- assertVisible: "Message owner"
+
+# Open Booking Chat and verify empty/input UI, then navigate back
+- tapOn: "Message owner"
+- assertVisible: "Write a message.*"
+- assertVisible: "Send message"
+- tapOn: "Back"
+- assertVisible: "Booked dates"
+- tapOn: "Back"
+- assertVisible: "Borrow & rental dashboard.*"
+
+# Open Owner Inbox tab
+- tapOn: ".*Inbox.*"
+- assertVisible: "Lending dashboard.*"

@@ -270,7 +270,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Power tools · Free to borrow'), findsOneWidget);
+    expect(
+      find.text('Power tools · Free to borrow · ₱100 deposit'),
+      findsOneWidget,
+    );
 
     await tester.ensureVisible(find.text('Edit'));
     await tester.pumpAndSettle();
@@ -288,7 +291,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(savedPatch?['category_id'], 1);
-    expect(find.text('Ladders · Free to borrow'), findsOneWidget);
+    expect(
+      find.text('Ladders · Free to borrow · ₱100 deposit'),
+      findsOneWidget,
+    );
   });
 }
 

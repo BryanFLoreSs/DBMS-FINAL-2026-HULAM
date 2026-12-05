@@ -846,6 +846,33 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                       ),
                     ),
             ),
+            // Quick-reply chips for 1-tap pickup/return coordination
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: HulamSpace.md,
+                  vertical: 4,
+                ),
+                children: [
+                  for (final reply in const [
+                    'On my way for pickup',
+                    'Ready at the pickup spot',
+                    'Returning the item now',
+                    'Thank you!',
+                  ])
+                    Padding(
+                      padding: const EdgeInsets.only(right: HulamSpace.xs),
+                      child: ActionChip(
+                        label: Text(reply),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: _sending ? null : () => _sendText(reply),
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Container(
               padding: const EdgeInsets.fromLTRB(
                 HulamSpace.xs,

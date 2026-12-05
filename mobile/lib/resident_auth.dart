@@ -48,6 +48,8 @@ class _AuthScreenState extends State<AuthScreen> {
   Uint8List? _selectedIdBytes;
   String? _selectedIdName;
   bool _resettingPassword = false;
+  int _resetStep = 0;
+  bool _attemptedResetPasswordSubmit = false;
   bool _otpMode = false;
   bool _otpSent = false;
   Timer? _otpCooldownTimer;
@@ -67,15 +69,26 @@ class _AuthScreenState extends State<AuthScreen> {
   int? _step;
   bool _failed = false;
   int _shake = 0;
+  bool _attemptedSignUpSubmit = false;
 
   /// Briefly keeps the success check on screen after signing in.
   bool _celebrate = false;
 
   List<HulamStep> get _steps => _resettingPassword
-      ? const [
-          HulamStep('Checking your email', Icons.alternate_email),
-          HulamStep('Sending the reset link', Icons.outgoing_mail),
-        ]
+      ? switch (_resetStep) {
+          1 => const [
+            HulamStep('Checking your code', Icons.pin_outlined),
+            HulamStep('Verifying reset code', Icons.mark_email_read_outlined),
+          ],
+          2 => const [
+            HulamStep('Checking your password', Icons.lock_outline),
+            HulamStep('Updating your password', Icons.lock_reset_outlined),
+          ],
+          _ => const [
+            HulamStep('Checking your email', Icons.alternate_email),
+            HulamStep('Sending the reset code', Icons.outgoing_mail),
+          ],
+        }
       : _otpMode && !_otpSent
       ? const [
           HulamStep('Checking your email', Icons.alternate_email),
@@ -239,6 +252,7 @@ class _AuthScreenState extends State<AuthScreen> {
     setState(() {
       _creatingAccount = false;
       _signUpStep = 0;
+      _attemptedSignUpSubmit = false;
       _selectedIdBytes = null;
       _selectedIdName = null;
       _step = null;
@@ -364,7 +378,15 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     }
     if (_resettingPassword) {
-      return withTag('Could not request a reset link. Try again.');
+      if (_resetStep == 1) {
+        return withTag(
+          'That verification code is invalid or expired. Check your email or resend a new code.',
+        );
+      }
+      if (_resetStep == 2) {
+        return withTag('Could not update your password. Try again.');
+      }
+      return withTag('Could not send a reset code. Try again.');
     }
     if (signingUp) {
       return withTag('Could not create your account. Try again.');
@@ -393,16 +415,24 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       if (_creatingAccount && _signUpStep == 1) {
         await auth.resend(type: OtpType.signup, email: email);
+      } else if (_resettingPassword && _resetStep == 1) {
+        if (widget.onResetPassword != null) {
+          await widget.onResetPassword!(email);
+        } else {
+          await auth.resetPasswordForEmail(email);
+        }
       } else {
         await auth.signInWithOtp(email: email);
       }
       if (!mounted) return;
       setState(() {
         _startOtpCooldown();
-        _notice =
-            'We sent a new 6-digit OTP code to $email via Resend. Enter it below to continue.';
+        _notice = _resettingPassword
+            ? 'We sent a new verification code to $email. Enter it below to reset your password.'
+            : 'We sent a new 6-digit OTP code to $email via Resend. Enter it below to continue.';
       });
     } on AuthException catch (error) {
+      TextInput.finishAutofillContext(shouldSave: false);
       if (!mounted) return;
       final isRateLimited = _isRateLimitError(error);
       setState(() {
@@ -436,14 +466,22 @@ class _AuthScreenState extends State<AuthScreen> {
     FocusScope.of(context).unfocus();
     final signingIn = widget.session == null || widget.session!.isExpired;
     final inSignUpWizard = _creatingAccount && (signingIn || _signUpStep == 2);
+    final inResetWizard = _resettingPassword && (signingIn || _resetStep == 2);
     final signingUp = inSignUpWizard;
     final needsFormValidation =
         (signingIn && !_creatingAccount) ||
-        (inSignUpWizard && _signUpStep != 2);
+        (inSignUpWizard && _signUpStep != 2) ||
+        inResetWizard;
     if (needsFormValidation && !(_form.currentState?.validate() ?? false)) {
       setState(() {
         _shake++;
         _step = null;
+        if (inSignUpWizard && _signUpStep == 0) {
+          _attemptedSignUpSubmit = true;
+        }
+        if (inResetWizard && _resetStep == 2) {
+          _attemptedResetPasswordSubmit = true;
+        }
       });
       return;
     }
@@ -474,17 +512,67 @@ class _AuthScreenState extends State<AuthScreen> {
       _notice = null;
       _failed = false;
       // Local checks passed, so the bar starts on the network step.
-      _step = (signingIn || inSignUpWizard) ? 1 : null;
+      _step = (signingIn || inSignUpWizard || inResetWizard) ? 1 : null;
     });
 
     try {
-      if (signingIn && _resettingPassword) {
-        await widget.onResetPassword!(_email.text.trim());
-        if (!mounted) return;
-        setState(() {
-          _step = _steps.length;
-          _notice = 'If this email matches an account, open the reset link in your inbox to choose a new password in your browser.';
-        });
+      if (inResetWizard) {
+        final email = _email.text.trim();
+        if (_resetStep == 0) {
+          if (widget.onResetPassword != null) {
+            await widget.onResetPassword!(email);
+          } else {
+            await auth.resetPasswordForEmail(email);
+          }
+          if (!mounted) return;
+          _otpCode.clear();
+          setState(() {
+            _step = null;
+            _resetStep = 1;
+            _startOtpCooldown();
+            _notice =
+                'We sent a verification code to $email. Enter it below to reset your password.';
+          });
+        } else if (_resetStep == 1) {
+          // Hold on AuthScreen when verifyOTP creates a recovery session.
+          setState(() => _resetStep = 2);
+          try {
+            await auth.verifyOTP(
+              email: email,
+              token: _otpCode.text.trim(),
+              type: OtpType.recovery,
+            );
+          } catch (_) {
+            if (mounted) setState(() => _resetStep = 1);
+            rethrow;
+          }
+          if (!mounted) return;
+          _clearOtpCooldown();
+          _otpCode.clear();
+          _password.clear();
+          _confirmPassword.clear();
+          setState(() {
+            _step = null;
+            _attemptedResetPasswordSubmit = false;
+            _notice = 'Code verified. Choose a strong new password below.';
+          });
+        } else {
+          await auth.updateUser(UserAttributes(password: _password.text));
+          await auth.signOut(scope: SignOutScope.local);
+          if (!mounted) return;
+          _password.clear();
+          _confirmPassword.clear();
+          _otpCode.clear();
+          _form.currentState?.reset();
+          setState(() {
+            _resettingPassword = false;
+            _resetStep = 0;
+            _attemptedResetPasswordSubmit = false;
+            _step = null;
+            _failed = false;
+            _notice = 'Password updated. Sign in with your new password.';
+          });
+        }
       } else if (signingIn && _otpMode) {
         final email = _email.text.trim();
         if (!_otpSent) {
@@ -542,6 +630,7 @@ class _AuthScreenState extends State<AuthScreen> {
           }
           setState(() {
             _step = null;
+            _attemptedSignUpSubmit = false;
             if (response.session != null) {
               _signUpStep = 2;
               _notice = 'Account created! Upload any valid ID photo (low MB) or skip for now.';
@@ -617,7 +706,7 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         if (!mounted) return;
         _password.clear();
-        TextInput.finishAutofillContext(shouldSave: false);
+        TextInput.finishAutofillContext(shouldSave: true);
         setState(() {
           _step = _steps.length;
           _celebrate = true;
@@ -630,6 +719,7 @@ class _AuthScreenState extends State<AuthScreen> {
         await auth.signOut(scope: SignOutScope.local);
       }
     } on AuthException catch (error) {
+      TextInput.finishAutofillContext(shouldSave: false);
       if (!mounted) return;
       setState(() {
         _failed = true;
@@ -697,10 +787,12 @@ class _AuthScreenState extends State<AuthScreen> {
             : null);
     final listingsClient = widget.listingsClient;
     final finishingSignUpIdStep = _creatingAccount && _signUpStep == 2;
+    final finishingPasswordReset = _resettingPassword && _resetStep == 2;
     if (session != null &&
         listingsClient != null &&
         !_celebrate &&
-        !finishingSignUpIdStep) {
+        !finishingSignUpIdStep &&
+        !finishingPasswordReset) {
       return ResidentVerificationGate(
         key: ValueKey(session.user.id),
         client: listingsClient,
@@ -772,7 +864,9 @@ class _AuthScreenState extends State<AuthScreen> {
                               Text('Welcome back! Opening your account…'),
                             ],
                           )
-                        else if (session == null || finishingSignUpIdStep) ...[
+                        else if (session == null ||
+                            finishingSignUpIdStep ||
+                            finishingPasswordReset) ...[
                           AnimatedSwitcher(
                             duration: HulamMotion.of(
                               context,
@@ -788,12 +882,16 @@ class _AuthScreenState extends State<AuthScreen> {
                                 ),
                             child: SizedBox(
                               key: ValueKey(
-                                '$_resettingPassword$_creatingAccount$_signUpStep$_otpMode$_otpSent',
+                                '$_resettingPassword$_resetStep$_creatingAccount$_signUpStep$_otpMode$_otpSent',
                               ),
                               width: double.infinity,
                               child: Text(
                                 _resettingPassword
-                                    ? 'Reset your password'
+                                    ? switch (_resetStep) {
+                                        1 => 'Enter reset code',
+                                        2 => 'Choose a new password',
+                                        _ => 'Reset your password',
+                                      }
                                     : _otpMode
                                     ? (_otpSent
                                           ? 'Enter OTP code'
@@ -812,7 +910,11 @@ class _AuthScreenState extends State<AuthScreen> {
                           const SizedBox(height: HulamSpace.xs),
                           Text(
                             _resettingPassword
-                                ? 'Enter your email and we will send a reset link to your inbox.'
+                                ? switch (_resetStep) {
+                                    1 => 'Enter the verification code sent to your email.',
+                                    2 => 'Create a strong new password for your account.',
+                                    _ => 'Enter your email and we will send a verification code to your inbox.',
+                                  }
                                 : _otpMode
                                 ? (_otpSent
                                       ? 'Enter the 6-digit verification code sent to your email.'
@@ -877,8 +979,12 @@ class _AuthScreenState extends State<AuthScreen> {
                                       ? null
                                       : () => setState(() {
                                           _resettingPassword = true;
+                                          _resetStep = 0;
+                                          _attemptedResetPasswordSubmit = false;
                                           _fullName.clear();
                                           _password.clear();
+                                          _confirmPassword.clear();
+                                          _otpCode.clear();
                                           _step = null;
                                           _failed = false;
                                           _error = null;
@@ -896,8 +1002,42 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                         if (session == null &&
                             configured &&
+                            _resettingPassword &&
+                            _resetStep == 0)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child: TextButton(
+                              onPressed: _busy
+                                  ? null
+                                  : () {
+                                      final email = _email.text.trim();
+                                      if (!_emailLooksValid(email)) {
+                                        _form.currentState?.validate();
+                                        return;
+                                      }
+                                      setState(() {
+                                        _resetStep = 1;
+                                        _otpCode.clear();
+                                        _step = null;
+                                        _failed = false;
+                                        _error = null;
+                                        _notice = 'Enter the verification code from your email.';
+                                      });
+                                    },
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 44),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: HulamSpace.xs,
+                                ),
+                              ),
+                              child: const Text('Already have a code?'),
+                            ),
+                          ),
+                        if (session == null &&
+                            configured &&
                             ((_otpMode && _otpSent) ||
-                                (_creatingAccount && _signUpStep == 1)))
+                                (_creatingAccount && _signUpStep == 1) ||
+                                (_resettingPassword && _resetStep == 1)))
                           Wrap(
                             alignment: WrapAlignment.spaceBetween,
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -919,12 +1059,16 @@ class _AuthScreenState extends State<AuthScreen> {
                                       : 'Resend code',
                                 ),
                               ),
-                              if (_otpMode)
+                              if (_otpMode || _resettingPassword)
                                 TextButton(
                                   onPressed: _busy
                                       ? null
                                       : () => setState(() {
-                                          _otpSent = false;
+                                          if (_resettingPassword) {
+                                            _resetStep = 0;
+                                          } else {
+                                            _otpSent = false;
+                                          }
                                           _clearOtpCooldown();
                                           _otpCode.clear();
                                           _step = null;
@@ -1055,29 +1199,47 @@ class _AuthScreenState extends State<AuthScreen> {
                             ),
                           ],
                         ] else
-                          ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 48),
-                            child: FilledButton(
-                              onPressed: _busy || !configured || _celebrate
-                                  ? null
-                                  : _submit,
-                              child: _ButtonLabel(
-                                busy: _busy,
-                                label: session == null
-                                    ? (_resettingPassword
-                                          ? (_busy
-                                                ? 'Sending…'
-                                                : 'Send reset link')
-                                          : _otpMode
-                                          ? (_otpSent
-                                                ? (_busy
+                          Semantics(
+                            identifier: 'auth_primary_submit',
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: FilledButton(
+                                onPressed: _busy || !configured || _celebrate
+                                    ? null
+                                    : _submit,
+                                child: _ButtonLabel(
+                                  busy: _busy,
+                                  label:
+                                      (session == null ||
+                                          finishingPasswordReset)
+                                      ? (_resettingPassword
+                                            ? switch (_resetStep) {
+                                                1 =>
+                                                  _busy
                                                       ? 'Verifying…'
-                                                      : 'Verify OTP')
-                                                : (_busy
+                                                      : 'Verify code',
+                                                2 =>
+                                                  _busy
+                                                      ? 'Updating…'
+                                                      : 'Update password',
+                                                _ =>
+                                                  _busy
                                                       ? 'Sending code…'
-                                                      : 'Send OTP code'))
-                                          : (_busy ? 'Signing in…' : 'Sign in'))
-                                    : (_busy ? 'Signing out…' : 'Sign out'),
+                                                      : 'Send reset code',
+                                              }
+                                            : _otpMode
+                                            ? (_otpSent
+                                                  ? (_busy
+                                                        ? 'Verifying…'
+                                                        : 'Verify OTP')
+                                                  : (_busy
+                                                        ? 'Sending code…'
+                                                        : 'Send OTP code'))
+                                            : (_busy
+                                                  ? 'Signing in…'
+                                                  : 'Sign in'))
+                                      : (_busy ? 'Signing out…' : 'Sign out'),
+                                ),
                               ),
                             ),
                           ),
@@ -1146,7 +1308,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             },
                           ),
                         ],
-                        if (session == null && configured) ...[
+                        if ((session == null || finishingPasswordReset) &&
+                            configured) ...[
                           const SizedBox(height: HulamSpace.lg),
                           Divider(
                             height: 1,
@@ -1158,31 +1321,43 @@ class _AuthScreenState extends State<AuthScreen> {
                             child: OutlinedButton(
                               onPressed: _busy
                                   ? null
-                                  : () => setState(() {
-                                      if (_resettingPassword) {
-                                        _resettingPassword = false;
-                                      } else if (_otpMode) {
-                                        _otpMode = false;
-                                        _otpSent = false;
-                                        _otpCode.clear();
-                                      } else {
-                                        _creatingAccount = !_creatingAccount;
-                                        _signUpStep = 0;
-                                        _selectedIdBytes = null;
-                                        _selectedIdName = null;
+                                  : () async {
+                                      if (finishingPasswordReset &&
+                                          widget.auth != null) {
+                                        await widget.auth!.signOut(
+                                          scope: SignOutScope.local,
+                                        );
+                                        if (!mounted) return;
                                       }
-                                      _clearOtpCooldown();
-                                      _resetEmailAvailability();
-                                      _fullName.clear();
-                                      _password.clear();
-                                      _confirmPassword.clear();
-                                      _otpCode.clear();
-                                      _form.currentState?.reset();
-                                      _step = null;
-                                      _failed = false;
-                                      _error = null;
-                                      _notice = null;
-                                    }),
+                                      setState(() {
+                                        if (_resettingPassword) {
+                                          _resettingPassword = false;
+                                          _resetStep = 0;
+                                          _attemptedResetPasswordSubmit = false;
+                                        } else if (_otpMode) {
+                                          _otpMode = false;
+                                          _otpSent = false;
+                                          _otpCode.clear();
+                                        } else {
+                                          _creatingAccount = !_creatingAccount;
+                                          _signUpStep = 0;
+                                          _attemptedSignUpSubmit = false;
+                                          _selectedIdBytes = null;
+                                          _selectedIdName = null;
+                                        }
+                                        _clearOtpCooldown();
+                                        _resetEmailAvailability();
+                                        _fullName.clear();
+                                        _password.clear();
+                                        _confirmPassword.clear();
+                                        _otpCode.clear();
+                                        _form.currentState?.reset();
+                                        _step = null;
+                                        _failed = false;
+                                        _error = null;
+                                        _notice = null;
+                                      });
+                                    },
                               style: OutlinedButton.styleFrom(
                                 side: BorderSide(color: colors.outlineVariant),
                               ),
@@ -1231,14 +1406,28 @@ class _AuthScreenState extends State<AuthScreen> {
   static bool _emailLooksValid(String text) =>
       RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(text.trim());
 
+  void _clearTransientFailureOnEdit() {
+    if (_failed || _step != null || _error != null) {
+      setState(() {
+        _step = null;
+        _failed = false;
+        _error = null;
+      });
+    }
+  }
+
   Widget _signInForm() {
     if (_creatingAccount && _signUpStep == 2) {
       return _signUpIdUploadStep();
     }
     final showOtpInput =
-        (_otpMode && _otpSent) || (_creatingAccount && _signUpStep == 1);
+        (_otpMode && _otpSent) ||
+        (_creatingAccount && _signUpStep == 1) ||
+        (_resettingPassword && _resetStep == 1);
+    final settingNewPassword =
+        _creatingAccount || (_resettingPassword && _resetStep == 2);
     final showPasswordInput =
-        !_resettingPassword &&
+        (!_resettingPassword || _resetStep == 2) &&
         !_otpMode &&
         (!_creatingAccount || _signUpStep == 0);
     return AutofillGroup(
@@ -1256,7 +1445,7 @@ class _AuthScreenState extends State<AuthScreen> {
                 enabled: !_busy,
                 decoration: const InputDecoration(
                   labelText: 'Full name',
-                  hintText: 'Name shown to neighbors',
+                  hintText: 'Optional · Name shown to neighbors',
                   prefixIcon: Icon(Icons.person_outline),
                 ),
                 textCapitalization: TextCapitalization.words,
@@ -1271,112 +1460,127 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            TextFormField(
-              controller: _email,
-              enabled: !_busy,
-              readOnly: showOtpInput,
-              onChanged: _scheduleEmailAvailabilityCheck,
-              decoration: InputDecoration(
-                labelText: 'Email',
-                prefixIcon: const Icon(Icons.mail_outline),
-                errorText:
-                    _creatingAccount &&
-                        _signUpStep == 0 &&
-                        _checkedEmail == _email.text.trim().toLowerCase() &&
-                        _checkedEmailAvailable == false
-                    ? 'This email is already registered. Sign in instead.'
-                    : null,
-                suffixIcon: ValueListenableBuilder(
-                  valueListenable: _email,
-                  builder: (context, value, _) {
-                    final normalized = value.text.trim().toLowerCase();
-                    final isCurrentChecked = _checkedEmail == normalized;
-                    final statusColors = HulamStatusColors.of(context);
-                    Widget icon;
-                    if (_creatingAccount && _signUpStep == 0) {
-                      if (_checkingEmail && isCurrentChecked) {
-                        icon = const Padding(
-                          key: ValueKey('checking'),
-                          padding: EdgeInsets.all(14),
-                          child: SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        );
-                      } else if (isCurrentChecked &&
-                          _checkedEmailAvailable == false) {
-                        icon = Icon(
-                          Icons.error_outline,
-                          key: const ValueKey('taken'),
-                          semanticLabel: 'Email already registered',
-                          color: statusColors.foreground[HulamTone.danger],
-                        );
-                      } else if (isCurrentChecked &&
-                          _checkedEmailAvailable == true) {
+            if (!(_resettingPassword && _resetStep == 2))
+              TextFormField(
+                controller: _email,
+                enabled: !_busy,
+                readOnly: showOtpInput,
+                onChanged: (value) {
+                  _clearTransientFailureOnEdit();
+                  _scheduleEmailAvailabilityCheck(value);
+                },
+                decoration: InputDecoration(
+                  labelText: 'Email',
+                  prefixIcon: const Icon(Icons.mail_outline),
+                  errorText:
+                      _creatingAccount &&
+                          _signUpStep == 0 &&
+                          _checkedEmail == _email.text.trim().toLowerCase() &&
+                          _checkedEmailAvailable == false
+                      ? 'This email is already registered. Sign in instead.'
+                      : null,
+                  suffixIcon: ValueListenableBuilder(
+                    valueListenable: _email,
+                    builder: (context, value, _) {
+                      final normalized = value.text.trim().toLowerCase();
+                      final isCurrentChecked = _checkedEmail == normalized;
+                      final statusColors = HulamStatusColors.of(context);
+                      Widget icon;
+                      if (_creatingAccount && _signUpStep == 0) {
+                        if (_checkingEmail && isCurrentChecked) {
+                          icon = const Padding(
+                            key: ValueKey('checking'),
+                            padding: EdgeInsets.all(14),
+                            child: SizedBox.square(
+                              dimension: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                          );
+                        } else if (isCurrentChecked &&
+                            _checkedEmailAvailable == false) {
+                          icon = Icon(
+                            Icons.error_outline,
+                            key: const ValueKey('taken'),
+                            semanticLabel: 'Email already registered',
+                            color: statusColors.foreground[HulamTone.danger],
+                          );
+                        } else if (isCurrentChecked &&
+                            _checkedEmailAvailable == true) {
+                          icon = Icon(
+                            Icons.check_circle,
+                            key: const ValueKey('available'),
+                            semanticLabel: 'Email is available',
+                            color: statusColors.foreground[HulamTone.success],
+                          );
+                        } else {
+                          icon = const SizedBox.shrink(key: ValueKey('empty'));
+                        }
+                      } else if (_error == null &&
+                          _emailLooksValid(value.text)) {
                         icon = Icon(
                           Icons.check_circle,
-                          key: const ValueKey('available'),
-                          semanticLabel: 'Email is available',
+                          key: const ValueKey('valid'),
+                          semanticLabel: 'Email looks valid',
                           color: statusColors.foreground[HulamTone.success],
                         );
                       } else {
                         icon = const SizedBox.shrink(key: ValueKey('empty'));
                       }
-                    } else if (_emailLooksValid(value.text)) {
-                      icon = Icon(
-                        Icons.check_circle,
-                        key: const ValueKey('valid'),
-                        semanticLabel: 'Email looks valid',
-                        color: statusColors.foreground[HulamTone.success],
+                      return AnimatedSwitcher(
+                        duration: HulamMotion.of(context, HulamMotion.medium),
+                        transitionBuilder: (child, animation) =>
+                            ScaleTransition(scale: animation, child: child),
+                        child: icon,
                       );
-                    } else {
-                      icon = const SizedBox.shrink(key: ValueKey('empty'));
-                    }
-                    return AnimatedSwitcher(
-                      duration: HulamMotion.of(context, HulamMotion.medium),
-                      transitionBuilder: (child, animation) =>
-                          ScaleTransition(scale: animation, child: child),
-                      child: icon,
-                    );
-                  },
+                    },
+                  ),
                 ),
+                keyboardType: TextInputType.emailAddress,
+                textInputAction: _resettingPassword || (_otpMode && !_otpSent)
+                    ? TextInputAction.done
+                    : TextInputAction.next,
+                onFieldSubmitted:
+                    (_resettingPassword && _resetStep == 0) ||
+                        (_otpMode && !_otpSent)
+                    ? (_) => _submit()
+                    : null,
+                autofillHints: const [AutofillHints.username],
+                validator: (value) {
+                  final email = value?.trim() ?? '';
+                  if (email.isEmpty) return 'Enter your email address.';
+                  if (!_emailLooksValid(email)) {
+                    return 'Enter a full email address, like name@example.com.';
+                  }
+                  return null;
+                },
               ),
-              keyboardType: TextInputType.emailAddress,
-              textInputAction: _resettingPassword || (_otpMode && !_otpSent)
-                  ? TextInputAction.done
-                  : TextInputAction.next,
-              onFieldSubmitted: _resettingPassword || (_otpMode && !_otpSent)
-                  ? (_) => _submit()
-                  : null,
-              autofillHints: const [AutofillHints.username],
-              validator: (value) {
-                final email = value?.trim() ?? '';
-                if (email.isEmpty) return 'Enter your email address.';
-                if (!_emailLooksValid(email)) {
-                  return 'Enter a full email address, like name@example.com.';
-                }
-                return null;
-              },
-            ),
             if (showOtpInput) ...[
               const SizedBox(height: 12),
               TextFormField(
                 controller: _otpCode,
                 enabled: !_busy,
-                decoration: const InputDecoration(
-                  labelText: '6-digit OTP code',
+                decoration: InputDecoration(
+                  labelText: _resettingPassword
+                      ? 'Verification code'
+                      : '6-digit OTP code',
                   helperText: 'Check spam if you do not see the code.',
-                  prefixIcon: Icon(Icons.pin_outlined),
+                  prefixIcon: const Icon(Icons.pin_outlined),
                 ),
                 keyboardType: TextInputType.number,
                 inputFormatters: [
                   FilteringTextInputFormatter.digitsOnly,
-                  LengthLimitingTextInputFormatter(6),
+                  LengthLimitingTextInputFormatter(_resettingPassword ? 8 : 6),
                 ],
                 autofillHints: const [AutofillHints.oneTimeCode],
                 textInputAction: TextInputAction.done,
                 validator: (value) {
                   final code = value?.trim() ?? '';
+                  if (_resettingPassword) {
+                    if (code.length < 6 || code.length > 8) {
+                      return 'Enter the 6 to 8 digit code from your email.';
+                    }
+                    return null;
+                  }
                   if (code.length != 6) {
                     return 'Enter the 6-digit code from your email.';
                   }
@@ -1385,16 +1589,15 @@ class _AuthScreenState extends State<AuthScreen> {
                 onFieldSubmitted: (_) => _submit(),
               ),
             ] else if (showPasswordInput) ...[
-              const SizedBox(height: 12),
+              if (!(_resettingPassword && _resetStep == 2))
+                const SizedBox(height: 12),
               TextFormField(
                 controller: _password,
                 enabled: !_busy,
+                onChanged: (_) => _clearTransientFailureOnEdit(),
                 decoration: InputDecoration(
-                  labelText: 'Password',
+                  labelText: _resettingPassword ? 'New password' : 'Password',
                   prefixIcon: const Icon(Icons.lock_outline),
-                  helperText: _creatingAccount
-                      ? 'Use at least 6 characters.'
-                      : null,
                   suffixIcon: IconButton(
                     tooltip: _hidePassword ? 'Show password' : 'Hide password',
                     onPressed: () =>
@@ -1407,26 +1610,53 @@ class _AuthScreenState extends State<AuthScreen> {
                 obscureText: _hidePassword,
                 autocorrect: false,
                 enableSuggestions: false,
-                textInputAction: _creatingAccount
+                textInputAction: settingNewPassword
                     ? TextInputAction.next
                     : TextInputAction.done,
                 autofillHints: [
-                  _creatingAccount
+                  settingNewPassword
                       ? AutofillHints.newPassword
                       : AutofillHints.password,
                 ],
                 validator: (value) {
-                  if (value == null || value.isEmpty) {
-                    return 'Enter your password.';
+                  final text = value ?? '';
+                  if (text.isEmpty) {
+                    return settingNewPassword
+                        ? 'Enter a password.'
+                        : 'Enter your password.';
                   }
-                  if (_creatingAccount && value.length < 6) {
-                    return 'Use at least 6 characters.';
+                  if (settingNewPassword) {
+                    final eval = _PasswordEvaluation.evaluate(
+                      password: text,
+                      fullName: _fullName.text,
+                      email: _email.text,
+                    );
+                    if (eval.containsPersonalInfo) {
+                      return 'Do not include your email address or name in your password.';
+                    }
+                    if (!eval.isValid) {
+                      return 'Use at least 8 characters with a capital letter, a number, and a valid symbol like ( ) ! @ # \$.';
+                    }
                   }
                   return null;
                 },
-                onFieldSubmitted: _creatingAccount ? null : (_) => _submit(),
+                onFieldSubmitted: settingNewPassword ? null : (_) => _submit(),
               ),
-              if (_creatingAccount) ...[
+              if (settingNewPassword) ...[
+                const SizedBox(height: HulamSpace.sm),
+                AnimatedBuilder(
+                  animation: Listenable.merge([_password, _fullName, _email]),
+                  builder: (context, _) => _PasswordStrengthCard(
+                    evaluation: _PasswordEvaluation.evaluate(
+                      password: _password.text,
+                      fullName: _fullName.text,
+                      email: _email.text,
+                    ),
+                    showError: _creatingAccount
+                        ? _attemptedSignUpSubmit
+                        : _attemptedResetPasswordSubmit,
+                  ),
+                ),
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _confirmPassword,
@@ -1711,4 +1941,319 @@ class _ButtonLabel extends StatelessWidget {
       Flexible(child: Text(label, textAlign: TextAlign.center)),
     ],
   );
+}
+
+/// Evaluates signup password strength and checks for name or email patterns.
+class _PasswordEvaluation {
+  const _PasswordEvaluation({
+    required this.hasInput,
+    required this.hasMinLength,
+    required this.hasUppercase,
+    required this.hasNumber,
+    required this.hasSymbol,
+    required this.containsPersonalInfo,
+  });
+
+  factory _PasswordEvaluation.evaluate({
+    required String password,
+    required String fullName,
+    required String email,
+  }) {
+    final hasInput = password.isNotEmpty;
+    final hasMinLength = password.length >= 8;
+    final hasUppercase = RegExp(r'[A-Z]').hasMatch(password);
+    final hasNumber = RegExp(r'[0-9]').hasMatch(password);
+    final hasSymbol = RegExp(r'[^A-Za-z0-9\s]').hasMatch(password);
+    final containsPersonalInfo =
+        hasInput &&
+        _containsPersonalPattern(
+          password: password,
+          fullName: fullName,
+          email: email,
+        );
+    return _PasswordEvaluation(
+      hasInput: hasInput,
+      hasMinLength: hasMinLength,
+      hasUppercase: hasUppercase,
+      hasNumber: hasNumber,
+      hasSymbol: hasSymbol,
+      containsPersonalInfo: containsPersonalInfo,
+    );
+  }
+
+  final bool hasInput;
+  final bool hasMinLength;
+  final bool hasUppercase;
+  final bool hasNumber;
+  final bool hasSymbol;
+  final bool containsPersonalInfo;
+
+  int get metCount =>
+      (hasMinLength ? 1 : 0) +
+      (hasUppercase ? 1 : 0) +
+      (hasNumber ? 1 : 0) +
+      (hasSymbol ? 1 : 0);
+
+  bool get isValid =>
+      hasMinLength &&
+      hasUppercase &&
+      hasNumber &&
+      hasSymbol &&
+      !containsPersonalInfo;
+
+  double progress({required bool showError}) {
+    if (!hasInput) return showError ? 0.15 : 0.0;
+    if (containsPersonalInfo) return (metCount / 4).clamp(0.25, 0.75);
+    return (metCount / 4).clamp(0.15, 1.0);
+  }
+
+  static bool _containsPersonalPattern({
+    required String password,
+    required String fullName,
+    required String email,
+  }) {
+    final lowerPassword = password.toLowerCase();
+    final tokens = <String>{};
+
+    void addTokens(String raw) {
+      final cleaned = raw.trim().toLowerCase();
+      if (cleaned.length >= 3) {
+        tokens.add(cleaned);
+      }
+      for (final part in cleaned.split(RegExp(r'[^a-z0-9]+'))) {
+        if (part.length >= 3) {
+          tokens.add(part);
+        }
+      }
+      for (final match in RegExp(r'[a-z]{3,}').allMatches(cleaned)) {
+        tokens.add(match.group(0)!);
+      }
+    }
+
+    addTokens(fullName);
+    final emailLocal = email.trim().toLowerCase().split('@').first;
+    addTokens(emailLocal);
+
+    for (final token in tokens) {
+      if (lowerPassword.contains(token)) return true;
+    }
+    return false;
+  }
+}
+
+/// Always-visible password strength progress bar and requirements card for signup.
+class _PasswordStrengthCard extends StatelessWidget {
+  const _PasswordStrengthCard({
+    required this.evaluation,
+    required this.showError,
+  });
+
+  final _PasswordEvaluation evaluation;
+  final bool showError;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final status = HulamStatusColors.of(context);
+
+    final isDanger =
+        evaluation.containsPersonalInfo ||
+        (showError && !evaluation.isValid) ||
+        (evaluation.hasInput && !evaluation.isValid);
+    final isStrong = evaluation.isValid;
+
+    final HulamTone? tone = isDanger
+        ? HulamTone.danger
+        : isStrong
+        ? HulamTone.success
+        : null;
+
+    final barColor = tone == null
+        ? colors.outlineVariant
+        : status.foreground[tone]!;
+    final labelText = evaluation.containsPersonalInfo
+        ? 'Avoid email or name'
+        : isStrong
+        ? 'Strong'
+        : isDanger
+        ? 'Weak'
+        : 'Required';
+    final progressValue = evaluation.progress(showError: showError);
+
+    final backgroundColor = isDanger
+        ? status.background[HulamTone.danger]!.withValues(alpha: 0.45)
+        : colors.surfaceContainerLowest;
+    final borderColor = isDanger
+        ? status.foreground[HulamTone.danger]!.withValues(alpha: 0.45)
+        : colors.outlineVariant;
+
+    final activeCheck = evaluation.hasInput || showError;
+
+    return AnimatedContainer(
+      duration: HulamMotion.of(context, HulamMotion.quick),
+      padding: const EdgeInsets.all(HulamSpace.md),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Password strength',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                labelText,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: tone == null ? colors.onSurfaceVariant : barColor,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: HulamSpace.xs + 2),
+          Semantics(
+            label: 'Password strength: $labelText',
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: progressValue),
+              duration: HulamMotion.of(context, HulamMotion.medium),
+              curve: HulamMotion.enter,
+              builder: (context, value, _) => ClipRRect(
+                borderRadius: BorderRadius.circular(999),
+                child: LinearProgressIndicator(
+                  key: const ValueKey('password_strength_bar'),
+                  value: value,
+                  minHeight: 6,
+                  color: barColor,
+                  backgroundColor: colors.surfaceContainerHighest,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: HulamSpace.sm),
+          Wrap(
+            spacing: HulamSpace.md,
+            runSpacing: HulamSpace.xs,
+            children: [
+              _PasswordRuleRow(
+                label: 'At least 8 characters',
+                met: evaluation.hasMinLength,
+                active: activeCheck,
+              ),
+              _PasswordRuleRow(
+                label: 'At least one capital letter (A–Z)',
+                met: evaluation.hasUppercase,
+                active: activeCheck,
+              ),
+              _PasswordRuleRow(
+                label: 'Number (0–9)',
+                met: evaluation.hasNumber,
+                active: activeCheck,
+              ),
+              _PasswordRuleRow(
+                label: 'Valid symbol like ( ) ! @ # \$',
+                met: evaluation.hasSymbol,
+                active: activeCheck,
+              ),
+            ],
+          ),
+          const SizedBox(height: HulamSpace.xs + 2),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                evaluation.containsPersonalInfo
+                    ? Icons.error_outline
+                    : evaluation.hasInput
+                    ? Icons.check_circle
+                    : Icons.shield_outlined,
+                size: 15,
+                color: evaluation.containsPersonalInfo
+                    ? status.foreground[HulamTone.danger]
+                    : evaluation.hasInput
+                    ? status.foreground[HulamTone.success]
+                    : colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  evaluation.containsPersonalInfo
+                      ? 'Do not include your name or email address in your password.'
+                      : 'Tip: Include at least one capital letter, use a valid symbol like ( ) ! @ # \$ _ -, and do not include your email address in your password.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: evaluation.containsPersonalInfo
+                        ? status.foreground[HulamTone.danger]
+                        : colors.onSurfaceVariant,
+                    fontWeight: evaluation.containsPersonalInfo
+                        ? FontWeight.w600
+                        : FontWeight.w400,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PasswordRuleRow extends StatelessWidget {
+  const _PasswordRuleRow({
+    required this.label,
+    required this.met,
+    required this.active,
+  });
+
+  final String label;
+  final bool met;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final status = HulamStatusColors.of(context);
+    final color = met
+        ? status.foreground[HulamTone.success]!
+        : active
+        ? status.foreground[HulamTone.danger]!
+        : colors.onSurfaceVariant;
+    final icon = met
+        ? Icons.check_circle
+        : active
+        ? Icons.cancel_outlined
+        : Icons.radio_button_unchecked;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(icon, size: 14, color: color),
+        ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: color,
+              fontWeight: met || active ? FontWeight.w600 : FontWeight.w400,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

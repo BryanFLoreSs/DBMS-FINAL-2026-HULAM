@@ -229,12 +229,14 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.textContaining('pay rental + 5% fee via GCash'),
+        find.textContaining(
+          'refundable deposit, rental fee, and 5% platform fee via PayMongo GCash',
+        ),
         findsOneWidget,
       );
       await tester.tap(find.text('Request · ₱250'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('5% platform fee, min ₱10'), findsOneWidget);
+      expect(find.textContaining('5% platform fee (min ₱10)'), findsOneWidget);
     },
   );
 
