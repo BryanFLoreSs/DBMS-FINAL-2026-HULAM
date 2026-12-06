@@ -20,9 +20,18 @@ interface AuthEmailHookPayload {
   };
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
 function buildEmailContent(payload: AuthEmailHookPayload) {
-  const name = payload.user?.user_metadata?.full_name || 'Barangay 10 Resident';
-  const otp = payload.email_data?.token || '';
+  const name = escapeHtml(payload.user?.user_metadata?.full_name || 'Barangay 10 Resident');
+  const otp = escapeHtml(payload.email_data?.token || '');
   const action = payload.email_data?.email_action_type || 'magiclink';
 
   const subjectMap: Record<string, string> = {

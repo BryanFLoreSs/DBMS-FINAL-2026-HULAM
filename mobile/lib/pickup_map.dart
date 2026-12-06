@@ -61,7 +61,8 @@ class PickupCoordinates {
 
   Position get position => geographic;
 
-  String get formatted => '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
+  String get formatted =>
+      '${lat.toStringAsFixed(5)}, ${lng.toStringAsFixed(5)}';
 
   static PickupCoordinates? fromRow(Map<String, dynamic> row) {
     final lat = (row['pickup_lat'] as num?)?.toDouble();
@@ -84,10 +85,7 @@ class PickupCoordinates {
 /// Result returned when an owner confirms a pickup pin on the map.
 @immutable
 class PickupPinSelection {
-  const PickupPinSelection({
-    required this.coordinates,
-    this.suggestedAddress,
-  });
+  const PickupPinSelection({required this.coordinates, this.suggestedAddress});
 
   final PickupCoordinates coordinates;
   final String? suggestedAddress;
@@ -153,7 +151,8 @@ Future<String?> reverseGeocodePickup(PickupCoordinates coords) async {
           'village',
           'city',
         ])
-          if (address[key] is String && (address[key] as String).trim().isNotEmpty)
+          if (address[key] is String &&
+              (address[key] as String).trim().isNotEmpty)
             (address[key] as String).trim(),
       ];
       final deduped = <String>[];
@@ -236,8 +235,8 @@ RouteTurnStep? parseNextOsrmStep(Map<String, dynamic> routeJson) {
   final type = (maneuver['type'] as String?) ?? 'continue';
   final modifier = maneuver['modifier'] as String?;
   final road = (step['name'] as String?)?.trim() ?? '';
-  final dist = ((steps.first as Map<String, dynamic>)['distance'] as num?)
-          ?.toDouble() ??
+  final dist =
+      ((steps.first as Map<String, dynamic>)['distance'] as num?)?.toDouble() ??
       (step['distance'] as num?)?.toDouble() ??
       0;
 
@@ -381,7 +380,9 @@ class _PickupPinFieldState extends State<PickupPinField> {
           Row(
             children: [
               Icon(
-                pinned ? Icons.pin_drop_rounded : Icons.add_location_alt_outlined,
+                pinned
+                    ? Icons.pin_drop_rounded
+                    : Icons.add_location_alt_outlined,
                 size: 20,
                 color: pinned
                     ? status.foreground[HulamTone.success]
@@ -425,7 +426,9 @@ class _PickupPinFieldState extends State<PickupPinField> {
               OutlinedButton.icon(
                 onPressed: widget.enabled ? () => _openPicker(context) : null,
                 icon: Icon(
-                  pinned ? Icons.edit_location_alt_outlined : Icons.map_outlined,
+                  pinned
+                      ? Icons.edit_location_alt_outlined
+                      : Icons.map_outlined,
                   size: 18,
                 ),
                 label: Text(pinned ? 'Change map pin' : 'Pin pickup on map'),
@@ -603,10 +606,7 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
             },
             onClick: (event) {
               _moveTo(
-                PickupCoordinates(
-                  lat: event.point.lat,
-                  lng: event.point.lon,
-                ),
+                PickupCoordinates(lat: event.point.lat, lng: event.point.lon),
                 zoom: 17,
               );
             },
@@ -634,7 +634,9 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
                     width: _dragging ? 12 : 8,
                     height: _dragging ? 5 : 4,
                     decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: _dragging ? 0.22 : 0.35),
+                      color: Colors.black.withValues(
+                        alpha: _dragging ? 0.22 : 0.35,
+                      ),
                       borderRadius: BorderRadius.circular(8),
                     ),
                   ),
@@ -692,7 +694,9 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
                             color: colors.primary,
                           ),
                           label: Text(preset.label),
-                          backgroundColor: colors.surface.withValues(alpha: 0.96),
+                          backgroundColor: colors.surface.withValues(
+                            alpha: 0.96,
+                          ),
                           onPressed: () => _moveTo(preset.coords, zoom: 16.5),
                         ),
                         const SizedBox(width: HulamSpace.xs),
@@ -910,22 +914,24 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
     }
 
     _gpsSubscription?.cancel();
-    _gpsSubscription = geo.Geolocator.getPositionStream(
-      locationSettings: const geo.LocationSettings(
-        accuracy: geo.LocationAccuracy.high,
-        distanceFilter: 5,
-      ),
-    ).listen(
-      _onGpsUpdate,
-      onError: (_) {
-        if (mounted) {
-          setState(() {
-            _loadingGps = false;
-            _gpsError = 'Live GPS signal interrupted. Check location settings.';
-          });
-        }
-      },
-    );
+    _gpsSubscription =
+        geo.Geolocator.getPositionStream(
+          locationSettings: const geo.LocationSettings(
+            accuracy: geo.LocationAccuracy.high,
+            distanceFilter: 5,
+          ),
+        ).listen(
+          _onGpsUpdate,
+          onError: (_) {
+            if (mounted) {
+              setState(() {
+                _loadingGps = false;
+                _gpsError =
+                    'Live GPS signal interrupted. Check location settings.';
+              });
+            }
+          },
+        );
   }
 
   void _onGpsUpdate(geo.Position pos) {
