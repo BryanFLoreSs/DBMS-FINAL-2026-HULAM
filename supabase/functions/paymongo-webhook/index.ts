@@ -74,62 +74,28 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(supabaseUrl, serviceKey);
 
-  // Resolve transaction via metadata or paymongo_checkout_id.
-  let resolvedTxId: number | null = Number.isInteger(txId) && txId > 0 ? txId : null;
-  if (!resolvedTxId && checkoutId) {
-    const { data: found } = await admin
-      .from('equipment_transactions')
-      .select('transaction_id')
-      .eq('paymongo_checkout_id', checkoutId)
-      .maybeSingle();
-    resolvedTxId = found?.transaction_id ?? null;
+  const amountCentavos = Number(resource?.attributes?.payments?.[0]?.attributes?.amount || 0);
+  const { data: webhookRows, error: webhookError } = await admin.rpc(
+    'record_paymongo_payment_webhook',
+    {
+      p_external_event_id: eventId,
+      p_event_type: eventType,
+      p_transaction_id: Number.isInteger(txId) && txId > 0 ? txId : null,
+      p_checkout_id: checkoutId ?? null,
+      p_amount_centavos: Number.isFinite(amountCentavos) && amountCentavos >= 0 ? Math.round(amountCentavos) : 0,
+    },
+  );
+
+  if (webhookError) {
+    return new Response('Failed to process payment webhook', { status: 500 });
   }
 
-  const amountCentavos = Number(resource?.attributes?.payments?.[0]?.attributes?.amount || 0);
-  const { error: insertEventError } = await admin.from('payment_events').insert({
-    transaction_id: resolvedTxId,
-    provider: 'paymongo',
-    external_event_id: eventId,
-    event_type: eventType,
-    amount_centavos: Number.isFinite(amountCentavos) && amountCentavos >= 0 ? amountCentavos : 0,
-    status: eventType === 'checkout_session.payment.paid' ? 'paid' : 'received',
-  });
-
-  // Duplicate webhook delivery -> idempotent 200 OK.
-  if (insertEventError && insertEventError.code === '23505') {
+  const result = Array.isArray(webhookRows) ? webhookRows[0] : webhookRows;
+  if (result?.duplicate) {
     return new Response(JSON.stringify({ ok: true, duplicate: true }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
-  }
-  if (insertEventError) {
-    return new Response('Failed to record payment event', { status: 500 });
-  }
-
-  if (eventType === 'checkout_session.payment.paid' && resolvedTxId) {
-    const now = new Date().toISOString();
-    const { data: existing, error: readError } = await admin
-      .from('equipment_transactions')
-      .select('deposit_confirmed_at')
-      .eq('transaction_id', resolvedTxId)
-      .maybeSingle();
-
-    if (readError) {
-      return new Response('Failed to load transaction', { status: 500 });
-    }
-
-    const { error: updateError } = await admin
-      .from('equipment_transactions')
-      .update({
-        payment_status: 'paid',
-        paid_at: now,
-        deposit_confirmed_at: existing?.deposit_confirmed_at || now,
-      })
-      .eq('transaction_id', resolvedTxId);
-
-    if (updateError) {
-      return new Response('Failed to update transaction payment status', { status: 500 });
-    }
   }
 
   return new Response(JSON.stringify({ ok: true }), {
