@@ -42,6 +42,7 @@ class ResidentOwnerListings extends StatefulWidget {
 
 class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   final _form = GlobalKey<FormState>();
+  final _pickupLocationController = TextEditingController();
   Future<PostgrestList>? _listings;
   PostgrestList _categories = const [];
   int? _editingId;
@@ -204,6 +205,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       _originalPickupLocation =
           (listing['pickup_location'] as String?)?.trim() ?? '';
       _pickupLocation = _originalPickupLocation;
+      _pickupLocationController.text = _originalPickupLocation!;
       _originalPickupCoordinates = PickupCoordinates.fromRow(listing);
       _pickupCoordinates = _originalPickupCoordinates;
       _editingStatus = (listing['listing_status'] as String?) ?? 'active';
@@ -441,37 +443,56 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   }
 
   @override
+  void dispose() {
+    _pickupLocationController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     if (_incomingListingId != null) {
-      return ResidentRequestHistory(
-        client: widget.client,
-        authUserId: widget.userId,
-        ownerListingId: _incomingListingId,
-        onBack: () => setState(() => _incomingListingId = null),
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          setState(() => _incomingListingId = null);
+        },
+        child: ResidentRequestHistory(
+          client: widget.client,
+          authUserId: widget.userId,
+          ownerListingId: _incomingListingId,
+          onBack: () => setState(() => _incomingListingId = null),
+        ),
       );
     }
     if (_editingId != null) {
-      return Scaffold(
-        appBar: ResidentAppBar(
-          title: 'Edit listing',
-          leading: IconButton(
-            icon: const BackButtonIcon(),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onPressed: _saving || _removingBlock || _togglingStatus
-                ? null
-                : () => setState(() => _editingId = null),
+      final busy = _saving || _removingBlock || _togglingStatus;
+      return PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop || busy) return;
+          setState(() => _editingId = null);
+        },
+        child: Scaffold(
+          appBar: ResidentAppBar(
+            title: 'Edit listing',
+            leading: IconButton(
+              icon: const BackButtonIcon(),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: busy ? null : () => setState(() => _editingId = null),
+            ),
           ),
-        ),
-        body: SafeArea(
-          child: Column(
-            children: [
-              if (widget.error case final error?)
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: _errorText(context, error),
-                ),
-              Expanded(child: _editor(context)),
-            ],
+          body: SafeArea(
+            child: Column(
+              children: [
+                if (widget.error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: _errorText(context, error),
+                  ),
+                Expanded(child: _editor(context)),
+              ],
+            ),
           ),
         ),
       );
@@ -480,116 +501,115 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final colors = Theme.of(context).colorScheme;
     const actions = <Widget>[];
     return Scaffold(
-      body: Stack(
+      body: Column(
         children: [
-          Column(
-            children: [
-              if (widget.error case final error?)
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                    child: _errorText(context, error),
-                  ),
-                ),
-              Expanded(
-                child: IndexedStack(
-                  index: _tabIndex,
-                  children: [
-                    BrowseBorrowListings(
-                      client: widget.client,
-                      showBrandHeader: true,
-                      appBarActions: actions,
-                      isVerified: widget.verificationStatus == 'verified',
-                      hasIdDocument: widget.hasIdDocument,
-                      onVerifyId: widget.onOpenVerification,
-                      onRequestSent: () => _selectTab(1, forceRefresh: true),
-                    ),
-                    if (_visitedTabs.contains(1))
-                      ResidentRequestHistory(
-                        client: widget.client,
-                        authUserId: widget.userId,
-                        refreshToken: _requestsRefresh,
-                        appBarActions: actions,
-                        isVerified: widget.verificationStatus == 'verified',
-                        hasIdDocument: widget.hasIdDocument,
-                        onVerifyId: widget.onOpenVerification,
-                        emptyActionLabel: 'Browse tools',
-                        onEmptyAction: () => _selectTab(0),
-                        onActionCountChanged: (count) =>
-                            setState(() => _requestsActionCount = count),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    if (_visitedTabs.contains(2))
-                      ResidentRequestHistory(
-                        client: widget.client,
-                        authUserId: widget.userId,
-                        allIncoming: true,
-                        refreshToken: _inboxRefresh,
-                        appBarActions: actions,
-                        isVerified: widget.verificationStatus == 'verified',
-                        hasIdDocument: widget.hasIdDocument,
-                        onVerifyId: widget.onOpenVerification,
-                        emptyActionLabel: 'View my listings',
-                        onEmptyAction: () => _selectTab(3),
-                        onActionCountChanged: (count) =>
-                            setState(() => _inboxActionCount = count),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    if (_visitedTabs.contains(3))
-                      Scaffold(
-                        appBar: ResidentAppBar(
-                          title: 'My listings',
-                          titleWidget: Row(
-                            children: [
-                              const ResidentBrandMark(size: 28),
-                              const SizedBox(width: HulamSpace.sm),
-                              Expanded(
-                                child: Text(
-                                  'My listings',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: Theme.of(context).textTheme.titleLarge,
-                                ),
-                              ),
-                            ],
-                          ),
-                          actions: actions,
-                        ),
-                        body: SafeArea(child: _listingList()),
-                      )
-                    else
-                      const SizedBox.shrink(),
-                    if (_visitedTabs.contains(4))
-                      ResidentProfileTab(
-                        client: widget.client,
-                        authUserId: widget.userId,
-                        verificationStatus: widget.verificationStatus,
-                        hasIdDocument: widget.hasIdDocument,
-                        verificationNotes: widget.verificationNotes,
-                        signingOut: widget.signingOut,
-                        onSignOut: widget.onSignOut,
-                        onNavigateTab: _selectTab,
-                        onOpenVerification: widget.onOpenVerification,
-                        onRefreshVerification: widget.onRefreshVerification,
-                        refreshToken: _profileRefresh,
-                        appBarActions: actions,
-                      )
-                    else
-                      const SizedBox.shrink(),
-                  ],
-                ),
+          if (widget.error case final error?)
+            SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: _errorText(context, error),
               ),
-            ],
+            ),
+          Expanded(
+            child: IndexedStack(
+              index: _tabIndex,
+              children: [
+                BrowseBorrowListings(
+                  client: widget.client,
+                  showBrandHeader: true,
+                  appBarActions: actions,
+                  isVerified: widget.verificationStatus == 'verified',
+                  hasIdDocument: widget.hasIdDocument,
+                  onVerifyId: widget.onOpenVerification,
+                  onRequestSent: () => _selectTab(1, forceRefresh: true),
+                ),
+                if (_visitedTabs.contains(1))
+                  ResidentRequestHistory(
+                    client: widget.client,
+                    authUserId: widget.userId,
+                    refreshToken: _requestsRefresh,
+                    appBarActions: actions,
+                    isVerified: widget.verificationStatus == 'verified',
+                    hasIdDocument: widget.hasIdDocument,
+                    onVerifyId: widget.onOpenVerification,
+                    emptyActionLabel: 'Browse tools',
+                    onEmptyAction: () => _selectTab(0),
+                    onActionCountChanged: (count) =>
+                        setState(() => _requestsActionCount = count),
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_visitedTabs.contains(2))
+                  ResidentRequestHistory(
+                    client: widget.client,
+                    authUserId: widget.userId,
+                    allIncoming: true,
+                    refreshToken: _inboxRefresh,
+                    appBarActions: actions,
+                    isVerified: widget.verificationStatus == 'verified',
+                    hasIdDocument: widget.hasIdDocument,
+                    onVerifyId: widget.onOpenVerification,
+                    emptyActionLabel: 'View my listings',
+                    onEmptyAction: () => _selectTab(3),
+                    onActionCountChanged: (count) =>
+                        setState(() => _inboxActionCount = count),
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_visitedTabs.contains(3))
+                  Scaffold(
+                    appBar: ResidentAppBar(
+                      title: 'My listings',
+                      titleWidget: Row(
+                        children: [
+                          const ResidentBrandMark(size: 28),
+                          const SizedBox(width: HulamSpace.sm),
+                          Expanded(
+                            child: Text(
+                              'My listings',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                        ],
+                      ),
+                      actions: actions,
+                    ),
+                    body: SafeArea(child: _listingList()),
+                  )
+                else
+                  const SizedBox.shrink(),
+                if (_visitedTabs.contains(4))
+                  ResidentProfileTab(
+                    client: widget.client,
+                    authUserId: widget.userId,
+                    verificationStatus: widget.verificationStatus,
+                    hasIdDocument: widget.hasIdDocument,
+                    verificationNotes: widget.verificationNotes,
+                    signingOut: widget.signingOut,
+                    onSignOut: widget.onSignOut,
+                    onNavigateTab: _selectTab,
+                    onOpenVerification: widget.onOpenVerification,
+                    onRefreshVerification: widget.onRefreshVerification,
+                    refreshToken: _profileRefresh,
+                    appBarActions: actions,
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
           ),
           if (widget.verificationStatus != 'verified')
-            Positioned(
-              left: HulamSpace.md,
-              right: HulamSpace.md,
-              bottom: HulamSpace.sm,
-              child: SafeArea(top: false, child: _verificationBanner(context)),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HulamSpace.md,
+                HulamSpace.xs,
+                HulamSpace.md,
+                HulamSpace.sm,
+              ),
+              child: _verificationBanner(context),
             ),
         ],
       ),
@@ -678,11 +698,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         ? null
         : TextButton(
             onPressed: widget.onOpenVerification,
-            style: TextButton.styleFrom(
-              foregroundColor: fg,
-              visualDensity: VisualDensity.compact,
-              padding: textScale >= 1.35 ? EdgeInsets.zero : null,
-            ),
+            style: TextButton.styleFrom(foregroundColor: fg),
             child: Text(widget.hasIdDocument ? 'Update ID' : 'Upload ID'),
           );
 
@@ -787,7 +803,6 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           trailing: FilledButton.tonalIcon(
             onPressed: busy ? null : _addListing,
             style: FilledButton.styleFrom(
-              minimumSize: const Size(0, 40),
               padding: const EdgeInsets.symmetric(
                 horizontal: HulamSpace.md,
                 vertical: HulamSpace.sm,
@@ -1082,7 +1097,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 ),
                 const SizedBox(height: HulamSpace.md),
                 TextFormField(
-                  initialValue: _pickupLocation,
+                  controller: _pickupLocationController,
                   enabled: !_saving,
                   decoration: const InputDecoration(
                     labelText: 'Pickup location (optional)',
@@ -1105,8 +1120,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   onChanged: (coords) =>
                       setState(() => _pickupCoordinates = coords),
                   onSuggestedLandmark: (label) {
-                    if ((_pickupLocation?.trim() ?? '').isEmpty) {
-                      setState(() => _pickupLocation = label);
+                    if (_pickupLocationController.text.trim().isEmpty) {
+                      setState(() {
+                        _pickupLocation = label;
+                        _pickupLocationController.text = label;
+                      });
                     }
                   },
                 ),
@@ -1164,8 +1182,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   _errorText(context, error),
                 ],
                 const SizedBox(height: HulamSpace.lg),
-                SizedBox(
-                  height: 52,
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
                   child: FilledButton(
                     onPressed:
                         _saving ||
@@ -1279,7 +1297,6 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     final action = OutlinedButton.icon(
                       onPressed: _saving || _removingBlock ? null : _addBlock,
                       style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 44),
                         padding: const EdgeInsets.symmetric(
                           horizontal: HulamSpace.md,
                           vertical: HulamSpace.sm,
@@ -1423,7 +1440,6 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                                           ),
                                     style: TextButton.styleFrom(
                                       foregroundColor: colors.error,
-                                      minimumSize: const Size(48, 44),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: HulamSpace.sm,
                                       ),
@@ -1469,8 +1485,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     MaterialLocalizations localizations,
     Map<String, dynamic> range,
   ) {
-    final start = DateTime.parse(range['blocked_start_date'] as String);
-    final end = DateTime.parse(range['blocked_end_date'] as String);
+    final rawStart = range['blocked_start_date']?.toString() ?? '';
+    final rawEnd = range['blocked_end_date']?.toString() ?? '';
+    final start = DateTime.tryParse(rawStart);
+    final end = DateTime.tryParse(rawEnd);
+    if (start == null || end == null) {
+      if (rawStart.isEmpty && rawEnd.isEmpty) return 'Blocked dates';
+      return rawStart == rawEnd || rawEnd.isEmpty
+          ? rawStart
+          : '$rawStart – $rawEnd';
+    }
     final firstDay = localizations.formatMediumDate(start);
     return start == end
         ? firstDay
@@ -1501,12 +1525,15 @@ class _ListingCard extends StatelessWidget {
     final deposit = (listing['deposit_amount'] as num?) ?? 100;
     final depStr =
         '₱${deposit.toStringAsFixed(deposit % 1 == 0 ? 0 : 2)} deposit';
-    final rent = rate == null
-        ? null
-        : '₱${(rate as num).toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/${listing['rate_unit'] ?? 'day'}';
+    final rent = rate is num
+        ? '₱${rate.toStringAsFixed(rate % 1 == 0 ? 0 : 2)}/${listing['rate_unit'] ?? 'day'}'
+        : null;
     return switch (listing['offer_type']) {
-      'rent' => '$rent · Rent · $depStr',
-      'both' => '$rent · Borrow or rent · $depStr',
+      'rent' => rent != null ? '$rent · Rent · $depStr' : 'Rent · $depStr',
+      'both' =>
+        rent != null
+            ? '$rent · Borrow or rent · $depStr'
+            : 'Borrow or rent · $depStr',
       _ => 'Free to borrow · $depStr',
     };
   }
@@ -1635,7 +1662,6 @@ class _ListingCard extends StatelessWidget {
                   final editButton = OutlinedButton.icon(
                     onPressed: onEdit,
                     style: OutlinedButton.styleFrom(
-                      minimumSize: const Size(0, 40),
                       padding: const EdgeInsets.symmetric(
                         horizontal: HulamSpace.md,
                         vertical: HulamSpace.sm,
@@ -1651,7 +1677,6 @@ class _ListingCard extends StatelessWidget {
                   final requestsButton = FilledButton.tonalIcon(
                     onPressed: onRequests,
                     style: FilledButton.styleFrom(
-                      minimumSize: const Size(0, 40),
                       padding: const EdgeInsets.symmetric(
                         horizontal: HulamSpace.md,
                         vertical: HulamSpace.sm,

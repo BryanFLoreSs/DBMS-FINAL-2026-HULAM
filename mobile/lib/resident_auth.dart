@@ -41,6 +41,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _otpCode = TextEditingController();
   final _idPicker = ImagePicker();
   bool _busy = false;
+  bool _pickingId = false;
   bool _hidePassword = true;
   bool _hideConfirmPassword = true;
   bool _creatingAccount = false;
@@ -49,6 +50,7 @@ class _AuthScreenState extends State<AuthScreen> {
   String? _selectedIdName;
   bool _resettingPassword = false;
   int _resetStep = 0;
+  bool _holdingForRecovery = false;
   bool _attemptedResetPasswordSubmit = false;
   bool _otpMode = false;
   bool _otpSent = false;
@@ -203,8 +205,9 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _pickSignUpId(ImageSource source) async {
-    if (_busy) return;
+    if (_busy || _pickingId) return;
     setState(() {
+      _pickingId = true;
       _error = null;
       _notice = null;
       _failed = false;
@@ -240,6 +243,8 @@ class _AuthScreenState extends State<AuthScreen> {
       setState(() {
         _error = 'Could not open the camera or read the photo. Try again.';
       });
+    } finally {
+      if (mounted) setState(() => _pickingId = false);
     }
   }
 
@@ -462,7 +467,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     final auth = widget.auth;
-    if (_busy || auth == null) return;
+    if (_busy || _pickingId || auth == null) return;
     FocusScope.of(context).unfocus();
     final signingIn = widget.session == null || widget.session!.isExpired;
     final inSignUpWizard = _creatingAccount && (signingIn || _signUpStep == 2);
@@ -534,8 +539,9 @@ class _AuthScreenState extends State<AuthScreen> {
                 'We sent a verification code to $email. Enter it below to reset your password.';
           });
         } else if (_resetStep == 1) {
-          // Hold on AuthScreen when verifyOTP creates a recovery session.
-          setState(() => _resetStep = 2);
+          // Hold on AuthScreen when verifyOTP creates a recovery session
+          // without flashing step 2 before OTP verification succeeds.
+          setState(() => _holdingForRecovery = true);
           try {
             await auth.verifyOTP(
               email: email,
@@ -543,7 +549,7 @@ class _AuthScreenState extends State<AuthScreen> {
               type: OtpType.recovery,
             );
           } catch (_) {
-            if (mounted) setState(() => _resetStep = 1);
+            if (mounted) setState(() => _holdingForRecovery = false);
             rethrow;
           }
           if (!mounted) return;
@@ -552,6 +558,8 @@ class _AuthScreenState extends State<AuthScreen> {
           _password.clear();
           _confirmPassword.clear();
           setState(() {
+            _holdingForRecovery = false;
+            _resetStep = 2;
             _step = null;
             _attemptedResetPasswordSubmit = false;
             _notice = 'Code verified. Choose a strong new password below.';
@@ -567,6 +575,7 @@ class _AuthScreenState extends State<AuthScreen> {
           setState(() {
             _resettingPassword = false;
             _resetStep = 0;
+            _holdingForRecovery = false;
             _attemptedResetPasswordSubmit = false;
             _step = null;
             _failed = false;
@@ -747,29 +756,31 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _confirmAndSignOut() async {
     if (_busy) return;
-    final statusColors = HulamStatusColors.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Sign out of HULAM?'),
-        content: const Text(
-          'You will need to sign in again to manage bookings, listings, or messages.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
+      builder: (dialogContext) {
+        final dialogColors = Theme.of(dialogContext).colorScheme;
+        return AlertDialog(
+          title: const Text('Sign out of HULAM?'),
+          content: const Text(
+            'You will need to sign in again to manage bookings, listings, or messages.',
           ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: statusColors.foreground[HulamTone.danger],
-              foregroundColor: Colors.white,
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
             ),
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Sign out'),
-          ),
-        ],
-      ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: dialogColors.error,
+                foregroundColor: dialogColors.onError,
+              ),
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Sign out'),
+            ),
+          ],
+        );
+      },
     );
     if (!mounted || confirmed != true) return;
     await _submit();
@@ -787,7 +798,8 @@ class _AuthScreenState extends State<AuthScreen> {
             : null);
     final listingsClient = widget.listingsClient;
     final finishingSignUpIdStep = _creatingAccount && _signUpStep == 2;
-    final finishingPasswordReset = _resettingPassword && _resetStep == 2;
+    final finishingPasswordReset =
+        _resettingPassword && (_resetStep == 2 || _holdingForRecovery);
     if (session != null &&
         listingsClient != null &&
         !_celebrate &&
@@ -1166,7 +1178,10 @@ class _AuthScreenState extends State<AuthScreen> {
                                   ),
                                   child: FilledButton(
                                     onPressed:
-                                        _busy || !configured || _celebrate
+                                        _busy ||
+                                            _pickingId ||
+                                            !configured ||
+                                            _celebrate
                                         ? null
                                         : _submit,
                                     child: _ButtonLabel(
@@ -1324,12 +1339,27 @@ class _AuthScreenState extends State<AuthScreen> {
                                   : () async {
                                       if (finishingPasswordReset &&
                                           widget.auth != null) {
-                                        await widget.auth!.signOut(
-                                          scope: SignOutScope.local,
-                                        );
+                                        setState(() {
+                                          _busy = true;
+                                          _error = null;
+                                        });
+                                        try {
+                                          await widget.auth!.signOut(
+                                            scope: SignOutScope.local,
+                                          );
+                                        } catch (_) {
+                                          if (!mounted) return;
+                                          setState(() {
+                                            _busy = false;
+                                            _error = 'Could not clear your reset session. Try again.';
+                                          });
+                                          return;
+                                        }
                                         if (!mounted) return;
                                       }
                                       setState(() {
+                                        _busy = false;
+                                        _holdingForRecovery = false;
                                         if (_resettingPassword) {
                                           _resettingPassword = false;
                                           _resetStep = 0;
@@ -1745,6 +1775,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         bytes,
                         height: 150,
                         fit: BoxFit.cover,
+                        semanticLabel: 'Selected valid ID photo preview',
                         errorBuilder: (_, _, _) => Container(
                           height: 100,
                           alignment: Alignment.center,
@@ -1780,7 +1811,9 @@ class _AuthScreenState extends State<AuthScreen> {
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: FilledButton.tonalIcon(
-            onPressed: _busy ? null : () => _pickSignUpId(ImageSource.camera),
+            onPressed: _busy || _pickingId
+                ? null
+                : () => _pickSignUpId(ImageSource.camera),
             icon: const Icon(Icons.photo_camera_outlined),
             label: Text(bytes == null ? 'Open camera' : 'Retake photo'),
           ),
@@ -1789,7 +1822,9 @@ class _AuthScreenState extends State<AuthScreen> {
         ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 48),
           child: OutlinedButton.icon(
-            onPressed: _busy ? null : () => _pickSignUpId(ImageSource.gallery),
+            onPressed: _busy || _pickingId
+                ? null
+                : () => _pickSignUpId(ImageSource.gallery),
             icon: const Icon(Icons.photo_library_outlined),
             label: const Text('Choose from gallery'),
           ),
@@ -1827,42 +1862,48 @@ class _SignUpStepIndicator extends StatelessWidget {
                       : colors.outlineVariant,
                 ),
               ),
-            Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircleAvatar(
-                  radius: 13,
-                  backgroundColor: i <= currentStep
-                      ? colors.primary
-                      : colors.surfaceContainerHighest,
-                  foregroundColor: i <= currentStep
-                      ? colors.onPrimary
-                      : colors.onSurfaceVariant,
-                  child: i < currentStep
-                      ? const Icon(Icons.check, size: 15)
-                      : Text(
-                          '${i + 1}',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: i == currentStep
-                                ? colors.onPrimary
-                                : colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  _labels[i],
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: i == currentStep
+            Flexible(
+              flex: 2,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircleAvatar(
+                    radius: 13,
+                    backgroundColor: i <= currentStep
                         ? colors.primary
+                        : colors.surfaceContainerHighest,
+                    foregroundColor: i <= currentStep
+                        ? colors.onPrimary
                         : colors.onSurfaceVariant,
-                    fontWeight: i == currentStep
-                        ? FontWeight.w700
-                        : FontWeight.w500,
+                    child: i < currentStep
+                        ? const Icon(Icons.check, size: 15)
+                        : Text(
+                            '${i + 1}',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: i == currentStep
+                                  ? colors.onPrimary
+                                  : colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    _labels[i],
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: i == currentStep
+                          ? colors.primary
+                          : colors.onSurfaceVariant,
+                      fontWeight: i == currentStep
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ],
@@ -2235,25 +2276,34 @@ class _PasswordRuleRow extends StatelessWidget {
         ? Icons.cancel_outlined
         : Icons.radio_button_unchecked;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 1),
-          child: Icon(icon, size: 14, color: color),
-        ),
-        const SizedBox(width: 5),
-        Flexible(
-          child: Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: color,
-              fontWeight: met || active ? FontWeight.w600 : FontWeight.w400,
+    return Semantics(
+      label:
+          '${met
+              ? 'Met'
+              : active
+              ? 'Not met'
+              : 'Required'}: $label',
+      excludeSemantics: true,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Icon(icon, size: 14, color: color),
+          ),
+          const SizedBox(width: 5),
+          Flexible(
+            child: Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: color,
+                fontWeight: met || active ? FontWeight.w600 : FontWeight.w400,
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

@@ -100,6 +100,8 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
   Timer? _pollTimer;
   List<Map<String, dynamic>> _messages = const [];
   bool _loading = true;
+  bool _loadingInFlight = false;
+  int _loadGeneration = 0;
   bool _sending = false;
   String? _error;
 
@@ -128,7 +130,17 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
     );
   }
 
-  Future<void> _load({required bool initial}) async {
+  bool get _isNearBottom {
+    if (!_scroll.hasClients) return true;
+    final pos = _scroll.position;
+    return pos.maxScrollExtent - pos.pixels < 80;
+  }
+
+  Future<void> _load({required bool initial, bool force = false}) async {
+    if (!initial && !force && _loadingInFlight) return;
+    _loadingInFlight = true;
+    final generation = _loadGeneration;
+    final wasNearBottom = _isNearBottom;
     if (initial) {
       setState(() {
         _loading = true;
@@ -140,7 +152,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
         'list_booking_messages',
         params: {'target_request_id': widget.requestId},
       );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       final parsed = rows is List
           ? List<Map<String, dynamic>>.from(rows)
           : <Map<String, dynamic>>[];
@@ -150,15 +162,17 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
         _loading = false;
         _error = null;
       });
-      if (initial || hadMore) _scrollToBottom();
+      if (initial || (hadMore && wasNearBottom)) _scrollToBottom();
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       if (initial) {
         setState(() {
           _loading = false;
           _error = 'Could not load messages. Pull down or tap Refresh.';
         });
       }
+    } finally {
+      _loadingInFlight = false;
     }
   }
 
@@ -177,6 +191,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
   Future<void> _sendText([String? overrideBody]) async {
     final text = (overrideBody ?? _input.text).trim();
     if (_sending || text.isEmpty) return;
+    _loadGeneration++;
     setState(() {
       _sending = true;
       _error = null;
@@ -197,7 +212,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
         });
         _scrollToBottom();
       } else {
-        await _load(initial: false);
+        await _load(initial: false, force: true);
       }
     } catch (_) {
       if (!mounted) return;
@@ -581,47 +596,69 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _messages.isEmpty
-                  ? Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(HulamSpace.xl),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.chat_bubble_outline,
-                              size: 42,
-                              color: colors.onSurfaceVariant,
-                            ),
-                            const SizedBox(height: HulamSpace.sm),
-                            Text(
-                              'Coordinate pickup and return here',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.w700,
+                  ? RefreshIndicator(
+                      onRefresh: () => _load(initial: false, force: true),
+                      child: LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(
+                                      HulamSpace.xl,
+                                    ),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.chat_bubble_outline,
+                                          size: 42,
+                                          color: colors.onSurfaceVariant,
+                                        ),
+                                        const SizedBox(height: HulamSpace.sm),
+                                        Text(
+                                          'Coordinate pickup and return here',
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.titleSmall
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          'Tap + below to share or switch which item you are talking about.',
+                                          textAlign: TextAlign.center,
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Tap + below to share or switch which item you are talking about.',
-                              textAlign: TextAlign.center,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     )
                   : RefreshIndicator(
-                      onRefresh: () => _load(initial: false),
+                      onRefresh: () => _load(initial: false, force: true),
                       child: ListView.builder(
                         controller: _scroll,
+                        physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(HulamSpace.md),
                         itemCount: _messages.length,
                         itemBuilder: (context, index) {
                           final msg = _messages[index];
                           final isMine = msg['is_mine'] == true;
                           final sender = '${msg['sender_name'] ?? ''}';
+                          final speaker = isMine
+                              ? 'You'
+                              : (sender.isNotEmpty ? sender : 'Neighbor');
                           final body = '${msg['body'] ?? ''}';
                           final time = _formatTime(
                             context,
@@ -630,214 +667,240 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                           final itemCard = ChatItemCardData.tryParse(body);
 
                           if (itemCard != null) {
-                            return Align(
-                              alignment: isMine
-                                  ? Alignment.centerRight
-                                  : Alignment.centerLeft,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(
-                                  maxWidth:
-                                      MediaQuery.sizeOf(context).width * 0.84,
-                                ),
-                                child: Container(
-                                  margin: const EdgeInsets.only(
-                                    bottom: HulamSpace.sm,
+                            final itemLabel = time.isNotEmpty
+                                ? '$speaker shared ${itemCard.itemName}, ${itemCard.offer}, ${itemCard.status}, $time'
+                                : '$speaker shared ${itemCard.itemName}, ${itemCard.offer}, ${itemCard.status}';
+                            return Semantics(
+                              container: true,
+                              label: itemLabel,
+                              excludeSemantics: true,
+                              child: Align(
+                                alignment: isMine
+                                    ? Alignment.centerRight
+                                    : Alignment.centerLeft,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    maxWidth:
+                                        MediaQuery.sizeOf(context).width * 0.84,
                                   ),
-                                  padding: const EdgeInsets.all(
-                                    HulamSpace.sm + 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: colors.surface,
-                                    borderRadius: BorderRadius.circular(
-                                      HulamRadius.md,
+                                  child: Container(
+                                    margin: const EdgeInsets.only(
+                                      bottom: HulamSpace.sm,
                                     ),
-                                    border: Border.all(
-                                      color: colors.primary.withValues(
-                                        alpha: 0.35,
+                                    padding: const EdgeInsets.all(
+                                      HulamSpace.sm + 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: colors.surface,
+                                      borderRadius: BorderRadius.circular(
+                                        HulamRadius.md,
+                                      ),
+                                      border: Border.all(
+                                        color: colors.primary.withValues(
+                                          alpha: 0.35,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.swap_horiz_rounded,
-                                            size: 14,
-                                            color: colors.primary,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              isMine
-                                                  ? 'You shared an item'
-                                                  : '${sender.isNotEmpty ? sender : 'Neighbor'} shared an item',
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    color: colors.primary,
-                                                    fontWeight: FontWeight.w700,
-                                                  ),
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.swap_horiz_rounded,
+                                              size: 14,
+                                              color: colors.primary,
                                             ),
-                                          ),
-                                          if (time.isNotEmpty)
-                                            Text(
-                                              time,
-                                              style: theme.textTheme.labelSmall
-                                                  ?.copyWith(
-                                                    fontSize: 10,
-                                                    color:
-                                                        colors.onSurfaceVariant,
-                                                  ),
+                                            const SizedBox(width: 4),
+                                            Expanded(
+                                              child: Text(
+                                                isMine
+                                                    ? 'You shared an item'
+                                                    : '${sender.isNotEmpty ? sender : 'Neighbor'} shared an item',
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      color: colors.primary,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                    ),
+                                              ),
                                             ),
-                                        ],
-                                      ),
-                                      const SizedBox(height: HulamSpace.xs + 2),
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          _ItemThumbnail(
-                                            photoFuture: _photoFor(
-                                              itemCard.listingId,
+                                            if (time.isNotEmpty)
+                                              Text(
+                                                time,
+                                                style: theme
+                                                    .textTheme
+                                                    .labelSmall
+                                                    ?.copyWith(
+                                                      fontSize: 10,
+                                                      color: colors
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                          ],
+                                        ),
+                                        const SizedBox(
+                                          height: HulamSpace.xs + 2,
+                                        ),
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            _ItemThumbnail(
+                                              photoFuture: _photoFor(
+                                                itemCard.listingId,
+                                              ),
+                                              size: 64,
                                             ),
-                                            size: 64,
-                                          ),
-                                          const SizedBox(
-                                            width: HulamSpace.sm + 2,
-                                          ),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                                  CrossAxisAlignment.start,
-                                              children: [
-                                                Text(
-                                                  itemCard.itemName,
-                                                  style: theme
-                                                      .textTheme
-                                                      .titleSmall
-                                                      ?.copyWith(
-                                                        fontWeight:
-                                                            FontWeight.w700,
-                                                      ),
-                                                ),
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  itemCard.offer,
-                                                  style: theme
-                                                      .textTheme
-                                                      .bodySmall
-                                                      ?.copyWith(
-                                                        color: colors.primary,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
-                                                ),
-                                                if (itemCard.pickup != null &&
-                                                    itemCard.pickup!.isNotEmpty)
+                                            const SizedBox(
+                                              width: HulamSpace.sm + 2,
+                                            ),
+                                            Expanded(
+                                              child: Column(
+                                                crossAxisAlignment:
+                                                    CrossAxisAlignment.start,
+                                                children: [
                                                   Text(
-                                                    'Pickup: ${itemCard.pickup}',
+                                                    itemCard.itemName,
                                                     style: theme
                                                         .textTheme
-                                                        .labelSmall
+                                                        .titleSmall
                                                         ?.copyWith(
-                                                          color: colors
-                                                              .onSurfaceVariant,
+                                                          fontWeight:
+                                                              FontWeight.w700,
                                                         ),
                                                   ),
-                                                const SizedBox(height: 6),
-                                                HulamStatusChip(
-                                                  label: itemCard.status,
-                                                  tone: _toneForStatus(
-                                                    itemCard.status,
+                                                  const SizedBox(height: 2),
+                                                  Text(
+                                                    itemCard.offer,
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodySmall
+                                                        ?.copyWith(
+                                                          color: colors.primary,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
                                                   ),
-                                                ),
-                                              ],
+                                                  if (itemCard.pickup != null &&
+                                                      itemCard
+                                                          .pickup!
+                                                          .isNotEmpty)
+                                                    Text(
+                                                      'Pickup: ${itemCard.pickup}',
+                                                      style: theme
+                                                          .textTheme
+                                                          .labelSmall
+                                                          ?.copyWith(
+                                                            color: colors
+                                                                .onSurfaceVariant,
+                                                          ),
+                                                    ),
+                                                  const SizedBox(height: 6),
+                                                  HulamStatusChip(
+                                                    label: itemCard.status,
+                                                    tone: _toneForStatus(
+                                                      itemCard.status,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
                                             ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
+                                          ],
+                                        ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
                             );
                           }
 
-                          return Align(
-                            alignment: isMine
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.sizeOf(context).width * 0.78,
-                              ),
-                              child: Container(
-                                margin: const EdgeInsets.only(
-                                  bottom: HulamSpace.sm,
+                          final bubbleLabel = time.isNotEmpty
+                              ? '$speaker: $body, $time'
+                              : '$speaker: $body';
+                          return Semantics(
+                            container: true,
+                            label: bubbleLabel,
+                            excludeSemantics: true,
+                            child: Align(
+                              alignment: isMine
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxWidth:
+                                      MediaQuery.sizeOf(context).width * 0.78,
                                 ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: HulamSpace.md,
-                                  vertical: HulamSpace.sm + 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isMine
-                                      ? colors.primary
-                                      : colors.surfaceContainerHighest,
-                                  borderRadius: BorderRadius.only(
-                                    topLeft: const Radius.circular(16),
-                                    topRight: const Radius.circular(16),
-                                    bottomLeft: Radius.circular(
-                                      isMine ? 16 : 4,
-                                    ),
-                                    bottomRight: Radius.circular(
-                                      isMine ? 4 : 16,
+                                child: Container(
+                                  margin: const EdgeInsets.only(
+                                    bottom: HulamSpace.sm,
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: HulamSpace.md,
+                                    vertical: HulamSpace.sm + 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isMine
+                                        ? colors.primary
+                                        : colors.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.only(
+                                      topLeft: const Radius.circular(16),
+                                      topRight: const Radius.circular(16),
+                                      bottomLeft: Radius.circular(
+                                        isMine ? 16 : 4,
+                                      ),
+                                      bottomRight: Radius.circular(
+                                        isMine ? 4 : 16,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: isMine
-                                      ? CrossAxisAlignment.end
-                                      : CrossAxisAlignment.start,
-                                  children: [
-                                    if (!isMine && sender.isNotEmpty) ...[
+                                  child: Column(
+                                    crossAxisAlignment: isMine
+                                        ? CrossAxisAlignment.end
+                                        : CrossAxisAlignment.start,
+                                    children: [
+                                      if (!isMine && sender.isNotEmpty) ...[
+                                        Text(
+                                          sender,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                      ],
                                       Text(
-                                        sender,
-                                        style: theme.textTheme.labelSmall
+                                        body,
+                                        style: theme.textTheme.bodyMedium
                                             ?.copyWith(
-                                              color: colors.onSurfaceVariant,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                    ],
-                                    Text(
-                                      body,
-                                      style: theme.textTheme.bodyMedium
-                                          ?.copyWith(
-                                            color: isMine
-                                                ? colors.onPrimary
-                                                : colors.onSurface,
-                                          ),
-                                    ),
-                                    if (time.isNotEmpty) ...[
-                                      const SizedBox(height: 4),
-                                      Text(
-                                        time,
-                                        style: theme.textTheme.labelSmall
-                                            ?.copyWith(
-                                              fontSize: 10,
                                               color: isMine
-                                                  ? colors.onPrimary.withValues(
-                                                      alpha: 0.75,
-                                                    )
-                                                  : colors.onSurfaceVariant,
+                                                  ? colors.onPrimary
+                                                  : colors.onSurface,
                                             ),
                                       ),
+                                      if (time.isNotEmpty) ...[
+                                        const SizedBox(height: 4),
+                                        Text(
+                                          time,
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                                fontSize: 10,
+                                                color: isMine
+                                                    ? colors.onPrimary
+                                                          .withValues(
+                                                            alpha: 0.75,
+                                                          )
+                                                    : colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ],
                                     ],
-                                  ],
+                                  ),
                                 ),
                               ),
                             ),
@@ -847,14 +910,13 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                     ),
             ),
             // Quick-reply chips for 1-tap pickup/return coordination
-            SizedBox(
-              height: 52,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HulamSpace.md,
-                  vertical: 2,
-                ),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: HulamSpace.md,
+                vertical: 4,
+              ),
+              child: Row(
                 children: [
                   for (final reply in const [
                     'On my way for pickup',
@@ -900,6 +962,8 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                     child: TextField(
                       controller: _input,
                       enabled: !_sending,
+                      minLines: 1,
+                      maxLines: 4,
                       textCapitalization: TextCapitalization.sentences,
                       textInputAction: TextInputAction.send,
                       maxLength: 1000,
@@ -952,33 +1016,35 @@ class _ItemThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(HulamRadius.sm),
-      child: Container(
-        width: size,
-        height: size,
-        color: colors.surfaceContainerHighest,
-        child: FutureBuilder<String?>(
-          future: photoFuture,
-          builder: (context, snapshot) {
-            final url = snapshot.data;
-            if (url == null || url.isEmpty) {
-              return Icon(
-                Icons.handyman_outlined,
-                size: size * 0.45,
-                color: colors.onSurfaceVariant,
+    return ExcludeSemantics(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(HulamRadius.sm),
+        child: Container(
+          width: size,
+          height: size,
+          color: colors.surfaceContainerHighest,
+          child: FutureBuilder<String?>(
+            future: photoFuture,
+            builder: (context, snapshot) {
+              final url = snapshot.data;
+              if (url == null || url.isEmpty) {
+                return Icon(
+                  Icons.handyman_outlined,
+                  size: size * 0.45,
+                  color: colors.onSurfaceVariant,
+                );
+              }
+              return Image.network(
+                url,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Icon(
+                  Icons.handyman_outlined,
+                  size: size * 0.45,
+                  color: colors.onSurfaceVariant,
+                ),
               );
-            }
-            return Image.network(
-              url,
-              fit: BoxFit.cover,
-              errorBuilder: (_, _, _) => Icon(
-                Icons.handyman_outlined,
-                size: size * 0.45,
-                color: colors.onSurfaceVariant,
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );

@@ -44,6 +44,7 @@ class ResidentProfileTab extends StatefulWidget {
 
 class _ResidentProfileTabState extends State<ResidentProfileTab> {
   bool _loading = true;
+  String? _loadError;
   String? _fullName;
   String? _email;
   String? _registeredAt;
@@ -68,7 +69,10 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _loadError = null;
+    });
     try {
       final profile = await widget.client
           .from('user_accounts')
@@ -131,12 +135,14 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
         _completedCount = completedCount;
         _borrowerAvgRating = avgRating;
         _borrowerRatingCount = ratingCount;
+        _loadError = null;
         _loading = false;
       });
     } catch (_) {
       if (!mounted) return;
       setState(() {
         _email = widget.client.auth.currentUser?.email;
+        _loadError = 'Could not load your profile activity. Check your connection and try again.';
         _loading = false;
       });
     }
@@ -202,10 +208,13 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Appearance',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    'Appearance',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 const SizedBox(height: HulamSpace.sm),
@@ -219,12 +228,15 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                   (ThemeMode.dark, 'Dark mode', Icons.dark_mode_outlined),
                 ])
                   ListTile(
+                    selected: current == mode,
                     leading: Icon(icon),
                     title: Text(title),
                     trailing: current == mode
-                        ? Icon(
-                            Icons.check_circle_rounded,
-                            color: theme.colorScheme.primary,
+                        ? ExcludeSemantics(
+                            child: Icon(
+                              Icons.check_circle_rounded,
+                              color: theme.colorScheme.primary,
+                            ),
                           )
                         : null,
                     onTap: () {
@@ -245,9 +257,10 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
     final colors = theme.colorScheme;
     showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             HulamSpace.lg,
             0,
@@ -258,10 +271,13 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Barangay 10 Borrowing Rules',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
+              Semantics(
+                header: true,
+                child: Text(
+                  'Barangay 10 Borrowing Rules',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(height: HulamSpace.sm),
@@ -361,14 +377,16 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                 children: [
                   Row(
                     children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: colors.primaryContainer,
-                        foregroundColor: colors.onPrimaryContainer,
-                        child: Text(
-                          _initials(displayName),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.w800,
+                      ExcludeSemantics(
+                        child: CircleAvatar(
+                          radius: 28,
+                          backgroundColor: colors.primaryContainer,
+                          foregroundColor: colors.onPrimaryContainer,
+                          child: Text(
+                            _initials(displayName),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
@@ -408,18 +426,26 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                       HulamStatusChip(label: idLabel, tone: idTone),
                       const SizedBox(width: HulamSpace.sm),
                       Expanded(
-                        child: Text(
-                          [
-                            'Barangay 10',
-                            if (_borrowerAvgRating != null &&
-                                _borrowerRatingCount > 0)
-                              '★ ${_borrowerAvgRating!.toStringAsFixed(1)} ($_borrowerRatingCount)',
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: colors.onSurfaceVariant,
-                            fontWeight: FontWeight.w600,
+                        child: Semantics(
+                          label:
+                              _borrowerAvgRating != null &&
+                                  _borrowerRatingCount > 0
+                              ? 'Barangay 10, borrower rating ${_borrowerAvgRating!.toStringAsFixed(1)} out of 5 from $_borrowerRatingCount ${_borrowerRatingCount == 1 ? 'review' : 'reviews'}'
+                              : 'Barangay 10',
+                          excludeSemantics: true,
+                          child: Text(
+                            [
+                              'Barangay 10',
+                              if (_borrowerAvgRating != null &&
+                                  _borrowerRatingCount > 0)
+                                '★ ${_borrowerAvgRating!.toStringAsFixed(1)} ($_borrowerRatingCount)',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ),
@@ -430,24 +456,44 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
             ),
             const SizedBox(height: HulamSpace.md),
 
+            if (_loadError case final error?) ...[
+              HulamErrorBanner(message: error),
+              const SizedBox(height: HulamSpace.xs),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: _loading ? null : _load,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('Retry'),
+                ),
+              ),
+              const SizedBox(height: HulamSpace.sm),
+            ],
+
             // Dual-role activity summary bar
             HulamMetricRow(
               items: [
                 HulamMetricItem(
                   label: 'Listings',
-                  value: _loading ? '–' : '$_listingsCount',
+                  value: _loading || _loadError != null
+                      ? '–'
+                      : '$_listingsCount',
                   valueColor: colors.primary,
                   onTap: () => widget.onNavigateTab(3),
                 ),
                 HulamMetricItem(
                   label: 'Requests',
-                  value: _loading ? '–' : '$_requestsCount',
+                  value: _loading || _loadError != null
+                      ? '–'
+                      : '$_requestsCount',
                   valueColor: colors.primary,
                   onTap: () => widget.onNavigateTab(1),
                 ),
                 HulamMetricItem(
                   label: 'Completed',
-                  value: _loading ? '–' : '$_completedCount',
+                  value: _loading || _loadError != null
+                      ? '–'
+                      : '$_completedCount',
                   valueColor: colors.primary,
                   onTap: () => widget.onNavigateTab(1),
                 ),
@@ -589,13 +635,16 @@ class _SectionLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(left: 4),
-      child: Text(
-        label,
-        style: theme.textTheme.labelMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-          fontWeight: FontWeight.w700,
+    return Semantics(
+      header: true,
+      child: Padding(
+        padding: const EdgeInsets.only(left: 4),
+        child: Text(
+          label,
+          style: theme.textTheme.labelMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     );

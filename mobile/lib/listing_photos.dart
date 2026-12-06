@@ -209,22 +209,28 @@ class ListingPhotos extends StatefulWidget {
 
 class _ListingPhotosState extends State<ListingPhotos> {
   late Future<List<MapEntry<String, String>>> _photos = _load();
-  bool _busy = false;
+  bool _uploading = false;
+  bool _removing = false;
+  int _photoCount = 0;
   String? _error;
+
+  bool get _busy => _uploading || _removing;
 
   Future<List<MapEntry<String, String>>> _load() async {
     final bucket = widget.client.storage.from('equipment-photos');
     final files = await bucket.list(path: '${widget.listingId}');
-    return Future.wait(
+    final entries = await Future.wait(
       files.where((file) => file.id != null).map((file) async {
         final path = '${widget.listingId}/${file.name}';
         return MapEntry(path, await bucket.createSignedUrl(path, 3600));
       }),
     );
+    _photoCount = entries.length;
+    return entries;
   }
 
   Future<void> _chooseSourceAndUpload() async {
-    if (_busy) return;
+    if (_busy || _photoCount >= kMaxCreateListingPhotos) return;
     final source = await showModalBottomSheet<ImageSource>(
       context: context,
       showDragHandle: true,
@@ -253,31 +259,73 @@ class _ListingPhotosState extends State<ListingPhotos> {
   }
 
   Future<void> _upload(ImageSource source) async {
-    if (_busy) return;
+    if (_busy || _photoCount >= kMaxCreateListingPhotos) return;
     setState(() {
-      _busy = true;
+      _uploading = true;
       _error = null;
     });
+    const fallbackError =
+        'Could not upload photo. Choose a JPG, PNG or WebP image and retry.';
     try {
       final compressed = await pickAndCompressListingPhoto(source);
       if (compressed == null) return;
       await uploadListingPhoto(widget.client, widget.listingId, compressed);
       if (mounted) setState(() => _photos = _load());
+    } on FormatException catch (error) {
+      if (mounted) {
+        final msg = error.message.trim();
+        setState(() => _error = msg.isNotEmpty ? msg : fallbackError);
+      }
+    } on StorageException catch (error) {
+      if (mounted) {
+        final msg = error.message.trim();
+        setState(() => _error = msg.isNotEmpty ? msg : fallbackError);
+      }
+    } on Exception catch (error) {
+      if (mounted) {
+        final msg = error
+            .toString()
+            .replaceFirst(RegExp(r'^Exception:\s*'), '')
+            .trim();
+        setState(() => _error = msg.isNotEmpty ? msg : fallbackError);
+      }
     } catch (_) {
       if (mounted) {
-        setState(
-          () => _error = 'Could not upload photo. Choose a JPG, PNG or WebP image and retry.',
-        );
+        setState(() => _error = fallbackError);
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _uploading = false);
     }
   }
 
   Future<void> _remove(String path) async {
     if (_busy) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove photo?'),
+        content: const Text(
+          'This photo will be permanently deleted from your listing.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
     setState(() {
-      _busy = true;
+      _removing = true;
       _error = null;
     });
     try {
@@ -288,7 +336,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
         setState(() => _error = 'Could not remove the photo. Retry.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _removing = false);
     }
   }
 
@@ -297,179 +345,209 @@ class _ListingPhotosState extends State<ListingPhotos> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.editable) ...[
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final stackHeader =
-                  MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
-                  constraints.maxWidth < 320;
-              final heading = Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Listing photos',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
+    return FutureBuilder<List<MapEntry<String, String>>>(
+      future: _photos,
+      builder: (context, snapshot) {
+        final photos = snapshot.data;
+        final photoCount = photos?.length ?? 0;
+        final atLimit = photoCount >= kMaxCreateListingPhotos;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.editable) ...[
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final stackHeader =
+                      MediaQuery.textScalerOf(context).scale(1) >= 1.35 ||
+                      constraints.maxWidth < 320;
+                  final heading = Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Wrap(
+                        spacing: HulamSpace.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            'Listing photos',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (photos != null)
+                            Text(
+                              '($photoCount/$kMaxCreateListingPhotos)',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        atLimit
+                            ? 'Maximum of $kMaxCreateListingPhotos photos reached. Remove one to add another.'
+                            : 'Photos are automatically compressed for fast loading.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  );
+                  final addButton = OutlinedButton.icon(
+                    onPressed: _busy || atLimit ? null : _chooseSourceAndUpload,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 44),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HulamSpace.md,
+                        vertical: HulamSpace.sm,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'Photos are automatically compressed for fast loading.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                    icon: const Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 18,
                     ),
-                  ),
-                ],
-              );
-              final addButton = OutlinedButton.icon(
-                onPressed: _busy ? null : _chooseSourceAndUpload,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(0, 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: HulamSpace.md,
-                    vertical: HulamSpace.sm,
-                  ),
-                ),
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text(_busy ? 'Compressing…' : 'Add photo'),
-              );
-              if (stackHeader) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    heading,
-                    const SizedBox(height: HulamSpace.sm),
-                    addButton,
-                  ],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: heading),
-                  const SizedBox(width: HulamSpace.sm),
-                  addButton,
-                ],
-              );
-            },
-          ),
-          const SizedBox(height: HulamSpace.md),
-        ],
-        if (_error case final error?) ...[
-          HulamErrorBanner(message: error),
-          const SizedBox(height: HulamSpace.md),
-        ],
-        FutureBuilder<List<MapEntry<String, String>>>(
-          future: _photos,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return OutlinedButton.icon(
+                    label: Text(_uploading ? 'Compressing…' : 'Add photo'),
+                  );
+                  if (stackHeader) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        heading,
+                        const SizedBox(height: HulamSpace.sm),
+                        addButton,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(child: heading),
+                      const SizedBox(width: HulamSpace.sm),
+                      addButton,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: HulamSpace.md),
+            ],
+            if (_error case final error?) ...[
+              HulamErrorBanner(message: error),
+              const SizedBox(height: HulamSpace.md),
+            ],
+            if (snapshot.hasError)
+              OutlinedButton.icon(
                 onPressed: () => setState(() => _photos = _load()),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Could not load photos. Retry'),
-              );
-            }
-            if (!snapshot.hasData) {
-              return widget.editable
+              )
+            else if (!snapshot.hasData)
+              widget.editable
                   ? const LinearProgressIndicator()
-                  : const SizedBox.shrink();
-            }
-            final photos = snapshot.requireData;
-            if (photos.isEmpty) {
-              if (!widget.editable) return const SizedBox.shrink();
-              return Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: HulamSpace.lg,
-                  vertical: HulamSpace.lg,
-                ),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(HulamRadius.md),
-                  border: Border.all(color: colors.outlineVariant),
-                ),
-                child: Column(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: colors.primaryContainer,
-                        shape: BoxShape.circle,
+                  : const SizedBox.shrink()
+            else if (photos!.isEmpty)
+              if (!widget.editable)
+                const SizedBox.shrink()
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: HulamSpace.lg,
+                    vertical: HulamSpace.lg,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(HulamRadius.md),
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.photo_library_outlined,
+                          size: 22,
+                          color: colors.onPrimaryContainer,
+                        ),
                       ),
-                      child: Icon(
-                        Icons.photo_library_outlined,
-                        size: 22,
-                        color: colors.onPrimaryContainer,
+                      const SizedBox(height: HulamSpace.sm),
+                      Text(
+                        'No photos uploaded yet',
+                        style: theme.textTheme.labelLarge,
                       ),
-                    ),
-                    const SizedBox(height: HulamSpace.sm),
-                    Text(
-                      'No photos uploaded yet',
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      'Auto-compressed to compact WebP before upload',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      const SizedBox(height: 2),
+                      Text(
+                        'Auto-compressed to compact WebP before upload',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }
-            return Wrap(
-              spacing: HulamSpace.sm,
-              runSpacing: HulamSpace.sm,
-              children: [
-                for (final (index, photo) in photos.indexed)
-                  SizedBox(
-                    width: 140,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(HulamRadius.md),
-                          child: Image.network(
-                            photo.value,
-                            width: 140,
-                            height: 112,
-                            fit: BoxFit.cover,
-                            semanticLabel: 'Equipment photo ${index + 1}',
-                            errorBuilder: (_, error, stack) => Container(
+                    ],
+                  ),
+                )
+            else
+              Wrap(
+                spacing: HulamSpace.sm,
+                runSpacing: HulamSpace.sm,
+                children: [
+                  for (final (index, photo) in photos.indexed)
+                    SizedBox(
+                      width: 140,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(HulamRadius.md),
+                            child: Image.network(
+                              photo.value,
                               width: 140,
                               height: 112,
-                              color: colors.surfaceContainerHigh,
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Photo unavailable',
-                                textAlign: TextAlign.center,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
+                              fit: BoxFit.cover,
+                              semanticLabel: 'Equipment photo ${index + 1}',
+                              errorBuilder: (_, error, stack) => Container(
+                                width: 140,
+                                height: 112,
+                                color: colors.surfaceContainerHigh,
+                                alignment: Alignment.center,
+                                child: Text(
+                                  'Photo unavailable',
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        if (widget.editable)
-                          TextButton(
-                            onPressed: _busy ? null : () => _remove(photo.key),
-                            style: TextButton.styleFrom(
-                              foregroundColor: colors.error,
-                              minimumSize: const Size(48, 44),
+                          if (widget.editable)
+                            Semantics(
+                              button: true,
+                              enabled: !_busy,
+                              label: 'Remove equipment photo ${index + 1}',
+                              excludeSemantics: true,
+                              child: TextButton(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _remove(photo.key),
+                                style: TextButton.styleFrom(
+                                  foregroundColor: colors.error,
+                                  minimumSize: const Size(48, 48),
+                                ),
+                                child: const Text('Remove photo'),
+                              ),
                             ),
-                            child: const Text('Remove photo'),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ],
+                ],
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -17,10 +17,10 @@ const MapStyle kHulamMapStyle = MapStyle.url(
   'https://tiles.openfreemap.org/styles/liberty',
 );
 
-/// Default map center (Barangay 10, Bacolod City).
+/// Default map center (Barangay 10, Malaybalay City, Bukidnon).
 const PickupCoordinates kDefaultBarangayCenter = PickupCoordinates(
-  lat: 10.6765,
-  lng: 122.9509,
+  lat: 8.1575,
+  lng: 125.1278,
 );
 
 /// Distance threshold (meters) before showing an out-of-area warning.
@@ -33,19 +33,13 @@ const String _kSavedPinLatKey = 'hulam_usual_pickup_lat';
 const String _kSavedPinLngKey = 'hulam_usual_pickup_lng';
 const String _kSavedPinLabelKey = 'hulam_usual_pickup_label';
 
-/// Quick Barangay 10 landmark presets for one-tap jumping in the pin picker.
+/// Quick Barangay 10, Malaybalay City landmark presets for one-tap jumping in the pin picker.
 const List<({String label, PickupCoordinates coords})> kBarangayPresets = [
+  (label: 'Barangay 10', coords: PickupCoordinates(lat: 8.1575, lng: 125.1278)),
+  (label: 'Fortich St', coords: PickupCoordinates(lat: 8.1571, lng: 125.1259)),
   (
-    label: 'Barangay 10',
-    coords: PickupCoordinates(lat: 10.6765, lng: 122.9509),
-  ),
-  (
-    label: 'San Juan St',
-    coords: PickupCoordinates(lat: 10.6742, lng: 122.9482),
-  ),
-  (
-    label: 'Bacolod Plaza',
-    coords: PickupCoordinates(lat: 10.6713, lng: 122.9462),
+    label: 'Malaybalay Plaza',
+    coords: PickupCoordinates(lat: 8.1573, lng: 125.1275),
   ),
 ];
 
@@ -619,7 +613,7 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   AnimatedSlide(
-                    duration: const Duration(milliseconds: 160),
+                    duration: HulamMotion.of(context, HulamMotion.quick),
                     curve: Curves.easeOut,
                     offset: _dragging
                         ? const Offset(0, -0.72)
@@ -630,7 +624,7 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
                     ),
                   ),
                   AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
+                    duration: HulamMotion.of(context, HulamMotion.quick),
                     width: _dragging ? 12 : 8,
                     height: _dragging ? 5 : 4,
                     decoration: BoxDecoration(
@@ -707,128 +701,140 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
               ],
             ),
           ),
-          // GPS button
-          Positioned(
-            right: HulamSpace.md,
-            bottom: 204,
-            child: FloatingActionButton.small(
-              heroTag: 'pickup_pin_gps_fab',
-              tooltip: 'Use my current GPS location',
-              onPressed: _locating ? null : _useCurrentLocation,
-              child: _locating
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.my_location_rounded),
-            ),
-          ),
-          // Bottom confirmation sheet
+          // GPS button anchored above bottom confirmation sheet
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: SafeArea(
               top: false,
-              child: Container(
-                margin: const EdgeInsets.all(HulamSpace.md),
-                padding: const EdgeInsets.all(HulamSpace.md),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(HulamRadius.lg),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: HulamSpace.md),
+                      child: FloatingActionButton.small(
+                        heroTag: 'pickup_pin_gps_fab',
+                        tooltip: 'Use my current GPS location',
+                        onPressed: _locating ? null : _useCurrentLocation,
+                        child: _locating
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.my_location_rounded),
+                      ),
                     ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_gpsMessage case final msg?) ...[
-                      HulamErrorBanner(message: msg),
-                      const SizedBox(height: HulamSpace.sm),
-                    ],
-                    if (_isFarFromBarangay) ...[
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: HulamSpace.sm,
-                          vertical: HulamSpace.xs + 2,
+                  ),
+                  Container(
+                    margin: const EdgeInsets.all(HulamSpace.md),
+                    padding: const EdgeInsets.all(HulamSpace.md),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(HulamRadius.lg),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
                         ),
-                        decoration: BoxDecoration(
-                          color: status.background[HulamTone.attention],
-                          borderRadius: BorderRadius.circular(HulamRadius.sm),
-                        ),
-                        child: Row(
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (_gpsMessage case final msg?) ...[
+                          HulamErrorBanner(message: msg),
+                          const SizedBox(height: HulamSpace.sm),
+                        ],
+                        if (_isFarFromBarangay) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: HulamSpace.sm,
+                              vertical: HulamSpace.xs + 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: status.background[HulamTone.attention],
+                              borderRadius: BorderRadius.circular(
+                                HulamRadius.sm,
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.warning_amber_rounded,
+                                  size: 16,
+                                  color: status.foreground[HulamTone.attention],
+                                ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    'This pin is ${(_distanceFromBarangayMeters / 1000).toStringAsFixed(1)} km from Barangay 10—double-check before confirming.',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: status
+                                          .foreground[HulamTone.attention],
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: HulamSpace.sm),
+                        ],
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(
-                              Icons.warning_amber_rounded,
-                              size: 16,
-                              color: status.foreground[HulamTone.attention],
+                              Icons.pin_drop_rounded,
+                              color: colors.error,
+                              size: 20,
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: HulamSpace.xs),
                             Expanded(
-                              child: Text(
-                                'This pin is ${(_distanceFromBarangayMeters / 1000).toStringAsFixed(1)} km from Barangay 10—double-check before confirming.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: status.foreground[HulamTone.attention],
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _lookingUpAddress
+                                        ? 'Looking up street name…'
+                                        : (_resolvedAddress ??
+                                              'Selected pin: ${_selected.formatted}'),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelLarge?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Selected pin: ${_selected.formatted}',
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
                           ],
                         ),
-                      ),
-                      const SizedBox(height: HulamSpace.sm),
-                    ],
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.pin_drop_rounded,
-                          color: colors.error,
-                          size: 20,
-                        ),
-                        const SizedBox(width: HulamSpace.xs),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                _lookingUpAddress
-                                    ? 'Looking up street name…'
-                                    : (_resolvedAddress ??
-                                          'Selected pin: ${_selected.formatted}'),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'Selected pin: ${_selected.formatted}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
+                        const SizedBox(height: HulamSpace.md),
+                        FilledButton.icon(
+                          onPressed: _confirm,
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: const Text('Confirm pickup pin'),
                         ),
                       ],
                     ),
-                    const SizedBox(height: HulamSpace.md),
-                    FilledButton.icon(
-                      onPressed: _confirm,
-                      icon: const Icon(Icons.check_rounded, size: 18),
-                      label: const Text('Confirm pickup pin'),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -869,6 +875,7 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
   _TravelMode _travelMode = _TravelMode.foot;
   bool _loadingGps = true;
   bool _loadingRoute = false;
+  int _routeRequestId = 0;
   bool _hasFittedBounds = false;
   bool _followUser = false;
   String? _gpsError;
@@ -983,7 +990,7 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
   }
 
   Future<void> _fetchRoute(PickupCoordinates origin) async {
-    if (_loadingRoute) return;
+    final requestId = ++_routeRequestId;
     setState(() {
       _loadingRoute = true;
       _routeNotice = null;
@@ -1019,7 +1026,7 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
             );
           })
           .toList(growable: false);
-      if (!mounted) return;
+      if (!mounted || requestId != _routeRequestId) return;
       setState(() {
         _route = _OsrmRoute(
           points: points,
@@ -1029,14 +1036,16 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
         );
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!mounted || requestId != _routeRequestId) return;
       setState(() {
         _route = null;
         _routeNotice =
             'Road route unavailable right now—showing straight-line distance.';
       });
     } finally {
-      if (mounted) setState(() => _loadingRoute = false);
+      if (mounted && requestId == _routeRequestId) {
+        setState(() => _loadingRoute = false);
+      }
     }
   }
 
@@ -1046,7 +1055,14 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
       '&destination=${widget.pickup.lat},${widget.pickup.lng}'
       '&travelmode=${_travelMode == _TravelMode.foot ? 'walking' : 'driving'}',
     );
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not open Google Maps on this device.'),
+        ),
+      );
+    }
   }
 
   double? get _directDistanceMeters {
@@ -1176,37 +1192,45 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
                       horizontal: HulamSpace.md,
                       vertical: HulamSpace.sm,
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 10,
-                          height: 10,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: user != null
-                                ? status.foreground[HulamTone.success]
-                                : colors.outline,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final stackToggle =
+                            MediaQuery.textScalerOf(context).scale(1) >= 1.25 ||
+                            constraints.maxWidth < 340;
+                        final gpsStatus = Semantics(
+                          container: true,
+                          liveRegion: true,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                width: 10,
+                                height: 10,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: user != null
+                                      ? status.foreground[HulamTone.success]
+                                      : colors.outline,
+                                ),
+                              ),
+                              const SizedBox(width: HulamSpace.sm),
+                              Flexible(
+                                child: Text(
+                                  _loadingGps
+                                      ? 'Finding your live GPS…'
+                                      : user != null
+                                      ? 'Live GPS active'
+                                      : 'GPS unavailable',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ),
-                        const SizedBox(width: HulamSpace.sm),
-                        Expanded(
-                          child: Text(
-                            _loadingGps
-                                ? 'Finding your live GPS…'
-                                : user != null
-                                ? 'Live GPS active'
-                                : 'GPS unavailable',
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        SegmentedButton<_TravelMode>(
+                        );
+                        final modeToggle = SegmentedButton<_TravelMode>(
                           showSelectedIcon: false,
-                          style: const ButtonStyle(
-                            visualDensity: VisualDensity.compact,
-                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          ),
                           segments: [
                             for (final mode in _TravelMode.values)
                               ButtonSegment(
@@ -1224,44 +1248,65 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
                               _fetchRoute(_userLocation!);
                             }
                           },
-                        ),
-                      ],
+                        );
+                        if (stackToggle) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              gpsStatus,
+                              const SizedBox(height: HulamSpace.sm),
+                              modeToggle,
+                            ],
+                          );
+                        }
+                        return Row(
+                          children: [
+                            Expanded(child: gpsStatus),
+                            const SizedBox(width: HulamSpace.sm),
+                            modeToggle,
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ),
                 if (nextStep != null && !_hasArrived) ...[
                   const SizedBox(height: HulamSpace.xs),
-                  Material(
-                    elevation: 2,
-                    borderRadius: BorderRadius.circular(HulamRadius.md),
-                    color: colors.primary,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: HulamSpace.md,
-                        vertical: HulamSpace.sm,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            nextStep.icon,
-                            color: colors.onPrimary,
-                            size: 22,
-                          ),
-                          const SizedBox(width: HulamSpace.sm),
-                          Expanded(
-                            child: Text(
-                              nextStep.distanceMeters > 5
-                                  ? '${nextStep.instruction} · in ${_formatDistance(nextStep.distanceMeters)}'
-                                  : nextStep.instruction,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: colors.onPrimary,
-                                fontWeight: FontWeight.w700,
+                  Semantics(
+                    container: true,
+                    liveRegion: true,
+                    child: Material(
+                      elevation: 2,
+                      borderRadius: BorderRadius.circular(HulamRadius.md),
+                      color: colors.primary,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.md,
+                          vertical: HulamSpace.sm,
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              nextStep.icon,
+                              color: colors.onPrimary,
+                              size: 22,
+                            ),
+                            const SizedBox(width: HulamSpace.sm),
+                            Expanded(
+                              child: Text(
+                                nextStep.distanceMeters > 5
+                                    ? '${nextStep.instruction} · in ${_formatDistance(nextStep.distanceMeters)}'
+                                    : nextStep.instruction,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: colors.onPrimary,
+                                  fontWeight: FontWeight.w700,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1269,215 +1314,236 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
               ],
             ),
           ),
-          // Follow-me + Fit-route FAB stack
-          Positioned(
-            right: HulamSpace.md,
-            bottom: 248,
-            child: Column(
-              children: [
-                if (user != null) ...[
-                  FloatingActionButton.small(
-                    heroTag: 'pickup_directions_follow_fab',
-                    tooltip: _followUser
-                        ? 'Following your GPS (tap to stop)'
-                        : 'Follow my live GPS',
-                    backgroundColor: _followUser
-                        ? colors.primary
-                        : colors.surface,
-                    foregroundColor: _followUser
-                        ? colors.onPrimary
-                        : colors.onSurface,
-                    onPressed: () {
-                      final nextFollow = !_followUser;
-                      setState(() => _followUser = nextFollow);
-                      if (nextFollow) {
-                        _controller?.animateCamera(
-                          CameraUpdate.position(
-                            center: user.geographic,
-                            zoom: 17.5,
-                          ),
-                        );
-                      }
-                    },
-                    child: Icon(
-                      _followUser
-                          ? Icons.gps_fixed_rounded
-                          : Icons.navigation_rounded,
-                    ),
-                  ),
-                  const SizedBox(height: HulamSpace.xs),
-                ],
-                FloatingActionButton.small(
-                  heroTag: 'pickup_directions_recenter_fab',
-                  tooltip: 'Fit route on map',
-                  onPressed: () {
-                    setState(() => _followUser = false);
-                    if (_userLocation != null) {
-                      _fitUserAndPickup(_userLocation!);
-                    } else {
-                      _controller?.animateCamera(
-                        CameraUpdate.position(
-                          center: widget.pickup.geographic,
-                          zoom: 16,
-                        ),
-                      );
-                    }
-                  },
-                  child: const Icon(Icons.my_location_rounded),
-                ),
-              ],
-            ),
-          ),
-          // Bottom pickup details, arrival prompt & turn-by-turn fallback
+          // Follow-me + Fit-route FAB stack anchored above bottom pickup details card
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: SafeArea(
               top: false,
-              child: Container(
-                margin: const EdgeInsets.all(HulamSpace.md),
-                padding: const EdgeInsets.all(HulamSpace.md),
-                decoration: BoxDecoration(
-                  color: colors.surface,
-                  borderRadius: BorderRadius.circular(HulamRadius.lg),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
-                      blurRadius: 16,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_hasArrived) ...[
-                      Container(
-                        padding: const EdgeInsets.all(HulamSpace.sm),
-                        decoration: BoxDecoration(
-                          color: status.background[HulamTone.success],
-                          borderRadius: BorderRadius.circular(HulamRadius.sm),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              Icons.check_circle_rounded,
-                              size: 18,
-                              color: status.foreground[HulamTone.success],
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                'You’ve arrived near the pickup spot!',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: status.foreground[HulamTone.success],
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            if (widget.onMessageOwner case final onMsg?)
-                              TextButton(
-                                onPressed: onMsg,
-                                child: const Text('Message owner'),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: HulamSpace.sm),
-                    ],
-                    if (_gpsError case final err?) ...[
-                      HulamErrorBanner(message: err),
-                      const SizedBox(height: HulamSpace.sm),
-                      Row(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: HulamSpace.md),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          OutlinedButton.icon(
-                            onPressed: _startLiveGps,
-                            icon: const Icon(Icons.refresh_rounded, size: 16),
-                            label: const Text('Retry GPS'),
-                          ),
-                          const SizedBox(width: HulamSpace.sm),
-                          TextButton(
-                            onPressed: geo.Geolocator.openAppSettings,
-                            child: const Text('Settings'),
+                          if (user != null) ...[
+                            FloatingActionButton.small(
+                              heroTag: 'pickup_directions_follow_fab',
+                              tooltip: _followUser
+                                  ? 'Following your GPS (tap to stop)'
+                                  : 'Follow my live GPS',
+                              backgroundColor: _followUser
+                                  ? colors.primary
+                                  : colors.surface,
+                              foregroundColor: _followUser
+                                  ? colors.onPrimary
+                                  : colors.onSurface,
+                              onPressed: () {
+                                final nextFollow = !_followUser;
+                                setState(() => _followUser = nextFollow);
+                                if (nextFollow) {
+                                  _controller?.animateCamera(
+                                    CameraUpdate.position(
+                                      center: user.geographic,
+                                      zoom: 17.5,
+                                    ),
+                                  );
+                                }
+                              },
+                              child: Icon(
+                                _followUser
+                                    ? Icons.gps_fixed_rounded
+                                    : Icons.navigation_rounded,
+                              ),
+                            ),
+                            const SizedBox(height: HulamSpace.xs),
+                          ],
+                          FloatingActionButton.small(
+                            heroTag: 'pickup_directions_recenter_fab',
+                            tooltip: 'Fit route on map',
+                            onPressed: () {
+                              setState(() => _followUser = false);
+                              if (_userLocation != null) {
+                                _fitUserAndPickup(_userLocation!);
+                              } else {
+                                _controller?.animateCamera(
+                                  CameraUpdate.position(
+                                    center: widget.pickup.geographic,
+                                    zoom: 16,
+                                  ),
+                                );
+                              }
+                            },
+                            child: const Icon(Icons.my_location_rounded),
                           ),
                         ],
                       ),
-                      const SizedBox(height: HulamSpace.sm),
-                    ],
-                    Text(
-                      widget.itemTitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
                     ),
-                    if (widget.pickupLandmark != null &&
-                        widget.pickupLandmark!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        widget.pickupLandmark!.trim(),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                  ),
+                  Container(
+                    margin: const EdgeInsets.all(HulamSpace.md),
+                    padding: const EdgeInsets.all(HulamSpace.md),
+                    decoration: BoxDecoration(
+                      color: colors.surface,
+                      borderRadius: BorderRadius.circular(HulamRadius.lg),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.14),
+                          blurRadius: 16,
+                          offset: const Offset(0, 4),
                         ),
-                      ),
-                    ],
-                    const SizedBox(height: HulamSpace.sm),
-                    Row(
+                      ],
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (displayedDistance != null) ...[
-                          Icon(
-                            _travelMode.icon,
-                            size: 18,
-                            color: colors.primary,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _route != null
-                                ? '${_formatDuration(_route!.durationSeconds)} · ${_formatDistance(displayedDistance)}'
-                                : '${_formatDistance(displayedDistance)} away',
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w700,
+                        if (_hasArrived) ...[
+                          Semantics(
+                            container: true,
+                            liveRegion: true,
+                            child: Container(
+                              padding: const EdgeInsets.all(HulamSpace.sm),
+                              decoration: BoxDecoration(
+                                color: status.background[HulamTone.success],
+                                borderRadius: BorderRadius.circular(
+                                  HulamRadius.sm,
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.check_circle_rounded,
+                                    size: 18,
+                                    color: status.foreground[HulamTone.success],
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'You’ve arrived near the pickup spot!',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: status
+                                                .foreground[HulamTone.success],
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                  ),
+                                  if (widget.onMessageOwner case final onMsg?)
+                                    TextButton(
+                                      onPressed: onMsg,
+                                      child: const Text('Message owner'),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
-                        ] else
+                          const SizedBox(height: HulamSpace.sm),
+                        ],
+                        if (_gpsError case final err?) ...[
+                          HulamErrorBanner(message: err),
+                          const SizedBox(height: HulamSpace.sm),
+                          Row(
+                            children: [
+                              OutlinedButton.icon(
+                                onPressed: _startLiveGps,
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 16,
+                                ),
+                                label: const Text('Retry GPS'),
+                              ),
+                              const SizedBox(width: HulamSpace.sm),
+                              TextButton(
+                                onPressed: geo.Geolocator.openAppSettings,
+                                child: const Text('Settings'),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: HulamSpace.sm),
+                        ],
+                        Text(
+                          widget.itemTitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        if (widget.pickupLandmark != null &&
+                            widget.pickupLandmark!.trim().isNotEmpty) ...[
+                          const SizedBox(height: 2),
                           Text(
-                            'Pin: ${widget.pickup.formatted}',
+                            widget.pickupLandmark!.trim(),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                           ),
-                        const Spacer(),
-                        if (_loadingRoute)
-                          const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
+                        ],
+                        const SizedBox(height: HulamSpace.sm),
+                        Row(
+                          children: [
+                            if (displayedDistance != null) ...[
+                              Icon(
+                                _travelMode.icon,
+                                size: 18,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                _route != null
+                                    ? '${_formatDuration(_route!.durationSeconds)} · ${_formatDistance(displayedDistance)}'
+                                    : '${_formatDistance(displayedDistance)} away',
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  color: colors.primary,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ] else
+                              Text(
+                                'Pin: ${widget.pickup.formatted}',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: colors.onSurfaceVariant,
+                                ),
+                              ),
+                            const Spacer(),
+                            if (_loadingRoute)
+                              const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                          ],
+                        ),
+                        if (_routeNotice case final notice?) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            notice,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
                           ),
+                        ],
+                        const SizedBox(height: HulamSpace.md),
+                        FilledButton.icon(
+                          onPressed: _openExternalMaps,
+                          icon: const Icon(Icons.navigation_outlined, size: 18),
+                          label: const Text('Open turn-by-turn in Google Maps'),
+                        ),
                       ],
                     ),
-                    if (_routeNotice case final notice?) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        notice,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: HulamSpace.md),
-                    FilledButton.icon(
-                      onPressed: _openExternalMaps,
-                      icon: const Icon(Icons.navigation_outlined, size: 18),
-                      label: const Text('Open turn-by-turn in Google Maps'),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

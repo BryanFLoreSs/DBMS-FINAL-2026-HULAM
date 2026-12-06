@@ -48,6 +48,7 @@ class ResidentRequestHistory extends StatefulWidget {
 
 class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   late Future<PostgrestList> _requests = _load();
+  PostgrestList? _lastRows;
   static const _pageSize = 50;
   final List<int?> _pageStarts = [null];
   final TextEditingController _search = TextEditingController();
@@ -76,14 +77,30 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   }
 
   Future<void> _reload() async {
-    final requests = _load();
-    setState(() {
-      _requests = requests;
-    });
+    if (_lastRows == null) {
+      final requests = _load();
+      setState(() {
+        _requests = requests;
+      });
+      try {
+        await requests;
+      } catch (_) {
+        // The FutureBuilder displays the error and retry action.
+      }
+      return;
+    }
     try {
-      await requests;
+      final fresh = await _load();
+      if (!mounted) return;
+      setState(() {
+        _lastRows = fresh;
+        _requests = Future<PostgrestList>.value(fresh);
+      });
     } catch (_) {
-      // The FutureBuilder displays the error and retry action.
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not refresh requests. Try again.')),
+      );
     }
   }
 
@@ -94,6 +111,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       } else {
         _pageStarts.add(after);
       }
+      _lastRows = null;
       _requests = _load();
     });
   }
@@ -164,7 +182,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       }
     }
 
-    return [
+    final result = <Map<String, dynamic>>[
       for (final row in pageRows)
         {
           ...Map<String, dynamic>.of(row),
@@ -178,6 +196,8 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
           },
         },
     ];
+    _lastRows = result;
+    return result;
   }
 
   Future<void> _openPass(HandoverPassData data) async {
@@ -199,9 +219,15 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     String startDate,
     String endDate,
   ) {
-    final start = localizations.formatMediumDate(DateTime.parse(startDate));
+    final parsedStart = DateTime.tryParse(startDate);
+    final start = parsedStart != null
+        ? localizations.formatMediumDate(parsedStart)
+        : startDate;
     if (startDate == endDate) return start;
-    final end = localizations.formatMediumDate(DateTime.parse(endDate));
+    final parsedEnd = DateTime.tryParse(endDate);
+    final end = parsedEnd != null
+        ? localizations.formatMediumDate(parsedEnd)
+        : endDate;
     return '$start – $end';
   }
 
@@ -386,11 +412,14 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       body: SafeArea(
         child: FutureBuilder<PostgrestList>(
           future: _requests,
+          initialData: _lastRows,
           builder: (context, snapshot) {
-            if (snapshot.connectionState != ConnectionState.done) {
+            final rows = _lastRows ?? snapshot.data;
+            if (snapshot.connectionState != ConnectionState.done &&
+                rows == null) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (snapshot.hasError) {
+            if (snapshot.hasError && rows == null) {
               return HulamStateMessage(
                 icon: Icons.cloud_off,
                 tone: HulamTone.danger,
@@ -399,7 +428,9 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 onAction: _reload,
               );
             }
-            final rows = snapshot.requireData;
+            if (rows == null) {
+              return const Center(child: CircularProgressIndicator());
+            }
             final hasNext = rows.length > _pageSize;
             final pageRows = hasNext ? rows.sublist(0, _pageSize) : rows;
             final allItems =
@@ -633,7 +664,9 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   Widget _passCard(HandoverPassData item) {
     final localizations = MaterialLocalizations.of(context);
     String formatTimestamp(String value) {
-      final localTime = DateTime.parse(value).toLocal();
+      final parsed = DateTime.tryParse(value);
+      if (parsed == null) return value;
+      final localTime = parsed.toLocal();
       final time = localizations.formatTimeOfDay(
         TimeOfDay.fromDateTime(localTime),
         alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
@@ -801,7 +834,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                           Text(
                             item.formattedBorrowerRating!,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: const Color(0xffb45309),
+                              color: attentionFg,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -1052,10 +1085,12 @@ class _QueueFilterBar extends StatelessWidget {
               : colors.outlineVariant.withValues(alpha: isEmpty ? 0.5 : 0.9),
         ),
         labelStyle: theme.textTheme.labelMedium?.copyWith(
-          color: active
-              ? colors.onPrimary
-              : colors.onSurfaceVariant.withValues(alpha: isEmpty ? 0.65 : 1),
-          fontWeight: active ? FontWeight.w700 : FontWeight.w600,
+          color: active ? colors.onPrimary : colors.onSurfaceVariant,
+          fontWeight: active
+              ? FontWeight.w700
+              : isEmpty
+              ? FontWeight.w500
+              : FontWeight.w600,
         ),
       );
     }

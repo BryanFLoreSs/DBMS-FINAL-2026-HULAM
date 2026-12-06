@@ -87,10 +87,13 @@ class HandoverPassData {
         ? PickupCoordinates.fromRow(listingMap)
         : null;
     final returnDueAt = transaction?['return_due_at'] as String?;
+    final parsedReturnDueAt = returnDueAt != null
+        ? DateTime.tryParse(returnDueAt)
+        : null;
     final isOverdue =
         txStatus == 'released' &&
-        returnDueAt != null &&
-        DateTime.parse(returnDueAt).isBefore(now ?? DateTime.now());
+        parsedReturnDueAt != null &&
+        parsedReturnDueAt.isBefore(now ?? DateTime.now());
 
     return HandoverPassData(
       requestId: requestId,
@@ -505,6 +508,12 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
       ...row,
       if (row['counterpart_name'] == null && _data.counterpartName != null)
         'counterpart_name': _data.counterpartName,
+      if (row['borrower_avg_rating'] == null && _data.borrowerAvgRating != null)
+        'borrower_avg_rating': _data.borrowerAvgRating,
+      if (row['borrower_rating_count'] == null && _data.borrowerRatingCount > 0)
+        'borrower_rating_count': _data.borrowerRatingCount,
+      if (row['booking_rating'] == null && _data.bookingRating != null)
+        'booking_rating': _data.bookingRating,
     }, isOwner: _data.isOwner);
   }
 
@@ -546,7 +555,17 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
       if (url == null || url.isEmpty) {
         throw Exception('Missing checkout URL');
       }
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final opened = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened) {
+        if (!mounted) return;
+        setState(() {
+          _errorMessage = 'Could not open PayMongo GCash checkout in your browser. Please check that a browser is installed and try again.';
+        });
+        return;
+      }
       _changed = true;
       _awaitingPaymongoReturn = true;
     } on FunctionException catch (e) {
@@ -667,12 +686,17 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
     errorMessage: 'Could not cancel the request. Please try again.',
   );
 
-  String _formatDate(BuildContext context, String value) =>
-      MaterialLocalizations.of(context).formatMediumDate(DateTime.parse(value));
+  String _formatDate(BuildContext context, String value) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value;
+    return MaterialLocalizations.of(context).formatMediumDate(parsed);
+  }
 
   String _formatTimestamp(BuildContext context, String value) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed == null) return value;
     final loc = MaterialLocalizations.of(context);
-    final localTime = DateTime.parse(value).toLocal();
+    final localTime = parsed.toLocal();
     final time = loc.formatTimeOfDay(
       TimeOfDay.fromDateTime(localTime),
       alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
@@ -795,11 +819,14 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                         ],
                       ),
                       const SizedBox(height: HulamSpace.sm),
-                      Text(
-                        data.displayTitle,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          data.displayTitle,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                       if (data.counterpartLabel
@@ -1117,12 +1144,15 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          data.activeStepHeading,
-                                          style: theme.textTheme.titleMedium
-                                              ?.copyWith(
-                                                fontWeight: FontWeight.w700,
-                                              ),
+                                        Semantics(
+                                          header: true,
+                                          child: Text(
+                                            data.activeStepHeading,
+                                            style: theme.textTheme.titleMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
                                         ),
                                         const SizedBox(
                                           height: HulamSpace.xs + 2,
@@ -1330,9 +1360,11 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                         ],
                                         if (data.canPayViaPaymongo) ...[
                                           const SizedBox(height: HulamSpace.md),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 48,
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: double.infinity,
+                                              minHeight: 48,
+                                            ),
                                             child: FilledButton.icon(
                                               onPressed: _busy
                                                   ? null
@@ -1353,9 +1385,11 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                           final action,
                                         )) ...[
                                           const SizedBox(height: HulamSpace.lg),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 52,
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: double.infinity,
+                                              minHeight: 52,
+                                            ),
                                             child: FilledButton(
                                               onPressed: _busy
                                                   ? null
@@ -1369,9 +1403,11 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                           ),
                                         ] else if (!data.isHistory) ...[
                                           const SizedBox(height: HulamSpace.lg),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 48,
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: double.infinity,
+                                              minHeight: 48,
+                                            ),
                                             child: OutlinedButton.icon(
                                               onPressed: _busy
                                                   ? null
@@ -1390,9 +1426,11 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                         ],
                                         if (data.canDecline) ...[
                                           const SizedBox(height: HulamSpace.sm),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 48,
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: double.infinity,
+                                              minHeight: 48,
+                                            ),
                                             child: OutlinedButton(
                                               onPressed: _busy
                                                   ? null
@@ -1410,9 +1448,11 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                         ],
                                         if (data.canCancel) ...[
                                           const SizedBox(height: HulamSpace.sm),
-                                          SizedBox(
-                                            width: double.infinity,
-                                            height: 48,
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: double.infinity,
+                                              minHeight: 48,
+                                            ),
                                             child: OutlinedButton(
                                               onPressed: _busy ? null : _cancel,
                                               style: OutlinedButton.styleFrom(

@@ -512,6 +512,7 @@ class HulamExploreHero extends StatelessWidget {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final compact =
         textScale >= 1.35 || MediaQuery.sizeOf(context).height <= 740;
+    final extraScalePadding = (textScale - 1.0).clamp(0.0, 2.0) * HulamSpace.xl;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -541,9 +542,10 @@ class HulamExploreHero extends StatelessWidget {
                       HulamSpace.lg,
                       topInset + (compact ? HulamSpace.xs : HulamSpace.sm),
                       HulamSpace.lg,
-                      compact
-                          ? HulamSpace.xl + HulamSpace.sm
-                          : HulamSpace.xxl + HulamSpace.xl,
+                      (compact
+                              ? HulamSpace.xl + HulamSpace.md
+                              : HulamSpace.xxl + HulamSpace.xl) +
+                          extraScalePadding,
                     ),
                     child: Column(
                       children: [
@@ -553,17 +555,20 @@ class HulamExploreHero extends StatelessWidget {
                             height: compact ? HulamSpace.xs : HulamSpace.md,
                           ),
                         ],
-                        Text(
-                          title,
-                          textAlign: TextAlign.center,
-                          style:
-                              (compact
-                                      ? theme.textTheme.titleLarge
-                                      : theme.textTheme.headlineMedium)
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    color: colors.onSurface,
-                                  ),
+                        Semantics(
+                          header: true,
+                          child: Text(
+                            title,
+                            textAlign: TextAlign.center,
+                            style:
+                                (compact
+                                        ? theme.textTheme.titleLarge
+                                        : theme.textTheme.headlineMedium)
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.w800,
+                                      color: colors.onSurface,
+                                    ),
+                          ),
                         ),
                         if (!compact) ...[
                           const SizedBox(height: HulamSpace.xs),
@@ -713,9 +718,10 @@ class HulamFloatingSearchBar extends StatelessWidget {
                   enabledBorder: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   filled: false,
-                  isDense: true,
+                  isDense: false,
+                  constraints: const BoxConstraints(minHeight: 48),
                   contentPadding: const EdgeInsets.symmetric(
-                    vertical: HulamSpace.sm + 2,
+                    vertical: HulamSpace.sm + 4,
                   ),
                 ),
               ),
@@ -732,27 +738,35 @@ class HulamFloatingSearchBar extends StatelessWidget {
               },
             ),
             if (onFilterTap != null)
-              Tooltip(
-                message: filterTooltip,
-                child: Material(
-                  color: hasActiveFilter
-                      ? colors.primaryContainer
-                      : colors.surfaceContainerLow,
-                  shape: const CircleBorder(),
-                  child: InkWell(
-                    customBorder: const CircleBorder(),
-                    onTap: onFilterTap,
-                    child: SizedBox(
-                      width: 44,
-                      height: 44,
-                      child: Icon(
-                        filterTooltip.toLowerCase().contains('date')
-                            ? Icons.calendar_month_outlined
-                            : Icons.tune_rounded,
-                        size: 20,
-                        color: hasActiveFilter
-                            ? colors.onPrimaryContainer
-                            : colors.onSurface,
+              Semantics(
+                button: true,
+                selected: hasActiveFilter,
+                label: hasActiveFilter
+                    ? '$filterTooltip (active)'
+                    : filterTooltip,
+                excludeSemantics: true,
+                child: Tooltip(
+                  message: filterTooltip,
+                  child: Material(
+                    color: hasActiveFilter
+                        ? colors.primaryContainer
+                        : colors.surfaceContainerLow,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      customBorder: const CircleBorder(),
+                      onTap: onFilterTap,
+                      child: SizedBox(
+                        width: 48,
+                        height: 48,
+                        child: Icon(
+                          filterTooltip.toLowerCase().contains('date')
+                              ? Icons.calendar_month_outlined
+                              : Icons.tune_rounded,
+                          size: 20,
+                          color: hasActiveFilter
+                              ? colors.onPrimaryContainer
+                              : colors.onSurface,
+                        ),
                       ),
                     ),
                   ),
@@ -888,6 +902,7 @@ class HulamCategoryCircle extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final textScale = MediaQuery.textScalerOf(context).scale(1).clamp(1.0, 2.0);
     return Semantics(
       button: true,
       selected: selected,
@@ -896,10 +911,16 @@ class HulamCategoryCircle extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(HulamRadius.md),
-        child: SizedBox(
-          width: 72,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minWidth: 64 * textScale,
+            maxWidth: 88 * textScale,
+          ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+            padding: const EdgeInsets.symmetric(
+              horizontal: HulamSpace.xs,
+              vertical: HulamSpace.xs,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -931,6 +952,7 @@ class HulamCategoryCircle extends StatelessWidget {
                   label,
                   maxLines: 2,
                   softWrap: true,
+                  overflow: TextOverflow.ellipsis,
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: selected ? colors.primary : colors.onSurface,
@@ -997,51 +1019,54 @@ class HulamMetricRow extends StatelessWidget {
                     endIndent: 14,
                     color: colors.outlineVariant.withValues(alpha: 0.6),
                   ),
-                Expanded(
-                  child: InkWell(
-                    onTap: items[i].onTap,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        vertical: HulamSpace.md + 2,
-                        horizontal: HulamSpace.sm,
-                      ),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            items[i].value,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w800,
-                              color: items[i].valueColor ?? colors.onSurface,
-                              height: 1.1,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            items[i].label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: colors.onSurfaceVariant,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
+                Expanded(child: _buildMetricCell(context, items[i])),
               ],
             ],
           ),
         ),
       ),
     );
+  }
+
+  Widget _buildMetricCell(BuildContext context, HulamMetricItem item) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final content = MergeSemantics(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          vertical: HulamSpace.md + 2,
+          horizontal: HulamSpace.sm,
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              item.value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                color: item.valueColor ?? colors.onSurface,
+                height: 1.1,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: colors.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (item.onTap == null) return content;
+    return InkWell(onTap: item.onTap, child: content);
   }
 }

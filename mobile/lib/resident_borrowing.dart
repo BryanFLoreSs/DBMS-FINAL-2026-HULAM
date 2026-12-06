@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -252,8 +254,14 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final status = HulamStatusColors.of(context);
+    final detailsEnabled = !_saving && _pendingUploadListingId == null;
     return PopScope(
-      canPop: !_saving,
+      canPop: !_saving && _pendingUploadListingId == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_saving && _pendingUploadListingId != null) {
+          Navigator.pop(context, true);
+        }
+      },
       child: Scaffold(
         appBar: const ResidentAppBar(title: 'Add listing'),
         body: SafeArea(
@@ -408,34 +416,39 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                                                     ),
                                                   ),
                                                 Positioned(
-                                                  right: 4,
-                                                  top: 4,
-                                                  child: Material(
-                                                    color: Colors.black
-                                                        .withValues(alpha: 0.6),
-                                                    shape: const CircleBorder(),
-                                                    child: InkWell(
-                                                      customBorder:
-                                                          const CircleBorder(),
-                                                      onTap: _saving
-                                                          ? null
-                                                          : () => setState(
-                                                              () =>
-                                                                  _selectedPhotos
-                                                                      .removeAt(
-                                                                        index,
-                                                                      ),
-                                                            ),
-                                                      child: const Padding(
-                                                        padding: EdgeInsets.all(
-                                                          4,
-                                                        ),
-                                                        child: Icon(
-                                                          Icons.close_rounded,
-                                                          size: 16,
-                                                          color: Colors.white,
-                                                        ),
+                                                  right: 0,
+                                                  top: 0,
+                                                  child: IconButton(
+                                                    tooltip:
+                                                        'Remove photo ${index + 1}',
+                                                    onPressed: _saving
+                                                        ? null
+                                                        : () => setState(
+                                                            () =>
+                                                                _selectedPhotos
+                                                                    .removeAt(
+                                                                      index,
+                                                                    ),
+                                                          ),
+                                                    style: IconButton.styleFrom(
+                                                      backgroundColor: Colors
+                                                          .black
+                                                          .withValues(
+                                                            alpha: 0.65,
+                                                          ),
+                                                      foregroundColor:
+                                                          Colors.white,
+                                                      minimumSize: const Size(
+                                                        48,
+                                                        48,
                                                       ),
+                                                      tapTargetSize:
+                                                          MaterialTapTargetSize
+                                                              .padded,
+                                                    ),
+                                                    icon: const Icon(
+                                                      Icons.close_rounded,
+                                                      size: 20,
                                                     ),
                                                   ),
                                                 ),
@@ -506,7 +519,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       const SizedBox(height: HulamSpace.md),
                       TextFormField(
                         controller: _name,
-                        enabled: !_saving,
+                        enabled: detailsEnabled,
                         decoration: const InputDecoration(
                           labelText: 'Equipment name',
                           hintText: 'e.g. Heavy-Duty Folding Table (6ft)',
@@ -519,7 +532,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         equipmentCategoryDropdownField(
                           categories: _categories,
                           categoryId: _categoryId,
-                          enabled: !_saving,
+                          enabled: detailsEnabled,
                           onChanged: (value) =>
                               setState(() => _categoryId = value),
                         ),
@@ -527,7 +540,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       ],
                       TextFormField(
                         controller: _description,
-                        enabled: !_saving,
+                        enabled: detailsEnabled,
                         decoration: const InputDecoration(
                           labelText: 'Description',
                           hintText: 'Condition, included accessories, and pickup notes',
@@ -540,7 +553,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       const SizedBox(height: HulamSpace.md),
                       TextFormField(
                         controller: _pickupLocation,
-                        enabled: !_saving,
+                        enabled: detailsEnabled,
                         decoration: const InputDecoration(
                           labelText: 'Pickup location (optional)',
                           hintText: 'e.g. Purok 3, near Barangay 10 Hall',
@@ -558,7 +571,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       const SizedBox(height: HulamSpace.md),
                       PickupPinField(
                         coordinates: _pickupCoordinates,
-                        enabled: !_saving,
+                        enabled: detailsEnabled,
                         onChanged: (coords) =>
                             setState(() => _pickupCoordinates = coords),
                         onSuggestedLandmark: (label) {
@@ -588,7 +601,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                             child: Text('Borrowing and rental'),
                           ),
                         ],
-                        onChanged: _saving
+                        onChanged: !detailsEnabled
                             ? null
                             : (value) => setState(() => _offer = value!),
                       ),
@@ -604,7 +617,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
                           ),
-                          enabled: !_saving,
+                          enabled: detailsEnabled,
                           validator: (value) {
                             final rate = num.tryParse((value ?? '').trim());
                             return rate == null ||
@@ -627,7 +640,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
-                        enabled: !_saving,
+                        enabled: detailsEnabled,
                         validator: (value) {
                           final deposit = num.tryParse((value ?? '').trim());
                           return deposit == null ||
@@ -706,6 +719,7 @@ class BrowseBorrowListings extends StatefulWidget {
 class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   final _query = TextEditingController();
   final Map<int, Future<String?>> _coverPhotoFutures = {};
+  Timer? _searchDebounce;
   late DateTimeRange _dates;
   late Future<PostgrestList> _results;
   PostgrestList _categories = const [];
@@ -748,8 +762,17 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _query.dispose();
     super.dispose();
+  }
+
+  void _onQueryChanged(String _) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _refresh();
+    });
   }
 
   Map<String, String> get _dateParams => {
@@ -772,6 +795,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
       _query.text.trim().isNotEmpty || _categoryId != null;
 
   void _clearFilters() {
+    _searchDebounce?.cancel();
     _query.clear();
     setState(() {
       _categoryId = null;
@@ -939,8 +963,9 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(
             HulamSpace.lg,
             0,
@@ -1006,9 +1031,11 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   ),
                 ),
               const SizedBox(height: HulamSpace.xs),
-              SizedBox(
-                width: double.infinity,
-                height: 48,
+              ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minWidth: double.infinity,
+                  minHeight: 48,
+                ),
                 child: FilledButton(
                   onPressed: () => Navigator.pop(sheetContext),
                   child: const Text('Got it'),
@@ -1096,13 +1123,18 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   searchBar: HulamFloatingSearchBar(
                     controller: _query,
                     hintText: 'Search equipment',
-                    onSubmitted: (_) => _refresh(),
+                    onChanged: _onQueryChanged,
+                    onSubmitted: (_) {
+                      _searchDebounce?.cancel();
+                      _refresh();
+                    },
                     onClear: () {
+                      _searchDebounce?.cancel();
                       _query.clear();
                       _refresh();
                     },
                     onFilterTap: _chooseDates,
-                    filterTooltip: 'Change dates',
+                    filterTooltip: 'Select rental dates',
                     hasActiveFilter: _hasActiveFilters,
                   ),
                 ),
@@ -1265,7 +1297,8 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
               FutureBuilder<PostgrestList>(
                 future: _results,
                 builder: (context, snapshot) {
-                  if (snapshot.connectionState != ConnectionState.done) {
+                  if (snapshot.connectionState != ConnectionState.done &&
+                      !snapshot.hasData) {
                     return const SliverToBoxAdapter(
                       child: _GridSkeleton(key: ValueKey('loading')),
                     );
@@ -1288,7 +1321,12 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                       ),
                     );
                   }
-                  final items = snapshot.requireData;
+                  final items = snapshot.data;
+                  if (items == null) {
+                    return const SliverToBoxAdapter(
+                      child: _GridSkeleton(key: ValueKey('loading')),
+                    );
+                  }
                   if (items.isEmpty) {
                     return SliverToBoxAdapter(
                       child: Padding(
@@ -1469,14 +1507,16 @@ class _ProductThumb extends StatelessWidget {
               builder: (context, snapshot) {
                 final url = snapshot.data;
                 if (url == null || url.isEmpty) return placeholder;
-                return Image.network(
-                  url,
-                  fit: BoxFit.cover,
-                  width: double.infinity,
-                  height: double.infinity,
-                  loadingBuilder: (context, child, progress) =>
-                      progress == null ? child : placeholder,
-                  errorBuilder: (context, error, stack) => placeholder,
+                return ExcludeSemantics(
+                  child: Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    width: double.infinity,
+                    height: double.infinity,
+                    loadingBuilder: (context, child, progress) =>
+                        progress == null ? child : placeholder,
+                    errorBuilder: (context, error, stack) => placeholder,
+                  ),
                 );
               },
             ),
@@ -1505,130 +1545,134 @@ class _ProductCard extends StatelessWidget {
     final badgeFg = free
         ? status.foreground[HulamTone.success]!
         : status.foreground[HulamTone.info]!;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(HulamRadius.lg),
-        boxShadow: HulamShadows.card(colors),
-      ),
-      child: Card(
-        margin: EdgeInsets.zero,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onOpen,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              SizedBox(
-                height: 112,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _ProductThumb(
-                      name: name,
-                      id: item['listing_id'] as int,
-                      photoFuture: photoFuture,
-                    ),
-                    Positioned(
-                      left: HulamSpace.sm,
-                      top: HulamSpace.sm,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: HulamSpace.sm,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colors.surface.withValues(alpha: 0.96),
-                          borderRadius: BorderRadius.circular(HulamRadius.sm),
-                          border: Border.all(color: colors.outlineVariant),
-                        ),
-                        child: Text(
-                          free ? 'Borrow' : 'Rent',
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: badgeFg,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(HulamSpace.md),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+    return MergeSemantics(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(HulamRadius.lg),
+          boxShadow: HulamShadows.card(colors),
+        ),
+        child: Card(
+          margin: EdgeInsets.zero,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onOpen,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: 112,
+                  child: Stack(
+                    fit: StackFit.expand,
                     children: [
-                      Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium,
+                      _ProductThumb(
+                        name: name,
+                        id: item['listing_id'] as int,
+                        photoFuture: photoFuture,
                       ),
-                      const SizedBox(height: HulamSpace.xs),
-                      Text.rich(
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        TextSpan(
-                          text: free ? 'Free borrow' : _price(item),
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            color: colors.primary,
-                            fontWeight: FontWeight.w800,
-                            fontFeatures: const [FontFeature.tabularFigures()],
+                      Positioned(
+                        left: HulamSpace.sm,
+                        top: HulamSpace.sm,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: HulamSpace.sm,
+                            vertical: 3,
                           ),
-                          children: [
-                            if (!free)
-                              TextSpan(
-                                text: ' / day',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (item['deposit_amount'] case final num dep)
-                            '₱${dep.toStringAsFixed(dep % 1 == 0 ? 0 : 2)} deposit'
-                          else
-                            '₱100 deposit',
-                          if ((item['pickup_location'] as String?)?.trim()
-                              case final String loc when loc.isNotEmpty)
-                            loc,
-                        ].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const Spacer(),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              'View details',
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: colors.primary,
-                              ),
+                          decoration: BoxDecoration(
+                            color: colors.surface.withValues(alpha: 0.96),
+                            borderRadius: BorderRadius.circular(HulamRadius.sm),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Text(
+                            free ? 'Borrow' : 'Rent',
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: badgeFg,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
-                          const SizedBox(width: HulamSpace.xs),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 15,
-                            color: colors.primary,
-                          ),
-                        ],
+                        ),
                       ),
                     ],
                   ),
                 ),
-              ),
-            ],
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(HulamSpace.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: HulamSpace.xs),
+                        Text.rich(
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          TextSpan(
+                            text: free ? 'Free borrow' : _price(item),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w800,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                            children: [
+                              if (!free)
+                                TextSpan(
+                                  text: ' / day',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            if (item['deposit_amount'] case final num dep)
+                              '₱${dep.toStringAsFixed(dep % 1 == 0 ? 0 : 2)} deposit'
+                            else
+                              '₱100 deposit',
+                            if ((item['pickup_location'] as String?)?.trim()
+                                case final String loc when loc.isNotEmpty)
+                              loc,
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                        const Spacer(),
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                'View details',
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: colors.primary,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: HulamSpace.xs),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              size: 15,
+                              color: colors.primary,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1704,6 +1748,7 @@ class _ProductPage extends StatefulWidget {
 class _ProductPageState extends State<_ProductPage> {
   final _scroll = ScrollController();
   bool _showBarTitle = false;
+  bool _openingReview = false;
   bool _sending = false;
   bool _sent = false;
   String? _error;
@@ -1740,20 +1785,27 @@ class _ProductPageState extends State<_ProductPage> {
   }
 
   Future<void> _review() async {
-    final confirm = await showModalBottomSheet<bool>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (context) => _ReviewSheet(
-        name: _name,
-        dateLabel: widget.dateLabel,
-        days: widget.days,
-        rent: _rent,
-        price: _rent ? '${_price(widget.listing)} per day' : null,
-        total: _total,
-        depositAmount: (widget.listing['deposit_amount'] as num?) ?? 100,
-      ),
-    );
+    if (_sending || _openingReview) return;
+    setState(() => _openingReview = true);
+    bool? confirm;
+    try {
+      confirm = await showModalBottomSheet<bool>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) => _ReviewSheet(
+          name: _name,
+          dateLabel: widget.dateLabel,
+          days: widget.days,
+          rent: _rent,
+          price: _rent ? '${_price(widget.listing)} per day' : null,
+          total: _total,
+          depositAmount: (widget.listing['deposit_amount'] as num?) ?? 100,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _openingReview = false);
+    }
     if (!mounted || confirm != true) return;
     setState(() {
       _sending = true;
@@ -1776,7 +1828,12 @@ class _ProductPageState extends State<_ProductPage> {
     final status = HulamStatusColors.of(context);
     final id = widget.listing['listing_id'] as int;
     return PopScope(
-      canPop: !_sending,
+      canPop: !_sending && !_sent,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !_sending && _sent) {
+          Navigator.pop(context, true);
+        }
+      },
       child: Scaffold(
         body: AnimatedSwitcher(
           duration: HulamMotion.of(context, HulamMotion.slow),
@@ -1807,10 +1864,10 @@ class _ProductPageState extends State<_ProductPage> {
                                   : () => Navigator.of(context).maybePop(),
                               customBorder: const CircleBorder(),
                               child: Container(
-                                width: 44,
-                                height: 44,
+                                width: 48,
+                                height: 48,
                                 decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.36),
+                                  color: Colors.black.withValues(alpha: 0.58),
                                   shape: BoxShape.circle,
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.28),
@@ -2203,7 +2260,9 @@ class _ProductPageState extends State<_ProductPage> {
                             ConstrainedBox(
                               constraints: const BoxConstraints(minHeight: 50),
                               child: FilledButton(
-                                onPressed: _sending ? null : _review,
+                                onPressed: _sending || _openingReview
+                                    ? null
+                                    : _review,
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [

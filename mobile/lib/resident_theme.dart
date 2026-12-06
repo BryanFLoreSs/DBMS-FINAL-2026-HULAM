@@ -45,7 +45,7 @@ const hulamEmeraldLight = Color(0xff0f7656);
 const hulamEmeraldDark = Color(0xff6ee7b7);
 
 /// Warm terracotta/amber accent for focus, urgency, and conversion callouts.
-const hulamAccentLight = Color(0xffc8551e);
+const hulamAccentLight = Color(0xffb84a16);
 const hulamAccentDark = Color(0xfff4a26b);
 
 /// Spacing scale on a 4-point grid. Use these instead of raw numbers.
