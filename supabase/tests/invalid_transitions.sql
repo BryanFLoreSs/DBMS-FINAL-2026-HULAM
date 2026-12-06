@@ -78,9 +78,34 @@ BEGIN
         END;
     END LOOP;
 
-    -- The deposit cannot be confirmed after pickup.
+    -- Manual deposit confirmation is rejected because deposits must settle via PayMongo GCash.
     PERFORM set_config('request.jwt.claim.sub',owner_sub,true);
-    PERFORM public.advance_equipment_request(active_booking,'confirm_deposit');
+    BEGIN
+        PERFORM public.advance_equipment_request(active_booking,'confirm_deposit');
+        RAISE EXCEPTION USING ERRCODE='XX000', MESSAGE='Owner manually confirmed deposit';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
+    END;
+    PERFORM set_config('hulam.test_transition_item',item::text,true);
+    PERFORM set_config('hulam.test_transition_booking',active_booking::text,true);
+END;
+$$;
+RESET ROLE;
+UPDATE public.equipment_transactions
+SET payment_status = 'paid',
+    paid_at = CURRENT_TIMESTAMP,
+    deposit_confirmed_at = CURRENT_TIMESTAMP
+WHERE request_id = current_setting('hulam.test_transition_booking')::bigint;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+    owner_sub CONSTANT text := '30000000-0000-4000-8000-000000000001';
+    other_sub CONSTANT text := '30000000-0000-4000-8000-000000000003';
+    item bigint := current_setting('hulam.test_transition_item')::bigint;
+    active_booking bigint := current_setting('hulam.test_transition_booking')::bigint;
+    changed integer;
+BEGIN
+    -- The deposit cannot be confirmed or altered after pickup.
+    PERFORM set_config('request.jwt.claim.sub',owner_sub,true);
     PERFORM public.advance_equipment_request(active_booking,'release');
     IF NOT EXISTS (SELECT FROM public.equipment_transactions
         WHERE request_id=active_booking AND transaction_status='released') THEN
@@ -96,7 +121,8 @@ BEGIN
     END;
     BEGIN
         PERFORM public.advance_equipment_request(active_booking,'confirm_deposit');
-    EXCEPTION WHEN raise_exception THEN NULL;
+        RAISE EXCEPTION USING ERRCODE='XX000', MESSAGE='Owner manually confirmed deposit after pickup';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
     END;
     IF NOT EXISTS (SELECT FROM public.equipment_transactions
         WHERE request_id=active_booking AND deposit_confirmed_at IS NOT NULL) THEN

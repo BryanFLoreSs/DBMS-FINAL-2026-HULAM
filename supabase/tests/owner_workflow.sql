@@ -39,9 +39,15 @@ BEGIN
     EXCEPTION WHEN exclusion_violation THEN NULL;
     END;
     IF NOT EXISTS (SELECT FROM public.equipment_transactions WHERE request_id=booking
-        AND agreed_rental_fee=376.50 AND return_due_at=((today+2)+time '23:59') AT TIME ZONE 'Asia/Manila') THEN
+        AND agreed_rental_fee=376.50 AND deposit_amount=100.00 AND payment_status='unpaid'
+        AND return_due_at=((today+2)+time '23:59') AT TIME ZONE 'Asia/Manila') THEN
         RAISE EXCEPTION 'Missing transaction or incorrect deadline';
     END IF;
+    BEGIN
+        PERFORM public.advance_equipment_request(booking,'confirm_deposit');
+        RAISE EXCEPTION USING ERRCODE='XX000', MESSAGE='Manual deposit confirmation should be rejected';
+    EXCEPTION WHEN invalid_parameter_value THEN NULL;
+    END;
     BEGIN
         PERFORM public.advance_equipment_request(booking,'release');
         RAISE EXCEPTION USING ERRCODE='XX000', MESSAGE='Released without deposit';
@@ -52,7 +58,24 @@ BEGIN
         RAISE EXCEPTION USING ERRCODE='XX000', MESSAGE='Returned before release';
     EXCEPTION WHEN raise_exception THEN NULL;
     END;
-    PERFORM public.advance_equipment_request(booking,'confirm_deposit');
+    PERFORM set_config('hulam.test_workflow_item',item::text,true);
+    PERFORM set_config('hulam.test_workflow_booking',booking::text,true);
+END;
+$$;
+RESET ROLE;
+UPDATE public.equipment_transactions
+SET payment_status = 'paid',
+    paid_at = CURRENT_TIMESTAMP,
+    deposit_confirmed_at = CURRENT_TIMESTAMP
+WHERE request_id = current_setting('hulam.test_workflow_booking')::bigint;
+SET LOCAL ROLE authenticated;
+DO $$
+DECLARE
+    item bigint := current_setting('hulam.test_workflow_item')::bigint;
+    booking bigint := current_setting('hulam.test_workflow_booking')::bigint;
+    today date := (now() AT TIME ZONE 'Asia/Manila')::date;
+BEGIN
+    PERFORM set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
     PERFORM public.advance_equipment_request(booking,'release');
     PERFORM public.advance_equipment_request(booking,'release');
     PERFORM public.advance_equipment_request(booking,'return');
