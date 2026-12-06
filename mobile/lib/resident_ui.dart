@@ -46,6 +46,8 @@ class HulamStatusChip extends StatelessWidget {
             Flexible(
               child: Text(
                 label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.labelMedium
                     ?.copyWith(color: foreground, fontWeight: FontWeight.w700),
               ),
@@ -398,15 +400,19 @@ class HulamStepProgress extends StatelessWidget {
               ),
               child: Row(
                 key: ValueKey(label),
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(
-                    failed
-                        ? Icons.error_outline
-                        : done
-                        ? Icons.check_circle
-                        : step.icon,
-                    size: 18,
-                    color: color,
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      failed
+                          ? Icons.error_outline
+                          : done
+                          ? Icons.check_circle
+                          : step.icon,
+                      size: 18,
+                      color: color,
+                    ),
                   ),
                   const SizedBox(width: HulamSpace.sm),
                   Expanded(
@@ -548,6 +554,7 @@ class HulamExploreHero extends StatelessWidget {
                           extraScalePadding,
                     ),
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (topBar case final bar?) ...[
                           bar,
@@ -559,7 +566,7 @@ class HulamExploreHero extends StatelessWidget {
                           header: true,
                           child: Text(
                             title,
-                            textAlign: TextAlign.center,
+                            textAlign: TextAlign.start,
                             style:
                                 (compact
                                         ? theme.textTheme.titleLarge
@@ -574,7 +581,7 @@ class HulamExploreHero extends StatelessWidget {
                           const SizedBox(height: HulamSpace.xs),
                           Text(
                             subtitle,
-                            textAlign: TextAlign.center,
+                            textAlign: TextAlign.start,
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -821,17 +828,15 @@ class HulamAvailabilityBanner extends StatelessWidget {
             fontWeight: FontWeight.w700,
           ),
         ),
-        if (!stack) ...[
-          const SizedBox(height: 2),
-          Text(
-            detail,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-            ),
+        const SizedBox(height: 2),
+        Text(
+          detail,
+          maxLines: stack ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colors.onSurfaceVariant,
           ),
-        ],
+        ),
       ],
     );
 
@@ -1052,6 +1057,7 @@ class HulamMetricRow extends StatelessWidget {
               item.value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.w800,
                 color: item.valueColor ?? colors.onSurface,

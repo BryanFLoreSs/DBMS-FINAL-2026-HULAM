@@ -873,7 +873,10 @@ class _AuthScreenState extends State<AuthScreen> {
                             children: [
                               HulamSuccessCheck(),
                               SizedBox(height: HulamSpace.md),
-                              Text('Welcome back! Opening your account…'),
+                              Text(
+                                'Welcome back! Opening your account…',
+                                textAlign: TextAlign.center,
+                              ),
                             ],
                           )
                         else if (session == null ||
@@ -1786,11 +1789,15 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                     const SizedBox(height: HulamSpace.xs),
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(
-                          Icons.check_circle_outline,
-                          size: 16,
-                          color: colors.primary,
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(
+                            Icons.check_circle_outline,
+                            size: 16,
+                            color: colors.primary,
+                          ),
                         ),
                         const SizedBox(width: 6),
                         Expanded(

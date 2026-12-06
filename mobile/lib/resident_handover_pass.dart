@@ -870,11 +870,15 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                       if (data.pickupLocation case final String pickup) ...[
                         const SizedBox(height: 4),
                         Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.location_on_outlined,
-                              size: 14,
-                              color: Color(0xffc7ddd1),
+                            const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Icon(
+                                Icons.location_on_outlined,
+                                size: 14,
+                                color: Color(0xffc7ddd1),
+                              ),
                             ),
                             const SizedBox(width: 4),
                             Expanded(

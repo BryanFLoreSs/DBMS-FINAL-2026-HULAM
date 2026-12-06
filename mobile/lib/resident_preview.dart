@@ -338,10 +338,14 @@ class _ResidentPreviewState extends State<ResidentPreview> {
           children: [
             const ResidentBrandMark(size: 30),
             const SizedBox(width: HulamSpace.sm + 2),
-            Text(
-              'HULAM',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w800),
+            Expanded(
+              child: Text(
+                'HULAM',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w800),
+              ),
             ),
           ],
         ),

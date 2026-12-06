@@ -1498,24 +1498,32 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
                                 color: colors.primary,
                               ),
                               const SizedBox(width: 6),
-                              Text(
-                                _route != null
-                                    ? '${_formatDuration(_route!.durationSeconds)} · ${_formatDistance(displayedDistance)}'
-                                    : '${_formatDistance(displayedDistance)} away',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w700,
+                              Expanded(
+                                child: Text(
+                                  _route != null
+                                      ? '${_formatDuration(_route!.durationSeconds)} · ${_formatDistance(displayedDistance)}'
+                                      : '${_formatDistance(displayedDistance)} away',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ] else
-                              Text(
-                                'Pin: ${widget.pickup.formatted}',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
+                              Expanded(
+                                child: Text(
+                                  'Pin: ${widget.pickup.formatted}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
-                            const Spacer(),
-                            if (_loadingRoute)
+                            if (_loadingRoute) ...[
+                              const SizedBox(width: HulamSpace.sm),
                               const SizedBox(
                                 width: 16,
                                 height: 16,
@@ -1523,6 +1531,7 @@ class _PickupDirectionsScreenState extends State<PickupDirectionsScreen> {
                                   strokeWidth: 2,
                                 ),
                               ),
+                            ],
                           ],
                         ),
                         if (_routeNotice case final notice?) ...[

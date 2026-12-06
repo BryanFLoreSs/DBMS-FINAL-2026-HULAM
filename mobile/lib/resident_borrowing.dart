@@ -277,11 +277,15 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                     borderRadius: BorderRadius.circular(HulamRadius.md),
                   ),
                   child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.verified_user_outlined,
-                        size: 18,
-                        color: status.foreground[HulamTone.info],
+                      Padding(
+                        padding: const EdgeInsets.only(top: 1),
+                        child: Icon(
+                          Icons.verified_user_outlined,
+                          size: 18,
+                          color: status.foreground[HulamTone.info],
+                        ),
                       ),
                       const SizedBox(width: HulamSpace.sm),
                       Expanded(
@@ -672,7 +676,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       const SizedBox(height: HulamSpace.sm),
                       Text(
                         'You can add more photos and block unavailable dates after creating.',
-                        textAlign: TextAlign.center,
+                        textAlign: TextAlign.start,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -2323,7 +2327,6 @@ class _ProductPageState extends State<_ProductPage> {
                             const SizedBox(height: HulamSpace.sm),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Padding(
                                   padding: const EdgeInsets.only(top: 1),
@@ -2334,7 +2337,7 @@ class _ProductPageState extends State<_ProductPage> {
                                   ),
                                 ),
                                 const SizedBox(width: 6),
-                                Flexible(
+                                Expanded(
                                   child: Text(
                                     _rent
                                         ? switch (widget
@@ -2366,30 +2369,34 @@ class _ProductPageState extends State<_ProductPage> {
     key: const ValueKey('sent'),
     child: Padding(
       padding: const EdgeInsets.all(HulamSpace.xl),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const HulamSuccessCheck(size: 96),
-          const SizedBox(height: HulamSpace.xl),
-          Semantics(
-            liveRegion: true,
-            child: Text(
-              'Request sent!',
-              style: Theme.of(context).textTheme.headlineSmall,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const HulamSuccessCheck(size: 96),
+            const SizedBox(height: HulamSpace.xl),
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                'Request sent!',
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.headlineSmall,
+              ),
             ),
-          ),
-          const SizedBox(height: HulamSpace.sm),
-          Text(
-            'We sent your request for $_name to the owner. You will see it '
-            'in My requests while it waits for approval.',
-            textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: HulamSpace.xl),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('View my requests'),
-          ),
-        ],
+            const SizedBox(height: HulamSpace.sm),
+            Text(
+              'We sent your request for $_name to the owner. You will see it '
+              'in My requests while it waits for approval.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: HulamSpace.xl),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('View my requests'),
+            ),
+          ],
+        ),
       ),
     ),
   );

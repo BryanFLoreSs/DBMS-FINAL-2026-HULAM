@@ -48,8 +48,16 @@ class BorrowerRatingCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.star_rounded, size: 20, color: starColor),
+                    const Padding(
+                      padding: EdgeInsets.only(top: 1),
+                      child: Icon(
+                        Icons.star_rounded,
+                        size: 20,
+                        color: starColor,
+                      ),
+                    ),
                     const SizedBox(width: HulamSpace.xs),
                     Expanded(
                       child: Text(
@@ -61,6 +69,7 @@ class BorrowerRatingCard extends StatelessWidget {
                         ),
                       ),
                     ),
+                    const SizedBox(width: HulamSpace.sm),
                     Text(
                       '$submittedRating / 5',
                       style: theme.textTheme.labelLarge?.copyWith(

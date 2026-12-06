@@ -131,4 +131,56 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Explore hero left-aligns heading copy and availability banner preserves detail at large text scale',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: Scaffold(
+              body: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HulamExploreHero(
+                      title: 'Tools near you',
+                      subtitle: 'Borrow or rent equipment in Barangay 10',
+                      searchBar: HulamFloatingSearchBar(
+                        controller: controller,
+                        hintText: 'Search equipment',
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.all(HulamSpace.lg),
+                      child: HulamAvailabilityBanner(
+                        headline: 'Free local borrowing',
+                        detail: 'Dec 6–8 · 3 days',
+                        ctaLabel: 'Change dates',
+                        onTapCta: () {},
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final heroTitle = tester.widget<Text>(find.text('Tools near you'));
+      expect(heroTitle.textAlign, TextAlign.start);
+      expect(find.text('Dec 6–8 · 3 days'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

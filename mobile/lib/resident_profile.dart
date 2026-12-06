@@ -397,24 +397,34 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                           children: [
                             Text(
                               displayName,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: theme.textTheme.titleLarge?.copyWith(
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
-                            if (_email != null && _email!.isNotEmpty)
+                            if (_email != null && _email!.isNotEmpty) ...[
+                              const SizedBox(height: 2),
                               Text(
                                 _email!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
                               ),
-                            if (memberLabel != null)
+                            ],
+                            if (memberLabel != null) ...[
+                              const SizedBox(height: 2),
                               Text(
                                 memberLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.labelSmall?.copyWith(
                                   color: colors.onSurfaceVariant,
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),

@@ -25,7 +25,14 @@ class ResidentSignIn extends StatelessWidget {
                     children: [
                       const ResidentBrandMark(),
                       const SizedBox(width: 10),
-                      Text('HULAM', style: text.titleLarge),
+                      Expanded(
+                        child: Text(
+                          'HULAM',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: text.titleLarge,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 20),

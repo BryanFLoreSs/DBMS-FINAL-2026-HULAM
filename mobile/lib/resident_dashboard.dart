@@ -142,11 +142,17 @@ class ResidentDashboardSummary extends StatelessWidget {
           builder: (context, constraints) {
             final stackHeader = textScale >= 1.35 || constraints.maxWidth < 340;
             final titleRow = Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  isOwner ? Icons.insights_outlined : Icons.dashboard_outlined,
-                  size: 18,
-                  color: colors.primary,
+                Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Icon(
+                    isOwner
+                        ? Icons.insights_outlined
+                        : Icons.dashboard_outlined,
+                    size: 18,
+                    color: colors.primary,
+                  ),
                 ),
                 const SizedBox(width: HulamSpace.xs + 2),
                 Expanded(

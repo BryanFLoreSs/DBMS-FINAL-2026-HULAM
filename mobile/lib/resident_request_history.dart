@@ -857,11 +857,15 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   ],
                   const SizedBox(height: HulamSpace.sm),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 16,
-                        color: colors.onSurfaceVariant,
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Icon(
+                          Icons.calendar_today_outlined,
+                          size: 16,
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                       const SizedBox(width: HulamSpace.sm),
                       Expanded(
@@ -1018,6 +1022,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 vertical: HulamSpace.sm + 2,
               ),
               child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
                     child: Text(
@@ -1028,10 +1033,14 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                       ),
                     ),
                   ),
-                  Icon(
-                    Icons.arrow_forward_rounded,
-                    size: 16,
-                    color: item.isOverdue ? dangerFg : colors.primary,
+                  const SizedBox(width: HulamSpace.sm),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      size: 16,
+                      color: item.isOverdue ? dangerFg : colors.primary,
+                    ),
                   ),
                 ],
               ),
