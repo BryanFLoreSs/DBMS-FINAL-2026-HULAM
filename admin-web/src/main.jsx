@@ -21,6 +21,7 @@ import {
   summarizeTransactionsLedger,
   validateEmail,
   validatePasswordReset,
+  validateResetCode,
 } from './admin_helpers.js';
 import './style.css';
 
@@ -88,32 +89,16 @@ function BrandMark({ size = 40 }) {
   );
 }
 
-const LOGIN_STEPS = ['Checking your details', 'Signing in securely', 'Checking administrator access'];
-
 function validateField(name, value) {
   if (name === 'email') return validateEmail(value);
   if (name === 'password' && !value) return 'Enter your password.';
   return '';
 }
 
-function StepProgress({ step, failed }) {
-  const done = step >= LOGIN_STEPS.length;
-  const current = LOGIN_STEPS[Math.min(step, LOGIN_STEPS.length - 1)];
-  const label = failed ? `Stopped at: ${current}` : done ? 'Done' : `${current} (step ${step + 1} of ${LOGIN_STEPS.length})`;
-  const value = done ? 1 : (step + 0.5) / LOGIN_STEPS.length;
-  return <div className={`steps${failed ? ' failed' : ''}`}>
-    <div className="track" role="progressbar" aria-label="Sign-in progress" aria-valuemin={0} aria-valuemax={100}
-      aria-valuenow={Math.round(value * 100)} aria-valuetext={label}>
-      <div className="fill" style={{ transform: `scaleX(${value})` }} />
-    </div>
-    <p className="step-label" role="status" key={label}>{label}</p>
-  </div>;
-}
-
 function PasswordInput({ label, name, autoComplete, value, onChange, onBlur, error, errorId, disabled }) {
   const [visible, setVisible] = useState(false);
   return (
-    <label>{label}
+    <label className="form-field">{label}
       <span className="password-field">
         <input
           name={name}
@@ -137,7 +122,9 @@ function PasswordInput({ label, name, autoComplete, value, onChange, onBlur, err
           {visible ? 'Hide' : 'Show'}
         </button>
       </span>
-      {error && <span className="field-error" id={errorId}>{error}</span>}
+      <span className="field-error-slot" id={errorId} role={error ? 'alert' : undefined}>
+        {error ? <span className="field-error">{error}</span> : null}
+      </span>
     </label>
   );
 }
@@ -146,17 +133,12 @@ function LoginForm({ client, onForgot }) {
   const [values, setValues] = useState({ email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [touched, setTouched] = useState({});
-  const [step, setStep] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [shake, setShake] = useState(0);
-  const busy = step !== null && !failed;
-  const emailValid = !validateField('email', values.email);
 
   function change(event) {
     const { name, value } = event.target;
     setValues(current => ({ ...current, [name]: value }));
-    // After a field has been left once, update its message as the user fixes it.
     if (touched[name]) setErrors(current => ({ ...current, [name]: validateField(name, value) }));
   }
 
@@ -173,36 +155,29 @@ function LoginForm({ client, onForgot }) {
     setTouched({ email: true, password: true });
     const firstInvalid = Object.keys(found).find(name => found[name]);
     if (firstInvalid) {
-      setShake(value => value + 1);
       event.currentTarget.elements[firstInvalid].focus();
       return;
     }
     setError('');
-    setFailed(false);
-    setStep(1);
+    setBusy(true);
     try {
       const result = await client.auth.signInWithPassword({ email: values.email.trim(), password: values.password });
       if (result.error) throw result.error;
-      setStep(2);
     } catch (problem) {
-      setFailed(true);
-      setShake(value => value + 1);
+      setBusy(false);
       setError(problem?.code === 'invalid_credentials' ? 'The email or password is incorrect.'
         : problem?.code === 'email_not_confirmed' ? 'Confirm your email before signing in.'
           : 'Could not sign in. Check your connection and try again.');
     }
   }
 
-  return <form className={`card${shake ? ` shake-${shake % 2}` : ''}`} onSubmit={submit} noValidate>
-    <label>Email
-      <span className="field">
-        <input name="email" type="email" autoComplete="username" value={values.email} onChange={change} onBlur={blur}
-          aria-invalid={Boolean(errors.email) || undefined} aria-describedby={errors.email ? 'email-error' : undefined} disabled={busy} />
-        {emailValid && <svg className="valid" width="20" height="20" viewBox="0 0 24 24" role="img" aria-label="Email looks valid">
-          <circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--surface)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        </svg>}
+  return <form className="card" onSubmit={submit} noValidate>
+    <label className="form-field">Email
+      <input name="email" type="email" autoComplete="username" value={values.email} onChange={change} onBlur={blur}
+        aria-invalid={Boolean(errors.email) || undefined} aria-describedby={errors.email ? 'email-error' : undefined} disabled={busy} />
+      <span className="field-error-slot" id="email-error" role={errors.email ? 'alert' : undefined}>
+        {errors.email ? <span className="field-error">{errors.email}</span> : null}
       </span>
-      {errors.email && <span className="field-error" id="email-error">{errors.email}</span>}
     </label>
     <PasswordInput
       label="Password"
@@ -216,17 +191,23 @@ function LoginForm({ client, onForgot }) {
       disabled={busy}
     />
     <button className="primary" disabled={busy}>{busy && <span className="spinner" aria-hidden="true" />}{busy ? 'Signing in…' : 'Sign in'}</button>
-    {step !== null && <StepProgress step={step} failed={failed} />}
-    {error && <p className="error" role="alert">{error}</p>}
     <button type="button" className="link" onClick={onForgot} disabled={busy}>Forgot password?</button>
+    {error && (
+      <div className="toast-stack" aria-live="assertive">
+        <StatusAlert kind="error" onDismiss={() => setError('')}>{error}</StatusAlert>
+      </div>
+    )}
   </form>;
 }
 
-function ResetRequestForm({ busy, onSubmit, onBack, messages }) {
+function ResetRequestForm({ busy, onSendCode, onVerifyCode, onBack, messages }) {
+  const [stage, setStage] = useState('email'); // 'email' | 'code'
   const [email, setEmail] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [code, setCode] = useState('');
+  const [codeError, setCodeError] = useState('');
 
-  function submit(event) {
+  async function submitEmail(event) {
     event.preventDefault();
     const err = validateEmail(email);
     setEmailError(err);
@@ -234,12 +215,91 @@ function ResetRequestForm({ busy, onSubmit, onBack, messages }) {
       event.currentTarget.elements.email.focus();
       return;
     }
-    onSubmit(email.trim());
+    const ok = await onSendCode(email.trim());
+    if (ok) {
+      setStage('code');
+      setCode('');
+      setCodeError('');
+    }
+  }
+
+  async function submitCode(event) {
+    event.preventDefault();
+    const err = validateResetCode(code);
+    setCodeError(err);
+    if (err) {
+      event.currentTarget.elements.code.focus();
+      return;
+    }
+    await onVerifyCode(email.trim(), code.trim());
+  }
+
+  if (stage === 'code') {
+    return (
+      <form className="card" onSubmit={submitCode} noValidate>
+        <p className="hint" style={{ marginTop: 0 }}>
+          Enter the verification code sent to <strong>{email.trim()}</strong>.
+        </p>
+        <label className="form-field">Verification code
+          <input
+            name="code"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="e.g. 123456"
+            value={code}
+            onChange={event => {
+              const next = event.target.value;
+              setCode(next);
+              if (codeError) setCodeError(validateResetCode(next));
+            }}
+            aria-invalid={Boolean(codeError) || undefined}
+            aria-describedby={codeError ? 'reset-code-error' : undefined}
+            disabled={busy}
+            autoFocus
+          />
+          <span className="field-error-slot" id="reset-code-error" role={codeError ? 'alert' : undefined}>
+            {codeError ? <span className="field-error">{codeError}</span> : null}
+          </span>
+        </label>
+        <button className="primary" disabled={busy}>
+          {busy && <span className="spinner" aria-hidden="true" />}
+          {busy ? 'Verifying…' : 'Verify code'}
+        </button>
+        {messages}
+        <div className="row" style={{ marginTop: 4 }}>
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => onSendCode(email.trim())}
+          >
+            Resend code
+          </button>
+          <button
+            type="button"
+            className="link"
+            disabled={busy}
+            onClick={() => {
+              setStage('email');
+              setCode('');
+              setCodeError('');
+            }}
+          >
+            Change email
+          </button>
+        </div>
+        <button type="button" className="link" onClick={onBack} disabled={busy}>Back to sign in</button>
+      </form>
+    );
   }
 
   return (
-    <form className="card" onSubmit={submit} noValidate>
-      <label>Email
+    <form className="card" onSubmit={submitEmail} noValidate>
+      <p className="hint" style={{ marginTop: 0 }}>
+        We&apos;ll send a verification code to your email. Once verified, you can set a new password.
+      </p>
+      <label className="form-field">Email
         <input
           name="email"
           type="email"
@@ -253,14 +313,33 @@ function ResetRequestForm({ busy, onSubmit, onBack, messages }) {
           aria-describedby={emailError ? 'reset-email-error' : undefined}
           disabled={busy}
         />
-        {emailError && <span className="field-error" id="reset-email-error">{emailError}</span>}
+        <span className="field-error-slot" id="reset-email-error" role={emailError ? 'alert' : undefined}>
+          {emailError ? <span className="field-error">{emailError}</span> : null}
+        </span>
       </label>
       <button className="primary" disabled={busy}>
         {busy && <span className="spinner" aria-hidden="true" />}
-        {busy ? 'Sending…' : 'Send reset link'}
+        {busy ? 'Sending…' : 'Send reset code'}
       </button>
       {messages}
-      <button type="button" className="link" onClick={onBack} disabled={busy}>Back to sign in</button>
+      <div className="row" style={{ marginTop: 4 }}>
+        <button type="button" className="link" onClick={onBack} disabled={busy}>Back to sign in</button>
+        <button
+          type="button"
+          className="link"
+          disabled={busy}
+          onClick={() => {
+            const err = validateEmail(email);
+            setEmailError(err);
+            if (!err) {
+              setStage('code');
+              setCodeError('');
+            }
+          }}
+        >
+          Already have a code?
+        </button>
+      </div>
     </form>
   );
 }
@@ -328,10 +407,90 @@ function UpdatePasswordForm({ busy, onSubmit, messages }) {
   );
 }
 
+function AnchoredPopover({ anchorRef, open, onClose, label, children }) {
+  const panelRef = useRef(null);
+  const [pos, setPos] = useState(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    function updatePosition() {
+      const anchor = anchorRef.current;
+      if (!anchor) return;
+      const rect = anchor.getBoundingClientRect();
+      const panelWidth = Math.min(300, window.innerWidth - 24);
+      const estimatedHeight = 160;
+      const openAbove =
+        window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight;
+      const left = Math.max(
+        12,
+        Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 12),
+      );
+      setPos({
+        left,
+        width: panelWidth,
+        top: openAbove ? undefined : rect.bottom + 8,
+        bottom: openAbove ? window.innerHeight - rect.top + 8 : undefined,
+      });
+    }
+
+    updatePosition();
+
+    function handlePointerDown(event) {
+      if (
+        panelRef.current?.contains(event.target) ||
+        anchorRef.current?.contains(event.target)
+      ) {
+        return;
+      }
+      onClose();
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        onClose();
+        anchorRef.current?.focus();
+      }
+    }
+
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open, anchorRef, onClose]);
+
+  if (!open || !pos) return null;
+
+  return (
+    <div
+      ref={panelRef}
+      className="action-popover"
+      role="dialog"
+      aria-label={label}
+      style={{
+        left: `${pos.left}px`,
+        width: `${pos.width}px`,
+        top: pos.top !== undefined ? `${pos.top}px` : undefined,
+        bottom: pos.bottom !== undefined ? `${pos.bottom}px` : undefined,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
 function ListingActions({ listing, review, onSubmit, busy }) {
   const [mode, setMode] = useState('idle');
   const [notes, setNotes] = useState('');
   const [noteError, setNoteError] = useState('');
+  const triggerRef = useRef(null);
   const errorId = `listing-note-error-${listing.listing_id}`;
 
   function reset() {
@@ -353,10 +512,12 @@ function ListingActions({ listing, review, onSubmit, busy }) {
     }
   }
 
-  if (mode === 'idle') {
-    if (review === 'pending') {
-      return (
-        <div className="table-actions">
+  const isOpen = mode !== 'idle';
+
+  return (
+    <div className="table-actions">
+      {review === 'pending' ? (
+        <>
           <button
             type="button"
             className="primary compact"
@@ -367,93 +528,100 @@ function ListingActions({ listing, review, onSubmit, busy }) {
             Approve
           </button>
           <button
+            ref={triggerRef}
             type="button"
             className="danger compact"
             disabled={busy}
+            aria-expanded={mode === 'reject'}
+            aria-haspopup="dialog"
             aria-label={`Reject ${listing.item_name}`}
-            onClick={() => { setMode('reject'); setNoteError(''); }}
+            onClick={() => {
+              if (mode === 'reject') reset();
+              else { setMode('reject'); setNoteError(''); }
+            }}
           >
             Reject
           </button>
-        </div>
-      );
-    }
-    return (
-      <div className="table-actions">
+        </>
+      ) : (
         <button
+          ref={triggerRef}
           type="button"
           className="quiet compact"
           disabled={busy}
+          aria-expanded={mode === 'change'}
+          aria-haspopup="dialog"
           aria-label={`Change review for ${listing.item_name}`}
-          onClick={() => { setMode('change'); setNoteError(''); }}
+          onClick={() => {
+            if (mode === 'change') reset();
+            else { setMode('change'); setNoteError(''); }
+          }}
         >
           Change
         </button>
-      </div>
-    );
-  }
-
-  return (
-    <form
-      className="inline-review"
-      onKeyDown={event => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          reset();
-        }
-      }}
-      onSubmit={event => {
-        event.preventDefault();
-        handleDecision('rejected');
-      }}
-    >
-      <input
-        type="text"
-        name="notes"
-        placeholder={mode === 'reject' ? 'Reason for rejection (required)' : 'Note (required to reject)'}
-        aria-label={`Review note for ${listing.item_name}`}
-        aria-invalid={Boolean(noteError) || undefined}
-        aria-describedby={noteError ? errorId : undefined}
-        value={notes}
-        onChange={event => {
-          setNotes(event.target.value);
-          if (noteError && event.target.value.trim()) setNoteError('');
-        }}
-        disabled={busy}
-        autoFocus
-      />
-      {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
-      <div className="table-actions">
-        {mode === 'change' && (
-          <button
-            type="button"
-            className="primary compact"
+      )}
+      <AnchoredPopover
+        anchorRef={triggerRef}
+        open={isOpen}
+        onClose={reset}
+        label={`Review ${listing.item_name}`}
+      >
+        <form
+          className="inline-review"
+          onSubmit={event => {
+            event.preventDefault();
+            handleDecision('rejected');
+          }}
+        >
+          <input
+            type="text"
+            name="notes"
+            placeholder={mode === 'reject' ? 'Reason for rejection (required)' : 'Note (required to reject)'}
+            aria-label={`Review note for ${listing.item_name}`}
+            aria-invalid={Boolean(noteError) || undefined}
+            aria-describedby={noteError ? errorId : undefined}
+            value={notes}
+            onChange={event => {
+              setNotes(event.target.value);
+              if (noteError && event.target.value.trim()) setNoteError('');
+            }}
             disabled={busy}
-            aria-label={`Approve ${listing.item_name}`}
-            onClick={() => handleDecision('approved')}
-          >
-            Approve
-          </button>
-        )}
-        <button
-          type="submit"
-          className="danger-solid compact"
-          disabled={busy}
-          aria-label={`Confirm reject ${listing.item_name}`}
-        >
-          {mode === 'reject' ? 'Confirm reject' : 'Reject'}
-        </button>
-        <button
-          type="button"
-          className="quiet compact"
-          disabled={busy}
-          aria-label={`Cancel review for ${listing.item_name}`}
-          onClick={reset}
-        >
-          Cancel
-        </button>
-      </div>
-    </form>
+            autoFocus
+          />
+          {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
+          <div className="table-actions">
+            {mode === 'change' && (
+              <button
+                type="button"
+                className="primary compact"
+                disabled={busy}
+                aria-label={`Approve ${listing.item_name}`}
+                onClick={() => handleDecision('approved')}
+              >
+                Approve
+              </button>
+            )}
+            <button
+              type="submit"
+              className="danger-solid compact"
+              disabled={busy}
+              aria-label={`Confirm reject ${listing.item_name}`}
+            >
+              {mode === 'reject' ? 'Confirm reject' : 'Reject'}
+            </button>
+            <button
+              type="button"
+              className="quiet compact"
+              disabled={busy}
+              aria-label={`Cancel review for ${listing.item_name}`}
+              onClick={reset}
+            >
+              Cancel
+            </button>
+          </div>
+        </form>
+      </AnchoredPopover>
+    </div>
   );
 }
 
@@ -461,6 +629,7 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
   const [rejecting, setRejecting] = useState(false);
   const [notes, setNotes] = useState('');
   const [noteError, setNoteError] = useState('');
+  const rejectTriggerRef = useRef(null);
 
   const isActive = account.account_status === 'active';
   const isWebAdminRow = account.account_role === 'web_admin';
@@ -490,57 +659,6 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
     }
   }
 
-  if (rejecting) {
-    return (
-      <form
-        className="inline-review"
-        onKeyDown={event => {
-          if (event.key === 'Escape') {
-            event.preventDefault();
-            reset();
-          }
-        }}
-        onSubmit={submitRejection}
-      >
-        <input
-          type="text"
-          name="verificationNotes"
-          placeholder="Reason for rejecting Barangay ID (required)"
-          aria-label={`Rejection reason for ${account.full_name}'s Barangay ID`}
-          aria-invalid={Boolean(noteError) || undefined}
-          aria-describedby={noteError ? errorId : undefined}
-          value={notes}
-          onChange={event => {
-            setNotes(event.target.value);
-            if (noteError && event.target.value.trim()) setNoteError('');
-          }}
-          disabled={busy}
-          autoFocus
-        />
-        {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
-        <div className="table-actions">
-          <button
-            type="submit"
-            className="danger-solid compact"
-            disabled={busy}
-            aria-label={`Confirm reject Barangay ID for ${account.full_name}`}
-          >
-            Confirm reject
-          </button>
-          <button
-            type="button"
-            className="quiet compact"
-            disabled={busy}
-            aria-label={`Cancel rejecting Barangay ID for ${account.full_name}`}
-            onClick={reset}
-          >
-            Cancel
-          </button>
-        </div>
-      </form>
-    );
-  }
-
   return (
     <div className="table-actions">
       {vStatus !== 'verified' && (
@@ -555,15 +673,67 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
         </button>
       )}
       {vStatus === 'pending' && (
-        <button
-          type="button"
-          disabled={busy}
-          className="compact danger"
-          aria-label={`Reject Barangay ID for ${account.full_name}`}
-          onClick={() => { setRejecting(true); setNoteError(''); }}
-        >
-          Reject ID
-        </button>
+        <>
+          <button
+            ref={rejectTriggerRef}
+            type="button"
+            disabled={busy}
+            className="compact danger"
+            aria-expanded={rejecting}
+            aria-haspopup="dialog"
+            aria-label={`Reject Barangay ID for ${account.full_name}`}
+            onClick={() => {
+              if (rejecting) reset();
+              else { setRejecting(true); setNoteError(''); }
+            }}
+          >
+            Reject ID
+          </button>
+          <AnchoredPopover
+            anchorRef={rejectTriggerRef}
+            open={rejecting}
+            onClose={reset}
+            label={`Reject Barangay ID for ${account.full_name}`}
+          >
+            <form className="inline-review" onSubmit={submitRejection}>
+              <input
+                type="text"
+                name="verificationNotes"
+                placeholder="Reason for rejecting Barangay ID (required)"
+                aria-label={`Rejection reason for ${account.full_name}'s Barangay ID`}
+                aria-invalid={Boolean(noteError) || undefined}
+                aria-describedby={noteError ? errorId : undefined}
+                value={notes}
+                onChange={event => {
+                  setNotes(event.target.value);
+                  if (noteError && event.target.value.trim()) setNoteError('');
+                }}
+                disabled={busy}
+                autoFocus
+              />
+              {noteError && <span className="field-error" id={errorId}>{noteError}</span>}
+              <div className="table-actions">
+                <button
+                  type="submit"
+                  className="danger-solid compact"
+                  disabled={busy}
+                  aria-label={`Confirm reject Barangay ID for ${account.full_name}`}
+                >
+                  Confirm reject
+                </button>
+                <button
+                  type="button"
+                  className="quiet compact"
+                  disabled={busy}
+                  aria-label={`Cancel rejecting Barangay ID for ${account.full_name}`}
+                  onClick={reset}
+                >
+                  Cancel
+                </button>
+              </div>
+            </form>
+          </AnchoredPopover>
+        </>
       )}
       {!isWebAdminRow && (
         <button
@@ -595,107 +765,6 @@ function AccountActions({ account, busy, onVerifyId, onRejectId, onToggleStatus,
       >
         Delete
       </button>
-    </div>
-  );
-}
-
-function ResidentIdPreview({ client, account, refreshKey, disabled }) {
-  const [open, setOpen] = useState(false);
-  const [signedUrl, setSignedUrl] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [broken, setBroken] = useState(false);
-  const [retryCount, setRetryCount] = useState(0);
-  const previewId = `resident-id-preview-${account.user_id}`;
-
-  useEffect(() => {
-    setSignedUrl('');
-    setBroken(false);
-    setFailed(false);
-  }, [account.id_document_path, refreshKey]);
-
-  useEffect(() => {
-    if (!open || !account.id_document_path) return;
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setFailed(false);
-      setBroken(false);
-      try {
-        const { data, error: signError } = await client.storage
-          .from('resident-ids')
-          .createSignedUrl(account.id_document_path, 600);
-        if (signError || !data?.signedUrl) throw signError || new Error('Missing URL');
-        if (active) setSignedUrl(data.signedUrl);
-      } catch {
-        if (active) setFailed(true);
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    load();
-    return () => { active = false; };
-  }, [client, open, account.id_document_path, retryCount, refreshKey]);
-
-  return (
-    <div className="id-preview-wrap">
-      <button
-        type="button"
-        className="compact quiet"
-        disabled={disabled}
-        aria-expanded={open}
-        aria-controls={previewId}
-        aria-label={`${open ? 'Hide' : 'View'} Barangay ID for ${account.full_name}`}
-        onClick={() => setOpen(current => !current)}
-      >
-        {open ? 'Hide ID' : 'View ID'}
-      </button>
-      {open && (
-        <div id={previewId} className="id-preview-card">
-          {loading && <p className="muted photo-note" role="status">Loading ID photo…</p>}
-          {!loading && failed && (
-            <div className="photo-error">
-              <p className="muted photo-note">Could not load Barangay ID photo.</p>
-              <button
-                type="button"
-                className="compact quiet"
-                onClick={() => setRetryCount(value => value + 1)}
-              >
-                Retry
-              </button>
-            </div>
-          )}
-          {!loading && !failed && signedUrl && (
-            <>
-              {broken ? (
-                <p className="muted photo-note">Preview unavailable in this browser.</p>
-              ) : (
-                <a
-                  className="id-preview-link"
-                  href={signedUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  aria-label={`Open full Barangay ID image for ${account.full_name}`}
-                >
-                  <img
-                    src={signedUrl}
-                    alt={`Barangay ID for ${account.full_name}`}
-                    onError={() => setBroken(true)}
-                  />
-                </a>
-              )}
-              <a
-                className="id-open-link"
-                href={signedUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Open full image
-              </a>
-            </>
-          )}
-        </div>
-      )}
     </div>
   );
 }
@@ -1074,9 +1143,9 @@ function ResidentIdPreviewModal({ preview, busy, onRetry, onClose, onVerify, onR
   );
 }
 
-function StatusAlert({ kind, children }) {
+function StatusAlert({ kind, onDismiss, children }) {
   return (
-    <p className={kind} role={kind === 'error' ? 'alert' : 'status'}>
+    <div className={kind} role={kind === 'error' ? 'alert' : 'status'}>
       {kind === 'error' ? (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <circle cx="12" cy="12" r="10" /><path d="M12 8v4" /><path d="M12 16h.01" />
@@ -1086,8 +1155,18 @@ function StatusAlert({ kind, children }) {
           <circle cx="12" cy="12" r="10" /><path d="m9 12 2 2 4-4" />
         </svg>
       )}
-      <span>{children}</span>
-    </p>
+      <span className="toast-text">{children}</span>
+      {onDismiss && (
+        <button
+          type="button"
+          className="toast-dismiss"
+          aria-label="Dismiss notification"
+          onClick={onDismiss}
+        >
+          ×
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1176,7 +1255,7 @@ function App() {
         }, () => {});
     } else {
       query = client.from('equipment_transactions')
-        .select('transaction_id, transaction_status, deposit_confirmed_at, return_due_at, released_at, returned_at, agreed_rental_fee, service_fee, payment_method, payment_status, paid_at, equipment_requests(requested_start_date, requested_end_date, request_type, requester:user_accounts(full_name), equipment_listings(item_name, owner:user_accounts(full_name)))')
+        .select('transaction_id, transaction_status, deposit_confirmed_at, return_due_at, released_at, returned_at, agreed_rental_fee, deposit_amount, service_fee, payment_method, payment_status, paid_at, equipment_requests(requested_start_date, requested_end_date, request_type, requester:user_accounts(full_name), equipment_listings(item_name, owner:user_accounts(full_name)))')
         .order('transaction_id', { ascending: false })
         .range(0, BATCH_SIZE - 1);
       client.rpc('admin_service_fee_summary').then(({ data }) => {
@@ -1227,9 +1306,31 @@ function App() {
   }
 
   async function sendReset(email) {
-    await perform(() => client.auth.resetPasswordForEmail(email, {
+    return perform(() => client.auth.resetPasswordForEmail(email, {
       redirectTo: new URL(window.location.pathname, window.location.origin).href,
-    }), 'If the email matches an account, check your inbox for a reset link.');
+    }), 'If the email matches an account, check your inbox for a verification code.');
+  }
+
+  async function verifyResetCode(email, code) {
+    setRecovering(true);
+    const ok = await perform(async () => {
+      const result = await client.auth.verifyOtp({
+        email,
+        token: code,
+        type: 'recovery',
+      });
+      if (result.error) {
+        setRecovering(false);
+        return result;
+      }
+      if (result.data?.session) {
+        setSession(result.data.session);
+      }
+      setChecking(false);
+      return result;
+    }, 'Code verified. Choose your new password.');
+    if (!ok) setRecovering(false);
+    return ok;
   }
 
   async function savePassword(password) {
@@ -1260,9 +1361,9 @@ function App() {
   function deleteAccount(account) {
     setConfirmDialog({
       title: `Delete ${account.full_name}?`,
-      description: `This permanently deletes ${account.full_name}${account.email ? ` (${account.email})` : ''} from HULAM and Supabase Auth. Only accounts with no listings or booking history can be deleted.`,
+      message: `This permanently deletes ${account.full_name}${account.email ? ` (${account.email})` : ''} from HULAM and Supabase Auth. Only accounts with no listings or booking history can be deleted.`,
       confirmLabel: 'Delete permanently',
-      danger: true,
+      tone: 'danger',
       onConfirm: async () => {
         const ok = await perform(
           () => client.rpc('admin_delete_resident_account', { target_user_id: account.user_id }),
@@ -1286,11 +1387,30 @@ function App() {
     });
   }
 
-  function verifyResidentId(account) {
-    if (!window.confirm(`Verify ${account.full_name} as a Barangay 10 resident?`)) {
-      return;
+  async function loadResidentIdPreview(account) {
+    if (!account?.id_document_path) return;
+    setIdPreview({ account, url: '', loading: true, error: '' });
+    try {
+      const { data, error: signError } = await client.storage
+        .from('resident-ids')
+        .createSignedUrl(account.id_document_path, 600);
+      if (signError || !data?.signedUrl) throw signError || new Error('Missing URL');
+      setIdPreview(current =>
+        current?.account?.user_id === account.user_id
+          ? { account, url: data.signedUrl, loading: false, error: '' }
+          : current,
+      );
+    } catch {
+      setIdPreview(current =>
+        current?.account?.user_id === account.user_id
+          ? { account, url: '', loading: false, error: 'Could not load Barangay ID photo.' }
+          : current,
+      );
     }
-    perform(() => client.rpc('review_resident_verification', {
+  }
+
+  function verifyResidentIdDirect(account) {
+    return perform(() => client.rpc('review_resident_verification', {
       target_user_id: account.user_id,
       decision: 'verified',
       notes: null,
@@ -1326,10 +1446,12 @@ function App() {
     }), `${listing.item_name} ${outcome === 'approved' ? 'approved and published' : 'rejected'}.`);
   }
 
-  const messages = <>
-    {notice && <StatusAlert kind="flash">{notice}</StatusAlert>}
-    {error && <StatusAlert kind="error">{error}</StatusAlert>}
-  </>;
+  const messages = (notice || error) ? (
+    <div className="toast-stack" aria-live="polite">
+      {notice && <StatusAlert kind="flash" onDismiss={() => setNotice('')}>{notice}</StatusAlert>}
+      {error && <StatusAlert kind="error" onDismiss={() => setError('')}>{error}</StatusAlert>}
+    </div>
+  ) : null;
 
   if (!client) return <main className="login"><BrandMark /><h1>HULAM administration</h1><p>Configure the Supabase URL and publishable key to start the dashboard.</p></main>;
 
@@ -1344,7 +1466,8 @@ function App() {
     <BrandMark /><h1>Reset your password</h1>
     <ResetRequestForm
       busy={busy}
-      onSubmit={sendReset}
+      onSendCode={sendReset}
+      onVerifyCode={verifyResetCode}
       onBack={() => { setRequestReset(false); setError(''); setNotice(''); }}
       messages={messages}
     />
@@ -1687,12 +1810,17 @@ function App() {
                     <div className="cell-stack">
                       <div><Badge value={vBadge} /></div>
                       {row.id_document_path && (
-                        <ResidentIdPreview
-                          client={client}
-                          account={row}
-                          refreshKey={refresh}
-                          disabled={busy}
-                        />
+                        <div>
+                          <button
+                            type="button"
+                            className="compact quiet"
+                            disabled={busy}
+                            aria-label={`View Barangay ID for ${row.full_name}`}
+                            onClick={() => loadResidentIdPreview(row)}
+                          >
+                            View ID
+                          </button>
+                        </div>
                       )}
                       {row.verification_notes && <span className="muted">Note: {row.verification_notes}</span>}
                     </div>
@@ -1797,6 +1925,7 @@ function App() {
                   <td data-label="Equipment">
                     <div className="cell-title">{listing.item_name || 'Equipment'}</div>
                     <div className="cell-sub">{request.request_type === 'rent' ? 'Rental' : 'Borrowing'}</div>
+                    {row.deposit_amount != null && <div className="cell-sub">Deposit: {peso.format(row.deposit_amount)} (GCash)</div>}
                     {row.agreed_rental_fee != null && <div className="fee">Rent {peso.format(row.agreed_rental_fee)}</div>}
                     {serviceFee > 0 && <div className="cell-sub">Maintainer fee: {peso.format(serviceFee)} (5%, min ₱10)</div>}
                   </td>

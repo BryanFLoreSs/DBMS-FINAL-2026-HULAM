@@ -406,3 +406,10 @@ export function buildAccountConfirmConfig(kind, account) {
     tone: 'primary',
   };
 }
+
+export function validateResetCode(value) {
+  const code = String(value ?? '').trim();
+  if (!code) return 'Enter the verification code from your email.';
+  if (!/^[0-9]{6,8}$/.test(code)) return 'Enter the 6 to 8 digit code from your email.';
+  return '';
+}

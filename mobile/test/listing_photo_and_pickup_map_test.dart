@@ -24,18 +24,21 @@ Future<SupabaseClient> _mockClient(WidgetTester tester) async =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('compressListingPhotoBytes validates size limit and formats bytes', () async {
-    final small = Uint8List.fromList(List<int>.filled(2048, 42));
-    final compressed = await compressListingPhotoBytes(small);
-    expect(compressed.bytes.length, lessThanOrEqualTo(kMaxListingPhotoBytes));
-    expect(compressed.formattedSize, '2 KB');
+  test(
+    'compressListingPhotoBytes validates size limit and formats bytes',
+    () async {
+      final small = Uint8List.fromList(List<int>.filled(2048, 42));
+      final compressed = await compressListingPhotoBytes(small);
+      expect(compressed.bytes.length, lessThanOrEqualTo(kMaxListingPhotoBytes));
+      expect(compressed.formattedSize, '2 KB');
 
-    final oversized = Uint8List(kMaxListingPhotoBytes + 1);
-    expect(
-      () => compressListingPhotoBytes(oversized),
-      throwsA(isA<Exception>()),
-    );
-  });
+      final oversized = Uint8List(kMaxListingPhotoBytes + 1);
+      expect(
+        () => compressListingPhotoBytes(oversized),
+        throwsA(isA<Exception>()),
+      );
+    },
+  );
 
   test('PickupCoordinates.fromRow parses valid coordinates and rejects incomplete pairs', () {
     final coords = PickupCoordinates.fromRow({
@@ -77,20 +80,23 @@ void main() {
     expect(step.icon, Icons.turn_right_rounded);
   });
 
-  test('saveUsualPickupPin and loadUsualPickupPin persist usual spot', () async {
-    SharedPreferences.setMockInitialValues({});
-    expect(await loadUsualPickupPin(), isNull);
+  test(
+    'saveUsualPickupPin and loadUsualPickupPin persist usual spot',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      expect(await loadUsualPickupPin(), isNull);
 
-    await saveUsualPickupPin(
-      const PickupCoordinates(lat: 10.6742, lng: 122.9482),
-      label: 'San Juan Street, Bacolod',
-    );
-    final loaded = await loadUsualPickupPin();
-    expect(loaded, isNotNull);
-    expect(loaded!.coordinates.lat, 10.6742);
-    expect(loaded.coordinates.lng, 122.9482);
-    expect(loaded.suggestedAddress, 'San Juan Street, Bacolod');
-  });
+      await saveUsualPickupPin(
+        const PickupCoordinates(lat: 10.6742, lng: 122.9482),
+        label: 'San Juan Street, Bacolod',
+      );
+      final loaded = await loadUsualPickupPin();
+      expect(loaded, isNotNull);
+      expect(loaded!.coordinates.lat, 10.6742);
+      expect(loaded.coordinates.lng, 122.9482);
+      expect(loaded.suggestedAddress, 'San Juan Street, Bacolod');
+    },
+  );
 
   testWidgets('CreateBorrowListing requires a photo and shows map pin picker', (
     tester,
@@ -162,10 +168,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(
-        find.text('Show directions to pickup (Live GPS)'),
-        findsNothing,
-      );
+      expect(find.text('Show directions to pickup (Live GPS)'), findsNothing);
 
       final approvedPass = HandoverPassData.fromRow({
         'request_id': 42,
@@ -200,10 +203,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(
-        find.text('Show directions to pickup (Live GPS)'),
-        findsOneWidget,
-      );
+      expect(find.text('Show directions to pickup (Live GPS)'), findsOneWidget);
     },
   );
 }

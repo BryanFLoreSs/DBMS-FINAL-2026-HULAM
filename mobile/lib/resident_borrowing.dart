@@ -136,8 +136,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _photoError =
-              'Could not process that photo. Try another JPG, PNG, or WebP image.',
+          () => _photoError = 'Could not process that photo. Try another JPG, PNG, or WebP image.',
         );
       }
     } finally {
@@ -169,8 +168,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
         if (mounted) {
           setState(() {
             _saving = false;
-            _photoError =
-                'Photo upload still failed. Check your connection and tap Retry photo upload.';
+            _photoError = 'Photo upload still failed. Check your connection and tap Retry photo upload.';
           });
         }
       }
@@ -180,7 +178,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     final formValid = _form.currentState!.validate();
     if (widget.requirePhoto && _selectedPhotos.isEmpty) {
       setState(() {
-        _photoError = 'Add at least one photo of your equipment before listing.';
+        _photoError =
+            'Add at least one photo of your equipment before listing.';
       });
       return;
     }
@@ -219,8 +218,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
             setState(() {
               _saving = false;
               _pendingUploadListingId = listingId;
-              _photoError =
-                  'Listing created, but photo upload failed. Tap Retry photo upload below.';
+              _photoError = 'Listing created, but photo upload failed. Tap Retry photo upload below.';
             });
           }
           return;
@@ -414,9 +412,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                                                   top: 4,
                                                   child: Material(
                                                     color: Colors.black
-                                                        .withValues(
-                                                          alpha: 0.6,
-                                                        ),
+                                                        .withValues(alpha: 0.6),
                                                     shape: const CircleBorder(),
                                                     child: InkWell(
                                                       customBorder:
@@ -424,10 +420,11 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                                                       onTap: _saving
                                                           ? null
                                                           : () => setState(
-                                                              () => _selectedPhotos
-                                                                  .removeAt(
-                                                                    index,
-                                                                  ),
+                                                              () =>
+                                                                  _selectedPhotos
+                                                                      .removeAt(
+                                                                        index,
+                                                                      ),
                                                             ),
                                                       child: const Padding(
                                                         padding: EdgeInsets.all(
@@ -452,8 +449,10 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                                             overflow: TextOverflow.ellipsis,
                                             style: theme.textTheme.bodySmall
                                                 ?.copyWith(
-                                                  color: status.foreground[
-                                                      HulamTone.success],
+                                                  color:
+                                                      status
+                                                          .foreground[HulamTone
+                                                          .success],
                                                   fontWeight: FontWeight.w600,
                                                 ),
                                           ),
@@ -1936,8 +1935,15 @@ class _ProductPageState extends State<_ProductPage> {
                                     spacing: HulamSpace.sm,
                                     runSpacing: HulamSpace.xs,
                                     children: [
-                                      const HulamStatusChip(
-                                        label: 'Verified Barangay 10 owner',
+                                      HulamStatusChip(
+                                        label:
+                                            ((widget.listing['owner_name']
+                                                        as String?)
+                                                    ?.trim()
+                                                    .isNotEmpty ??
+                                                false)
+                                            ? '${(widget.listing['owner_name'] as String).trim()} · Verified owner'
+                                            : 'Verified Barangay 10 owner',
                                         tone: HulamTone.success,
                                         icon: Icons.verified_user_outlined,
                                       ),
@@ -2245,7 +2251,12 @@ class _ProductPageState extends State<_ProductPage> {
                                 Flexible(
                                   child: Text(
                                     _rent
-                                        ? 'No charge today · Pay deposit & rental via PayMongo GCash after approval'
+                                        ? switch (widget
+                                              .listing['deposit_amount']) {
+                                            final num dep =>
+                                              'No charge today · +₱${dep.toStringAsFixed(dep % 1 == 0 ? 0 : 2)} refundable deposit & 5% fee via PayMongo GCash after approval',
+                                            _ => 'No charge today · Pay deposit & rental via PayMongo GCash after approval',
+                                          }
                                         : 'Free to request · Owner confirms first · Refundable GCash deposit after approval',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       color: colors.onSurfaceVariant,

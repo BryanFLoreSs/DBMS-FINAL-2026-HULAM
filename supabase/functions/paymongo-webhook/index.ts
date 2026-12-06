@@ -55,7 +55,12 @@ Deno.serve(async (req: Request) => {
     return new Response('Invalid signature', { status: 401 });
   }
 
-  const payload = JSON.parse(rawBody);
+  let payload: Record<string, any>;
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return new Response('Invalid JSON body', { status: 400 });
+  }
   const eventId = payload?.data?.id as string | undefined;
   const eventType = payload?.data?.attributes?.type as string | undefined;
   const resource = payload?.data?.attributes?.data;
@@ -97,16 +102,23 @@ Deno.serve(async (req: Request) => {
       headers: { 'Content-Type': 'application/json' },
     });
   }
+  if (insertEventError) {
+    return new Response('Failed to record payment event', { status: 500 });
+  }
 
   if (eventType === 'checkout_session.payment.paid' && resolvedTxId) {
     const now = new Date().toISOString();
-    const { data: existing } = await admin
+    const { data: existing, error: readError } = await admin
       .from('equipment_transactions')
       .select('deposit_confirmed_at')
       .eq('transaction_id', resolvedTxId)
       .maybeSingle();
 
-    await admin
+    if (readError) {
+      return new Response('Failed to load transaction', { status: 500 });
+    }
+
+    const { error: updateError } = await admin
       .from('equipment_transactions')
       .update({
         payment_status: 'paid',
@@ -114,6 +126,10 @@ Deno.serve(async (req: Request) => {
         deposit_confirmed_at: existing?.deposit_confirmed_at || now,
       })
       .eq('transaction_id', resolvedTxId);
+
+    if (updateError) {
+      return new Response('Failed to update transaction payment status', { status: 500 });
+    }
   }
 
   return new Response(JSON.stringify({ ok: true }), {

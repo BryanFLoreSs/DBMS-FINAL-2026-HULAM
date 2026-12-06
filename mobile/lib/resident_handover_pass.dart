@@ -147,8 +147,8 @@ class HandoverPassData {
 
   PickupCoordinates? get pickupCoordinates =>
       pickupLat != null && pickupLng != null
-          ? PickupCoordinates(lat: pickupLat!, lng: pickupLng!)
-          : null;
+      ? PickupCoordinates(lat: pickupLat!, lng: pickupLng!)
+      : null;
   final num? agreedRentalFee;
   final num? depositAmount;
   final num? serviceFee;
@@ -978,8 +978,8 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                 ),
                                 child: data.isOwner
                                     ? OutlinedButton.icon(
-                                        onPressed: () =>
-                                            Navigator.of(context).push(
+                                        onPressed: () => Navigator.of(context)
+                                            .push(
                                               MaterialPageRoute(
                                                 builder: (_) =>
                                                     PickupDirectionsScreen(
@@ -1005,42 +1005,36 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                           final nav = Navigator.of(context);
                                           nav.push(
                                             MaterialPageRoute(
-                                              builder: (_) =>
-                                                  PickupDirectionsScreen(
-                                                    pickup: coords,
-                                                    itemTitle:
-                                                        data.displayTitle,
-                                                    pickupLandmark:
-                                                        data.pickupLocation,
-                                                    onMessageOwner: () => nav.push(
-                                                      MaterialPageRoute(
-                                                        builder: (_) =>
-                                                            BookingChatScreen(
-                                                              client:
-                                                                  widget.client,
-                                                              requestId:
-                                                                  data.requestId,
-                                                              listingId:
-                                                                  data.listingId,
-                                                              itemTitle: data
-                                                                  .displayTitle,
-                                                              bookingStatus:
-                                                                  data.isOverdue
-                                                                  ? 'Overdue'
-                                                                  : data.statusLabel,
-                                                              offerSummary:
-                                                                  data.formattedAgreedFee !=
-                                                                      null
-                                                                  ? '${data.offerType} · ${data.formattedAgreedFee}'
-                                                                  : data.offerType,
-                                                              counterpartName: data
-                                                                  .counterpartName,
-                                                              pickupLocation: data
-                                                                  .pickupLocation,
-                                                            ),
-                                                      ),
+                                              builder: (_) => PickupDirectionsScreen(
+                                                pickup: coords,
+                                                itemTitle: data.displayTitle,
+                                                pickupLandmark:
+                                                    data.pickupLocation,
+                                                onMessageOwner: () => nav.push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) => BookingChatScreen(
+                                                      client: widget.client,
+                                                      requestId: data.requestId,
+                                                      listingId: data.listingId,
+                                                      itemTitle:
+                                                          data.displayTitle,
+                                                      bookingStatus:
+                                                          data.isOverdue
+                                                          ? 'Overdue'
+                                                          : data.statusLabel,
+                                                      offerSummary:
+                                                          data.formattedAgreedFee !=
+                                                              null
+                                                          ? '${data.offerType} · ${data.formattedAgreedFee}'
+                                                          : data.offerType,
+                                                      counterpartName:
+                                                          data.counterpartName,
+                                                      pickupLocation:
+                                                          data.pickupLocation,
                                                     ),
                                                   ),
+                                                ),
+                                              ),
                                             ),
                                           );
                                         },

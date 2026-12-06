@@ -848,12 +848,12 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
             ),
             // Quick-reply chips for 1-tap pickup/return coordination
             SizedBox(
-              height: 40,
+              height: 52,
               child: ListView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
                   horizontal: HulamSpace.md,
-                  vertical: 4,
+                  vertical: 2,
                 ),
                 children: [
                   for (final reply in const [
@@ -866,7 +866,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                       padding: const EdgeInsets.only(right: HulamSpace.xs),
                       child: ActionChip(
                         label: Text(reply),
-                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.padded,
                         onPressed: _sending ? null : () => _sendText(reply),
                       ),
                     ),

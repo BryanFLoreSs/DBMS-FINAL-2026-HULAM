@@ -266,8 +266,7 @@ class _ListingPhotosState extends State<ListingPhotos> {
     } catch (_) {
       if (mounted) {
         setState(
-          () => _error =
-              'Could not upload photo. Choose a JPG, PNG or WebP image and retry.',
+          () => _error = 'Could not upload photo. Choose a JPG, PNG or WebP image and retry.',
         );
       }
     } finally {

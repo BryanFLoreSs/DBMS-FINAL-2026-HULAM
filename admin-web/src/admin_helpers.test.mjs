@@ -22,6 +22,7 @@ import {
   summarizeTransactionsLedger,
   validateEmail,
   validatePasswordReset,
+  validateResetCode,
 } from './admin_helpers.js';
 
 test('RBAC role predicates distinguish System Admin, Web Admin, and Resident', () => {
@@ -347,4 +348,13 @@ test('normalizeAdminPrefs validates persisted section and filters including appr
     accountFilter: 'all',
     txFilter: 'all',
   });
+});
+
+
+test('validateResetCode requires a 6 to 8 digit verification code', () => {
+  assert.notEqual(validateResetCode(''), '');
+  assert.notEqual(validateResetCode('12345'), '');
+  assert.notEqual(validateResetCode('abc123'), '');
+  assert.equal(validateResetCode('123456'), '');
+  assert.equal(validateResetCode(' 12345678 '), '');
 });

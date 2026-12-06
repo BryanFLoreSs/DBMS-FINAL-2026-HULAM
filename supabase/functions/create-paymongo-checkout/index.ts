@@ -196,7 +196,7 @@ Deno.serve(async (req: Request) => {
     return json(502, { error: 'PayMongo returned an incomplete checkout session' });
   }
 
-  await admin
+  const { error: updateError } = await admin
     .from('equipment_transactions')
     .update({
       payment_method: 'paymongo',
@@ -205,6 +205,10 @@ Deno.serve(async (req: Request) => {
       paymongo_checkout_url: checkoutUrl,
     })
     .eq('transaction_id', tx.transaction_id);
+
+  if (updateError) {
+    return json(500, { error: 'Failed to save checkout session reference' });
+  }
 
   return json(200, {
     checkout_id: checkoutId,
