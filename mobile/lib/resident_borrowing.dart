@@ -935,6 +935,33 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         : '${fmt(_dates.start)} – ${fmt(_dates.end)}';
   }
 
+  String _bannerDateLabel() {
+    const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    final start = _dates.start;
+    final end = _dates.end;
+    if (DateUtils.isSameDay(start, end)) {
+      return '${weekdays[start.weekday - 1]}, ${months[start.month - 1]} ${start.day}';
+    }
+    if (start.month == end.month && start.year == end.year) {
+      return '${months[start.month - 1]} ${start.day}–${end.day}';
+    }
+    return '${months[start.month - 1]} ${start.day} – ${months[end.month - 1]} ${end.day}';
+  }
+
   void _showHowItWorks() {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
@@ -1149,10 +1176,10 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                 sliver: SliverToBoxAdapter(
                   child: HulamAvailabilityBanner(
                     headline: _mode == 'borrow'
-                        ? 'Free neighborhood borrowing'
+                        ? 'Free local borrowing'
                         : 'Daily equipment rentals',
                     detail:
-                        '${_dateLabel(context)} · $_days ${_days == 1 ? 'day' : 'days'}',
+                        '${_bannerDateLabel()} · $_days ${_days == 1 ? 'day' : 'days'}',
                     ctaLabel: 'Change dates',
                     onTapCta: _chooseDates,
                   ),

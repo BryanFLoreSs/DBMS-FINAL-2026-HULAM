@@ -810,10 +810,13 @@ class HulamAvailabilityBanner extends StatelessWidget {
     final stack = textScale >= 1.35;
 
     final copy = Column(
+      mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
           headline,
+          maxLines: stack ? 2 : 1,
+          overflow: TextOverflow.ellipsis,
           style: theme.textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -822,6 +825,8 @@ class HulamAvailabilityBanner extends StatelessWidget {
           const SizedBox(height: 2),
           Text(
             detail,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
               color: colors.onSurfaceVariant,
             ),
@@ -871,12 +876,15 @@ class HulamAvailabilityBanner extends StatelessWidget {
                   cta,
                 ],
               )
-            : Row(
-                children: [
-                  Expanded(child: copy),
-                  const SizedBox(width: HulamSpace.sm),
-                  cta,
-                ],
+            : ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(
+                  children: [
+                    Expanded(child: copy),
+                    const SizedBox(width: HulamSpace.sm),
+                    cta,
+                  ],
+                ),
               ),
       ),
     );
