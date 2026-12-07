@@ -259,21 +259,35 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
     final colors = theme.colorScheme;
     final statusColors = HulamStatusColors.of(context);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final verified = widget.verificationStatus == 'verified';
     final rejected =
-        widget.verificationStatus == 'rejected' && !_uploadedThisSession;
+        !verified &&
+        widget.verificationStatus == 'rejected' &&
+        !_uploadedThisSession;
     final rejectionNotes = widget.verificationNotes?.trim();
 
     final statusChip = HulamStatusChip(
-      label: rejected
+      label: verified
+          ? 'ID Verified'
+          : rejected
           ? 'Not verified · Rejected'
           : (_hasUploaded ? 'Not verified · Pending review' : 'Not verified'),
-      tone: rejected ? HulamTone.danger : HulamTone.attention,
+      tone: verified
+          ? HulamTone.success
+          : rejected
+          ? HulamTone.danger
+          : HulamTone.attention,
     );
 
     final titleBlock = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Verify Barangay 10 Residency', style: theme.textTheme.titleLarge),
+        Text(
+          verified
+              ? 'Barangay 10 Residency Verified'
+              : 'Verify Barangay 10 Residency',
+          style: theme.textTheme.titleLarge,
+        ),
         const SizedBox(height: 4),
         statusChip,
       ],
@@ -330,7 +344,9 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                         ),
                       const SizedBox(height: HulamSpace.lg),
                       Text(
-                        'Upload a clear photo of your Barangay 10 ID or a valid government ID showing your Barangay 10 address to unlock borrowing and listing equipment.',
+                        verified
+                            ? 'Your Barangay 10 residency is verified. You can borrow, rent, and list equipment with neighbors.'
+                            : 'Upload a clear photo of your Barangay 10 ID or a valid government ID showing your Barangay 10 address to unlock borrowing and listing equipment.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: colors.onSurfaceVariant,
                         ),
@@ -362,49 +378,59 @@ class _BarangayIdUploadScreenState extends State<BarangayIdUploadScreen> {
                         ),
                       ],
                       const SizedBox(height: HulamSpace.xl),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: FilledButton.icon(
-                          onPressed: _uploading
-                              ? null
-                              : () => _pickAndUpload(ImageSource.camera),
-                          icon: _uploading
-                              ? const SizedBox.square(
-                                  dimension: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.photo_camera_outlined),
-                          label: Text(
-                            _uploading
-                                ? 'Uploading ID…'
-                                : (_hasUploaded
-                                      ? 'Retake Barangay ID photo'
-                                      : 'Take Barangay ID photo'),
+                      if (verified)
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: FilledButton(
+                            onPressed: () => Navigator.pop(context, false),
+                            child: const Text('Back to HULAM'),
+                          ),
+                        )
+                      else ...[
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 48),
+                          child: FilledButton.icon(
+                            onPressed: _uploading
+                                ? null
+                                : () => _pickAndUpload(ImageSource.camera),
+                            icon: _uploading
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.photo_camera_outlined),
+                            label: Text(
+                              _uploading
+                                  ? 'Uploading ID…'
+                                  : (_hasUploaded
+                                        ? 'Retake Barangay ID photo'
+                                        : 'Take Barangay ID photo'),
+                            ),
                           ),
                         ),
-                      ),
-                      const SizedBox(height: HulamSpace.sm),
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 48),
-                        child: OutlinedButton.icon(
-                          onPressed: _uploading
-                              ? null
-                              : () => _pickAndUpload(ImageSource.gallery),
-                          icon: const Icon(Icons.photo_library_outlined),
-                          label: const Text('Choose ID from gallery'),
-                        ),
-                      ),
-                      if (_uploadedThisSession && !_uploading) ...[
                         const SizedBox(height: HulamSpace.sm),
                         ConstrainedBox(
                           constraints: const BoxConstraints(minHeight: 48),
-                          child: TextButton(
-                            onPressed: () => Navigator.pop(context, true),
-                            child: const Text('Back to HULAM'),
+                          child: OutlinedButton.icon(
+                            onPressed: _uploading
+                                ? null
+                                : () => _pickAndUpload(ImageSource.gallery),
+                            icon: const Icon(Icons.photo_library_outlined),
+                            label: const Text('Choose ID from gallery'),
                           ),
                         ),
+                        if (_uploadedThisSession && !_uploading) ...[
+                          const SizedBox(height: HulamSpace.sm),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: TextButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Back to HULAM'),
+                            ),
+                          ),
+                        ],
                       ],
                     ],
                   ),

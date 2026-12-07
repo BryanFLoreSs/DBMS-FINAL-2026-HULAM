@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_handover_pass.dart';
+import 'package:hulam/hulam_floating_nav_bar.dart';
 import 'package:hulam/resident_owner_listings.dart';
 import 'package:hulam/resident_request_history.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -95,12 +96,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('Inbox'),
-        ),
-      );
+      await tester.tap(find.text('Lending').first);
       await tester.pumpAndSettle();
 
       expect(requestsUri, isNotNull);
@@ -108,7 +104,7 @@ void main() {
         requestsUri!.queryParameters,
         containsPair('requester_id', 'neq.42'),
       );
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(HulamFloatingNavBar), findsOneWidget);
       expect(find.text('Incoming requests'), findsOneWidget);
       expect(find.text('Cordless drill'), findsOneWidget);
       expect(find.text('Folding table'), findsOneWidget);
@@ -301,9 +297,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Lending').first);
+    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(HulamFloatingNavBar),
         matching: find.text('My listings'),
       ),
     );

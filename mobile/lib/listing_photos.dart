@@ -193,6 +193,107 @@ Future<String?> loadListingCoverPhotoUrl(
   return null;
 }
 
+class _CoverUrlCacheEntry {
+  const _CoverUrlCacheEntry(this.url, this.expiresAt);
+  final String? url;
+  final DateTime expiresAt;
+}
+
+/// Compact rounded equipment thumbnail with in-memory signed-URL caching and
+/// a crisp sage-tinted tool icon placeholder when no photo is uploaded.
+class HulamListingThumbnail extends StatefulWidget {
+  const HulamListingThumbnail({
+    super.key,
+    required this.client,
+    required this.listingId,
+    this.size = 56,
+  });
+
+  final SupabaseClient client;
+  final int? listingId;
+  final double size;
+
+  @override
+  State<HulamListingThumbnail> createState() => _HulamListingThumbnailState();
+}
+
+class _HulamListingThumbnailState extends State<HulamListingThumbnail> {
+  static final Map<int, _CoverUrlCacheEntry> _cache = {};
+  String? _url;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(covariant HulamListingThumbnail oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.listingId != widget.listingId) {
+      _url = null;
+      _resolve();
+    }
+  }
+
+  Future<void> _resolve() async {
+    final id = widget.listingId;
+    if (id == null) return;
+    final cached = _cache[id];
+    if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
+      if (mounted) setState(() => _url = cached.url);
+      return;
+    }
+    final url = await loadListingCoverPhotoUrl(widget.client, id);
+    _cache[id] = _CoverUrlCacheEntry(
+      url,
+      DateTime.now().add(const Duration(minutes: 45)),
+    );
+    if (mounted && widget.listingId == id) {
+      setState(() => _url = url);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = colors.brightness == Brightness.dark;
+    final placeholderBg = isDark
+        ? colors.surfaceContainerHigh
+        : colors.primaryContainer.withValues(alpha: 0.45);
+
+    Widget placeholder() => Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: BoxDecoration(
+        color: placeholderBg,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      alignment: Alignment.center,
+      child: Icon(
+        Icons.handyman_outlined,
+        size: widget.size * 0.44,
+        color: colors.primary.withValues(alpha: 0.75),
+      ),
+    );
+
+    if (_url case final url? when url.isNotEmpty) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        child: Image.network(
+          url,
+          width: widget.size,
+          height: widget.size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => placeholder(),
+        ),
+      );
+    }
+    return placeholder();
+  }
+}
+
 class ListingPhotos extends StatefulWidget {
   const ListingPhotos({
     super.key,
@@ -445,7 +546,8 @@ class _ListingPhotosState extends State<ListingPhotos> {
               widget.editable
                   ? const LinearProgressIndicator()
                   : const SizedBox.shrink()
-            else if (photos!.isEmpty)
+            else if (photos!.isEmpty ||
+                (!widget.editable && photos.length <= 1))
               if (!widget.editable)
                 const SizedBox.shrink()
               else

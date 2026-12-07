@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'hulam_splash.dart';
+import 'hulam_theme_reveal.dart';
 import 'resident_auth.dart';
 import 'resident_sign_in.dart';
 import 'resident_theme.dart';
@@ -85,15 +86,17 @@ class HulamApp extends StatelessWidget {
               sessionError: snapshot.hasError,
             ),
           );
-    return ValueListenableBuilder<ThemeMode>(
-      valueListenable: hulamThemeMode,
-      builder: (context, mode, _) => MaterialApp(
-        title: 'HULAM',
-        debugShowCheckedModeBanner: false,
-        themeMode: mode,
-        theme: residentTheme(),
-        darkTheme: residentDarkTheme(),
-        home: showSplash ? HulamSplashOverlay(child: home) : home,
+    return HulamThemeRevealHost(
+      child: ValueListenableBuilder<ThemeMode>(
+        valueListenable: hulamThemeMode,
+        builder: (context, mode, _) => MaterialApp(
+          title: 'HULAM',
+          debugShowCheckedModeBanner: false,
+          themeMode: mode,
+          theme: residentTheme(),
+          darkTheme: residentDarkTheme(),
+          home: showSplash ? HulamSplashOverlay(child: home) : home,
+        ),
       ),
     );
   }

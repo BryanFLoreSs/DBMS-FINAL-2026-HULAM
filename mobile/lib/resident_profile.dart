@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'hulam_theme_reveal.dart';
+import 'resident_achievements.dart';
 import 'resident_app_bar.dart';
+import 'resident_borrower_indicators.dart';
+import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
@@ -44,8 +49,11 @@ class ResidentProfileTab extends StatefulWidget {
 
 class _ResidentProfileTabState extends State<ResidentProfileTab> {
   bool _loading = true;
+  bool _uploadingAvatar = false;
   String? _loadError;
+  int? _userId;
   String? _fullName;
+  String? _avatarPath;
   String? _email;
   String? _registeredAt;
   int _listingsCount = 0;
@@ -74,11 +82,20 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
       _loadError = null;
     });
     try {
-      final profile = await widget.client
-          .from('user_accounts')
-          .select('user_id, full_name')
-          .eq('auth_user_id', widget.authUserId)
-          .maybeSingle();
+      Map<String, dynamic>? profile;
+      try {
+        profile = await widget.client
+            .from('user_accounts')
+            .select('user_id, full_name, avatar_path')
+            .eq('auth_user_id', widget.authUserId)
+            .maybeSingle();
+      } catch (_) {
+        profile = await widget.client
+            .from('user_accounts')
+            .select('user_id, full_name')
+            .eq('auth_user_id', widget.authUserId)
+            .maybeSingle();
+      }
 
       final userId = profile?['user_id'] as int?;
       var listingsCount = 0;
@@ -127,7 +144,9 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
       if (!mounted) return;
       final authUser = widget.client.auth.currentUser;
       setState(() {
+        _userId = userId;
         _fullName = (profile?['full_name'] as String?)?.trim();
+        _avatarPath = (profile?['avatar_path'] as String?)?.trim();
         _email = authUser?.email;
         _registeredAt = authUser?.createdAt;
         _listingsCount = listingsCount;
@@ -148,24 +167,128 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
     }
   }
 
+  Future<void> _showAvatarPickerSheet() async {
+    final userId = _userId;
+    if (userId == null || _uploadingAvatar) return;
+    final hasPhoto = _avatarPath != null && _avatarPath!.isNotEmpty;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            HulamSpace.lg,
+            0,
+            HulamSpace.lg,
+            HulamSpace.lg,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Profile photo',
+                style: Theme.of(sheetContext).textTheme.titleMedium
+                    ?.copyWith(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: HulamSpace.xs),
+              Text(
+                'Shown to neighbors when you apply to borrow or appear on a lender\'s schedule.',
+                style: Theme.of(sheetContext).textTheme.bodySmall?.copyWith(
+                  color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: HulamSpace.sm),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('Take photo'),
+                onTap: () => Navigator.pop(sheetContext, 'camera'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Choose from gallery'),
+                onTap: () => Navigator.pop(sheetContext, 'gallery'),
+              ),
+              if (hasPhoto)
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline,
+                    color: HulamStatusColors.of(sheetContext)
+                        .foreground[HulamTone.danger],
+                  ),
+                  title: Text(
+                    'Remove photo',
+                    style: TextStyle(
+                      color: HulamStatusColors.of(sheetContext)
+                          .foreground[HulamTone.danger],
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, 'remove'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+
+    setState(() => _uploadingAvatar = true);
+    try {
+      if (choice == 'remove') {
+        final previous = _avatarPath;
+        await widget.client.rpc(
+          'update_my_avatar_path',
+          params: {'new_avatar_path': null},
+        );
+        ProfileAvatarUrlCache.invalidate(previous);
+        if (previous != null && previous.isNotEmpty) {
+          try {
+            await widget.client.storage.from(kProfileAvatarsBucket).remove([
+              previous,
+            ]);
+          } catch (_) {}
+        }
+        if (!mounted) return;
+        setState(() {
+          _avatarPath = null;
+          _uploadingAvatar = false;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Profile photo removed.')));
+        return;
+      }
+
+      final newPath = await pickAndUploadProfileAvatar(
+        client: widget.client,
+        userId: userId,
+        source: choice == 'camera' ? ImageSource.camera : ImageSource.gallery,
+        previousPath: _avatarPath,
+      );
+      if (!mounted) return;
+      setState(() {
+        if (newPath != null) _avatarPath = newPath;
+        _uploadingAvatar = false;
+      });
+      if (newPath != null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Profile photo updated.')));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update profile photo. Please try again.'),
+        ),
+      );
+    }
+  }
+
   Future<void> _refreshAll() async {
     widget.onRefreshVerification?.call();
     await _load();
-  }
-
-  static String _initials(String name) {
-    final parts = name
-        .trim()
-        .split(RegExp(r'\s+'))
-        .where((p) => p.isNotEmpty)
-        .toList();
-    if (parts.isEmpty) return 'H';
-    if (parts.length == 1) {
-      return parts.first
-          .substring(0, parts.first.length >= 2 ? 2 : 1)
-          .toUpperCase();
-    }
-    return '${parts.first[0]}${parts.last[0]}'.toUpperCase();
   }
 
   static String? _memberSince(String? iso) {
@@ -240,8 +363,8 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                           )
                         : null,
                     onTap: () {
-                      setHulamThemeMode(mode);
                       Navigator.pop(sheetContext);
+                      HulamThemeRevealHost.switchTheme(this.context, mode);
                     },
                   ),
               ],
@@ -275,9 +398,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                 header: true,
                 child: Text(
                   'Barangay 10 Borrowing Rules',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: theme.textTheme.titleLarge,
                 ),
               ),
               const SizedBox(height: HulamSpace.sm),
@@ -333,306 +454,364 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
         ? HulamTone.danger
         : HulamTone.attention;
 
-    return Scaffold(
-      appBar: ResidentAppBar(
-        title: 'Profile',
-        titleWidget: Row(
-          children: [
-            const ResidentBrandMark(size: 28),
-            const SizedBox(width: HulamSpace.sm),
-            Expanded(
-              child: Text(
-                'Profile',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleLarge,
-              ),
-            ),
-          ],
-        ),
-        actions: widget.appBarActions,
-      ),
-      body: RefreshIndicator(
-        onRefresh: _refreshAll,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(
-            HulamSpace.md,
-            HulamSpace.md,
-            HulamSpace.md,
-            96,
-          ),
-          children: [
-            // Identity & Trust Hero Card
-            Container(
-              padding: const EdgeInsets.all(HulamSpace.lg),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(HulamRadius.lg),
-                border: Border.all(
-                  color: colors.outlineVariant.withValues(alpha: 0.7),
+    return Stack(
+      children: [
+        Scaffold(
+          appBar: ResidentAppBar(
+            title: 'Profile',
+            titleWidget: Row(
+              children: [
+                const ResidentBrandMark(size: 28),
+                const SizedBox(width: HulamSpace.sm),
+                Expanded(
+                  child: Text(
+                    'Profile',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.titleLarge,
+                  ),
                 ),
+              ],
+            ),
+            actions: [...widget.appBarActions, const SizedBox(width: 48)],
+          ),
+          body: RefreshIndicator(
+            onRefresh: _refreshAll,
+            child: ListView(
+              padding: EdgeInsets.fromLTRB(
+                HulamSpace.lg,
+                HulamSpace.md,
+                HulamSpace.lg,
+                HulamFloatingNavBar.scrollClearance(context),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
+              children: [
+                // Identity & Trust Hero Card
+                Container(
+                  padding: const EdgeInsets.all(HulamSpace.lg),
+                  decoration: BoxDecoration(
+                    color: colors.surface,
+                    borderRadius: BorderRadius.circular(HulamRadius.lg),
+                    border: Border.all(
+                      color: colors.outlineVariant.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ExcludeSemantics(
-                        child: CircleAvatar(
-                          radius: 28,
-                          backgroundColor: colors.primaryContainer,
-                          foregroundColor: colors.onPrimaryContainer,
-                          child: Text(
-                            _initials(displayName),
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w800,
+                      Row(
+                        children: [
+                          Semantics(
+                            button: true,
+                            label: 'Change profile photo',
+                            child: InkWell(
+                              onTap: _uploadingAvatar
+                                  ? null
+                                  : _showAvatarPickerSheet,
+                              borderRadius: BorderRadius.circular(32),
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  BorrowerAvatar(
+                                    name: displayName,
+                                    client: widget.client,
+                                    avatarPath: _avatarPath,
+                                    size: 56,
+                                    borderColor: colors.primary.withValues(
+                                      alpha: 0.45,
+                                    ),
+                                    borderWidth: 2,
+                                  ),
+                                  Positioned(
+                                    right: -2,
+                                    bottom: -2,
+                                    child: Container(
+                                      width: 22,
+                                      height: 22,
+                                      decoration: BoxDecoration(
+                                        color: colors.primary,
+                                        shape: BoxShape.circle,
+                                        border: Border.all(
+                                          color: colors.surface,
+                                          width: 2,
+                                        ),
+                                      ),
+                                      child: _uploadingAvatar
+                                          ? Padding(
+                                              padding: const EdgeInsets.all(4),
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: colors.onPrimary,
+                                              ),
+                                            )
+                                          : Icon(
+                                              Icons.camera_alt_rounded,
+                                              size: 12,
+                                              color: colors.onPrimary,
+                                            ),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: HulamSpace.md),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              displayName,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleLarge?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
+                          const SizedBox(width: HulamSpace.md),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  displayName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                if (_email != null && _email!.isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _email!,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                                if (memberLabel != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    memberLabel,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ],
+                              ],
                             ),
-                            if (_email != null && _email!.isNotEmpty) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                _email!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                            if (memberLabel != null) ...[
-                              const SizedBox(height: 2),
-                              Text(
-                                memberLabel,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: HulamSpace.md),
-                  Row(
-                    children: [
-                      HulamStatusChip(label: idLabel, tone: idTone),
-                      const SizedBox(width: HulamSpace.sm),
-                      Expanded(
-                        child: Semantics(
-                          label:
-                              _borrowerAvgRating != null &&
-                                  _borrowerRatingCount > 0
-                              ? 'Barangay 10, borrower rating ${_borrowerAvgRating!.toStringAsFixed(1)} out of 5 from $_borrowerRatingCount ${_borrowerRatingCount == 1 ? 'review' : 'reviews'}'
-                              : 'Barangay 10',
-                          excludeSemantics: true,
-                          child: Text(
-                            [
-                              'Barangay 10',
-                              if (_borrowerAvgRating != null &&
-                                  _borrowerRatingCount > 0)
-                                '★ ${_borrowerAvgRating!.toStringAsFixed(1)} ($_borrowerRatingCount)',
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                      const SizedBox(height: HulamSpace.md),
+                      Wrap(
+                        spacing: HulamSpace.sm,
+                        runSpacing: HulamSpace.xs,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          HulamStatusChip(label: idLabel, tone: idTone),
+                          BorrowerTrustBadge(
+                            summary: BorrowerTrustSummary(
+                              averageRating: _borrowerAvgRating?.toDouble(),
+                              ratingCount: _borrowerRatingCount,
+                              completedReturnsCount: _completedCount,
+                            ),
+                          ),
+                          Text(
+                            'Barangay 10',
                             style: theme.textTheme.labelMedium?.copyWith(
                               color: colors.onSurfaceVariant,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ],
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: HulamSpace.md),
+                ),
+                const SizedBox(height: HulamSpace.md),
 
-            if (_loadError case final error?) ...[
-              HulamErrorBanner(message: error),
-              const SizedBox(height: HulamSpace.xs),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: _loading ? null : _load,
-                  icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Retry'),
-                ),
-              ),
-              const SizedBox(height: HulamSpace.sm),
-            ],
-
-            // Dual-role activity summary bar
-            HulamMetricRow(
-              items: [
-                HulamMetricItem(
-                  label: 'Listings',
-                  value: _loading || _loadError != null
-                      ? '–'
-                      : '$_listingsCount',
-                  valueColor: colors.primary,
-                  onTap: () => widget.onNavigateTab(3),
-                ),
-                HulamMetricItem(
-                  label: 'Requests',
-                  value: _loading || _loadError != null
-                      ? '–'
-                      : '$_requestsCount',
-                  valueColor: colors.primary,
-                  onTap: () => widget.onNavigateTab(1),
-                ),
-                HulamMetricItem(
-                  label: 'Completed',
-                  value: _loading || _loadError != null
-                      ? '–'
-                      : '$_completedCount',
-                  valueColor: colors.primary,
-                  onTap: () => widget.onNavigateTab(1),
-                ),
-              ],
-            ),
-            const SizedBox(height: HulamSpace.lg),
-
-            // Verification & Trust section
-            _SectionLabel(label: 'Identity & Trust'),
-            const SizedBox(height: HulamSpace.xs),
-            _GroupedCard(
-              children: [
-                ListTile(
-                  leading: Icon(
-                    isVerified ? Icons.verified_user : Icons.badge_outlined,
-                    color: statusColors.foreground[idTone],
-                  ),
-                  title: const Text('Valid ID verification'),
-                  subtitle: Text(
-                    isVerified
-                        ? 'Verified resident · Ready to borrow and list'
-                        : isRejected && widget.verificationNotes != null
-                        ? 'Rejected: ${widget.verificationNotes}'
-                        : widget.hasIdDocument
-                        ? 'Uploaded · Waiting for admin review'
-                        : 'Upload any valid ID photo (low MB)',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: widget.onOpenVerification,
-                ),
-              ],
-            ),
-            const SizedBox(height: HulamSpace.md),
-
-            // Shortcuts section
-            _SectionLabel(label: 'Your Activity'),
-            const SizedBox(height: HulamSpace.xs),
-            _GroupedCard(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.handyman_outlined),
-                  title: const Text('My equipment listings'),
-                  subtitle: const Text(
-                    'Manage rates, photos, and blocked dates',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => widget.onNavigateTab(3),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.inbox_outlined),
-                  title: const Text('Owner inbox'),
-                  subtitle: const Text('Approve requests and track handovers'),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => widget.onNavigateTab(2),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.receipt_long_outlined),
-                  title: const Text('Borrowing & rental history'),
-                  subtitle: const Text(
-                    'Track bookings, GCash deposits, and returns',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => widget.onNavigateTab(1),
-                ),
-              ],
-            ),
-            const SizedBox(height: HulamSpace.md),
-
-            // Community & Account section
-            _SectionLabel(label: 'Community & Account'),
-            const SizedBox(height: HulamSpace.xs),
-            _GroupedCard(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.gavel_outlined),
-                  title: const Text('Barangay 10 borrowing rules'),
-                  subtitle: const Text(
-                    'Deadlines, service fees, and mediation',
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: _showRulesSheet,
-                ),
-                const Divider(height: 1),
-                ValueListenableBuilder<ThemeMode>(
-                  valueListenable: hulamThemeMode,
-                  builder: (context, mode, _) {
-                    final label = switch (mode) {
-                      ThemeMode.light => 'Light mode',
-                      ThemeMode.dark => 'Dark mode',
-                      ThemeMode.system => 'Match device',
-                    };
-                    return ListTile(
-                      leading: Icon(
-                        mode == ThemeMode.dark
-                            ? Icons.dark_mode_outlined
-                            : mode == ThemeMode.light
-                            ? Icons.light_mode_outlined
-                            : Icons.brightness_auto_outlined,
-                      ),
-                      title: const Text('Appearance'),
-                      subtitle: Text(label),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: _showThemeSheet,
-                    );
-                  },
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  enabled: !widget.signingOut,
-                  leading: Icon(
-                    Icons.logout,
-                    color: statusColors.foreground[HulamTone.danger],
-                  ),
-                  title: Text(
-                    widget.signingOut ? 'Signing out…' : 'Sign out',
-                    style: TextStyle(
-                      color: statusColors.foreground[HulamTone.danger],
-                      fontWeight: FontWeight.w600,
+                if (_loadError case final error?) ...[
+                  HulamErrorBanner(message: error),
+                  const SizedBox(height: HulamSpace.xs),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: _loading ? null : _load,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      label: const Text('Retry'),
                     ),
                   ),
-                  onTap: widget.signingOut ? null : widget.onSignOut,
+                  const SizedBox(height: HulamSpace.sm),
+                ],
+
+                // Dual-role activity summary bar
+                HulamMetricRow(
+                  items: [
+                    HulamMetricItem(
+                      label: 'Listings',
+                      value: _loading || _loadError != null
+                          ? '–'
+                          : '$_listingsCount',
+                      valueColor: colors.primary,
+                      onTap: () => widget.onNavigateTab(3),
+                    ),
+                    HulamMetricItem(
+                      label: 'Requests',
+                      value: _loading || _loadError != null
+                          ? '–'
+                          : '$_requestsCount',
+                      valueColor: colors.primary,
+                      onTap: () => widget.onNavigateTab(1),
+                    ),
+                    HulamMetricItem(
+                      label: 'Completed',
+                      value: _loading || _loadError != null
+                          ? '–'
+                          : '$_completedCount',
+                      valueColor: colors.primary,
+                      onTap: () => widget.onNavigateTab(1),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: HulamSpace.lg),
+
+                // Gamified Neighbor Journey & Achievement Badges
+                const _SectionLabel(label: 'Neighbor Journey'),
+                const SizedBox(height: HulamSpace.xs),
+                HulamNeighborJourneyCard(
+                  progress: NeighborProgress.compute(
+                    isVerified: isVerified,
+                    listingsCount: _listingsCount,
+                    requestsCount: _requestsCount,
+                    completedCount: _completedCount,
+                    averageRating: _borrowerAvgRating?.toDouble(),
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.lg),
+
+                // Verification & Trust section
+                _SectionLabel(label: 'Identity & Trust'),
+                const SizedBox(height: HulamSpace.xs),
+                _GroupedCard(
+                  children: [
+                    ListTile(
+                      leading: Icon(
+                        isVerified ? Icons.verified_user : Icons.badge_outlined,
+                        color: statusColors.foreground[idTone],
+                      ),
+                      title: const Text('Valid ID verification'),
+                      subtitle: Text(
+                        isVerified
+                            ? 'Verified resident · Ready to borrow and list'
+                            : isRejected && widget.verificationNotes != null
+                            ? 'Rejected: ${widget.verificationNotes}'
+                            : widget.hasIdDocument
+                            ? 'Uploaded · Waiting for admin review'
+                            : 'Upload any valid ID photo (low MB)',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: widget.onOpenVerification,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: HulamSpace.md),
+
+                // Shortcuts section
+                _SectionLabel(label: 'Your Activity'),
+                const SizedBox(height: HulamSpace.xs),
+                _GroupedCard(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.handyman_outlined),
+                      title: const Text('My equipment listings'),
+                      subtitle: const Text(
+                        'Manage rates, photos, and blocked dates',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => widget.onNavigateTab(3),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.inbox_outlined),
+                      title: const Text('Owner inbox'),
+                      subtitle: const Text(
+                        'Approve requests and track handovers',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => widget.onNavigateTab(2),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.receipt_long_outlined),
+                      title: const Text('Borrowing & rental history'),
+                      subtitle: const Text(
+                        'Track bookings, GCash deposits, and returns',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => widget.onNavigateTab(1),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: HulamSpace.md),
+
+                // Community & Account section
+                _SectionLabel(label: 'Community & Account'),
+                const SizedBox(height: HulamSpace.xs),
+                _GroupedCard(
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.gavel_outlined),
+                      title: const Text('Barangay 10 borrowing rules'),
+                      subtitle: const Text(
+                        'Deadlines, service fees, and mediation',
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: _showRulesSheet,
+                    ),
+                    const Divider(height: 1),
+                    ValueListenableBuilder<ThemeMode>(
+                      valueListenable: hulamThemeMode,
+                      builder: (context, mode, _) {
+                        final label = switch (mode) {
+                          ThemeMode.light => 'Light mode',
+                          ThemeMode.dark => 'Dark mode',
+                          ThemeMode.system => 'Match device',
+                        };
+                        return ListTile(
+                          leading: Icon(
+                            mode == ThemeMode.dark
+                                ? Icons.dark_mode_outlined
+                                : mode == ThemeMode.light
+                                ? Icons.light_mode_outlined
+                                : Icons.brightness_auto_outlined,
+                          ),
+                          title: const Text('Appearance'),
+                          subtitle: Text(label),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: _showThemeSheet,
+                        );
+                      },
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      enabled: !widget.signingOut,
+                      leading: Icon(
+                        Icons.logout,
+                        color: statusColors.foreground[HulamTone.danger],
+                      ),
+                      title: Text(
+                        widget.signingOut ? 'Signing out…' : 'Sign out',
+                        style: TextStyle(
+                          color: statusColors.foreground[HulamTone.danger],
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onTap: widget.signingOut ? null : widget.onSignOut,
+                    ),
+                  ],
                 ),
               ],
             ),
-          ],
+          ),
         ),
-      ),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top,
+          right: HulamSpace.sm,
+          child: const HulamPullCordSwitch(restLength: 16),
+        ),
+      ],
     );
   }
 }
@@ -672,8 +851,8 @@ class _GroupedCard extends StatelessWidget {
     return Material(
       color: colors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(HulamRadius.md),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7)),
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(mainAxisSize: MainAxisSize.min, children: children),

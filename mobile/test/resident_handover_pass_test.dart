@@ -578,7 +578,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('★ 4.8 (5)'), findsOneWidget);
+      expect(find.text('4.8 (5) · Trusted'), findsOneWidget);
       await tester.scrollUntilVisible(find.text('Submit borrower rating'), 200);
       await tester.pumpAndSettle();
 

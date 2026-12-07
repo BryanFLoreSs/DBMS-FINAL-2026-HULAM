@@ -58,12 +58,14 @@ abstract final class HulamSpace {
   static const xxl = 32.0;
 }
 
-/// Corner radius scale — disciplined, hardware-native geometry.
+/// Corner radius scale — uniform concentric geometry across every screen.
+/// Top-level cards, buttons, and inputs use [lg] (16); nested inner containers
+/// use [md] (12); small icon badges use [sm] (8); sheets use [xl] (24).
 abstract final class HulamRadius {
   static const sm = 8.0;
-  static const md = 10.0;
-  static const lg = 14.0;
-  static const xl = 20.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
   static const pill = 999.0;
 }
 
@@ -161,18 +163,18 @@ class HulamStatusColors extends ThemeExtension<HulamStatusColors> {
 
   static const dark = HulamStatusColors(
     foreground: {
-      HulamTone.neutral: Color(0xffc0cdc5),
+      HulamTone.neutral: Color(0xffd4d4dc),
       HulamTone.success: Color(0xff8ee0ae),
       HulamTone.attention: Color(0xfff7c97e),
       HulamTone.danger: Color(0xfff5b1a4),
       HulamTone.info: Color(0xffa3caf2),
     },
     background: {
-      HulamTone.neutral: Color(0xff232e28),
-      HulamTone.success: Color(0xff153825),
-      HulamTone.attention: Color(0xff3b290b),
-      HulamTone.danger: Color(0xff4a1c15),
-      HulamTone.info: Color(0xff142c44),
+      HulamTone.neutral: Color(0xff25252c),
+      HulamTone.success: Color(0xff143324),
+      HulamTone.attention: Color(0xff36270e),
+      HulamTone.danger: Color(0xff421c17),
+      HulamTone.info: Color(0xff16293d),
     },
   );
 
@@ -242,34 +244,34 @@ const _lightScheme = ColorScheme(
 
 const _darkScheme = ColorScheme(
   brightness: Brightness.dark,
-  primary: Color(0xff86cfa6),
-  onPrimary: Color(0xff062517),
-  primaryContainer: Color(0xff1b382b),
-  onPrimaryContainer: Color(0xffd3f0df),
-  secondary: Color(0xffb1c9ba),
-  onSecondary: Color(0xff182c22),
-  secondaryContainer: Color(0xff23332b),
-  onSecondaryContainer: Color(0xffdde9e1),
+  primary: hulamEmeraldDark,
+  onPrimary: Color(0xff052e1e),
+  primaryContainer: Color(0xff163329),
+  onPrimaryContainer: Color(0xffd1fae5),
+  secondary: Color(0xffb4b4be),
+  onSecondary: Color(0xff18181c),
+  secondaryContainer: Color(0xff25252c),
+  onSecondaryContainer: Color(0xffe4e4ea),
   tertiary: hulamAccentDark,
   onTertiary: Color(0xff3b1a07),
-  tertiaryContainer: Color(0xff3b2214),
+  tertiaryContainer: Color(0xff362216),
   onTertiaryContainer: Color(0xfffde6d6),
   error: Color(0xfff5b1a4),
   onError: Color(0xff4a1c15),
-  errorContainer: Color(0xff4a1c15),
+  errorContainer: Color(0xff421c17),
   onErrorContainer: Color(0xfffbdcd5),
-  surface: Color(0xff131d19),
-  onSurface: Color(0xffe8efea),
-  onSurfaceVariant: Color(0xff9eb0a5),
-  surfaceContainerLowest: Color(0xff080d0b),
-  surfaceContainerLow: Color(0xff0b120f),
-  surfaceContainer: Color(0xff1a2621),
-  surfaceContainerHigh: Color(0xff202e28),
-  surfaceContainerHighest: Color(0xff283730),
-  outline: Color(0xff687c71),
-  outlineVariant: Color(0xff25332c),
-  inverseSurface: Color(0xffe8efea),
-  onInverseSurface: Color(0xff131d19),
+  surface: Color(0xff18181c),
+  onSurface: Color(0xfff4f4f6),
+  onSurfaceVariant: Color(0xffa1a1aa),
+  surfaceContainerLowest: Color(0xff09090b),
+  surfaceContainerLow: Color(0xff0e0e11),
+  surfaceContainer: Color(0xff1e1e23),
+  surfaceContainerHigh: Color(0xff26262c),
+  surfaceContainerHighest: Color(0xff2f2f37),
+  outline: Color(0xff52525b),
+  outlineVariant: Color(0xff2a2a32),
+  inverseSurface: Color(0xfff4f4f6),
+  onInverseSurface: Color(0xff121215),
   inversePrimary: forest,
   shadow: Colors.black,
   scrim: Colors.black,
@@ -286,11 +288,11 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
   final canvas = colors.surfaceContainerLow;
   final baseLabel = base.textTheme.labelLarge ?? const TextStyle();
   final controlShape = RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(HulamRadius.md),
+    borderRadius: BorderRadius.circular(HulamRadius.lg),
   );
   OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
       OutlineInputBorder(
-        borderRadius: BorderRadius.circular(HulamRadius.md),
+        borderRadius: BorderRadius.circular(HulamRadius.lg),
         borderSide: BorderSide(color: color, width: width),
       );
   const buttonSize = Size(64, 48);
@@ -341,17 +343,17 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
           ),
           bodyLarge: (base.textTheme.bodyLarge ?? const TextStyle()).copyWith(
             fontSize: 14,
-            height: 1.55,
+            height: 1.42,
             fontWeight: FontWeight.w400,
           ),
           bodyMedium: (base.textTheme.bodyMedium ?? const TextStyle()).copyWith(
             fontSize: 13,
-            height: 1.5,
+            height: 1.42,
             fontWeight: FontWeight.w400,
           ),
           bodySmall: (base.textTheme.bodySmall ?? const TextStyle()).copyWith(
             fontSize: 11.5,
-            height: 1.45,
+            height: 1.38,
             fontWeight: FontWeight.w400,
           ),
           labelLarge: (base.textTheme.labelLarge ?? const TextStyle()).copyWith(
@@ -396,12 +398,27 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.85)),
       ),
     ),
-    listTileTheme: const ListTileThemeData(
-      contentPadding: EdgeInsets.symmetric(
+    listTileTheme: ListTileThemeData(
+      contentPadding: const EdgeInsets.symmetric(
         horizontal: HulamSpace.lg,
         vertical: HulamSpace.xs,
       ),
       minVerticalPadding: HulamSpace.md,
+      titleTextStyle: (base.textTheme.titleMedium ?? const TextStyle())
+          .copyWith(
+            fontSize: 14.5,
+            height: 1.32,
+            letterSpacing: -0.1,
+            fontWeight: FontWeight.w600,
+            color: ink,
+          ),
+      subtitleTextStyle: (base.textTheme.bodySmall ?? const TextStyle())
+          .copyWith(
+            fontSize: 12.5,
+            height: 1.4,
+            fontWeight: FontWeight.w400,
+            color: colors.onSurfaceVariant,
+          ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: colors.surface,
@@ -494,7 +511,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         ),
         shape: controlShape,
         foregroundColor: colors.primary,
-        side: BorderSide(color: colors.outline),
+        side: BorderSide(color: colors.outlineVariant, width: 1.2),
         textStyle: baseLabel.copyWith(
           fontSize: 14,
           fontWeight: FontWeight.w600,
@@ -523,8 +540,8 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         horizontal: HulamSpace.lg,
         vertical: HulamSpace.md + 2,
       ),
-      border: inputBorder(colors.outline),
-      enabledBorder: inputBorder(colors.outline),
+      border: inputBorder(colors.outlineVariant),
+      enabledBorder: inputBorder(colors.outlineVariant),
       focusedBorder: inputBorder(colors.primary, 2),
       errorBorder: inputBorder(colors.error),
       focusedErrorBorder: inputBorder(colors.error, 2),

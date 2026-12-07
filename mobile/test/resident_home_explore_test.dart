@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hulam/hulam_floating_nav_bar.dart';
 import 'package:hulam/resident_owner_listings.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -84,7 +85,21 @@ void main() {
       expect(find.text('Search equipment'), findsOneWidget);
       expect(find.text('Cordless drill'), findsOneWidget);
       expect(find.text('My own ladder'), findsNothing);
-      expect(requestFetches, 0);
+      // Requests and Inbox eager-load on startup so nav badges populate immediately.
+      expect(requestFetches, 2);
+
+      // Listings scroll view extends underneath the floating menu bar, which
+      // applies backdrop blur over the content below it.
+      final navRect = tester.getRect(find.byType(HulamFloatingNavBar));
+      final exploreScrollRect = tester.getRect(find.byType(CustomScrollView));
+      expect(exploreScrollRect.bottom, greaterThan(navRect.top));
+      expect(
+        find.descendant(
+          of: find.byType(HulamFloatingNavBar),
+          matching: find.byType(BackdropFilter),
+        ),
+        findsNothing,
+      );
 
       // Type a search query in Explore before switching tabs.
       await tester.enterText(find.byType(TextField), 'drill');
@@ -93,61 +108,51 @@ void main() {
       // Switch to Requests tab: bottom bar stays visible.
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(HulamFloatingNavBar),
           matching: find.text('Requests'),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(HulamFloatingNavBar), findsOneWidget);
       expect(find.text('My requests'), findsOneWidget);
-      expect(requestFetches, 1);
+      expect(requestFetches, 3);
 
-      // Switch to Inbox tab: bottom bar stays visible.
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('Inbox'),
-        ),
-      );
+      // Switch to Lending mode: lands on Inbox with Lending 3-tab bar.
+      await tester.tap(find.text('Lending').first);
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(HulamFloatingNavBar), findsOneWidget);
       expect(find.text('Incoming requests'), findsOneWidget);
-      expect(requestFetches, 2);
+      expect(requestFetches, 4);
 
       // Switch to My listings tab: compact summary + listing card, no old hero.
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(HulamFloatingNavBar),
           matching: find.text('My listings'),
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.byType(NavigationBar), findsOneWidget);
+      expect(find.byType(HulamFloatingNavBar), findsOneWidget);
       expect(find.text('What do you need today?'), findsNothing);
       expect(find.text('Live now'), findsOneWidget);
       expect(find.text('In review'), findsOneWidget);
       expect(find.text('Hidden'), findsOneWidget);
       expect(find.text('My own ladder'), findsOneWidget);
 
-      // Switch back to Explore: typed search text is preserved.
-      await tester.tap(
-        find.descendant(
-          of: find.byType(NavigationBar),
-          matching: find.text('Explore'),
-        ),
-      );
+      // Switch back to Borrowing mode: typed search text in Explore is preserved.
+      await tester.tap(find.text('Borrowing').first);
       await tester.pumpAndSettle();
       expect(find.text('drill'), findsOneWidget);
 
       // Switching back to Requests auto-refreshes.
       await tester.tap(
         find.descendant(
-          of: find.byType(NavigationBar),
+          of: find.byType(HulamFloatingNavBar),
           matching: find.text('Requests'),
         ),
       );
       await tester.pumpAndSettle();
-      expect(requestFetches, 3);
+      expect(requestFetches, 5);
     },
   );
 }

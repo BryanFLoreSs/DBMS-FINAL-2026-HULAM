@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
+import 'hulam_floating_nav_bar.dart';
 import 'listing_photos.dart';
 import 'pickup_map.dart';
+import 'resident_borrower_indicators.dart';
 import 'resident_borrowing.dart';
+import 'resident_listing_schedule.dart';
 import 'resident_profile.dart';
 import 'resident_request_history.dart';
 import 'resident_theme.dart';
@@ -67,9 +70,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   bool _saving = false;
   bool _removingBlock = false;
   bool _togglingStatus = false;
-  int _tabIndex = 0; // 0 = Explore, 1 = Requests, 2 = Inbox, 3 = My listings
-  final Set<int> _visitedTabs = {0};
+  int _tabIndex =
+      0; // 0 = Explore, 1 = Requests, 2 = Inbox, 3 = My listings, 4 = Profile
+  HulamRoleMode _roleMode = HulamRoleMode.borrowing;
+  String? _residentName;
+  final Set<int> _visitedTabs = {0, 1, 2};
   int _requestsActionCount = 0;
+  int _requestsActiveCount = 0;
   int _inboxActionCount = 0;
   int _requestsRefresh = 0;
   int _inboxRefresh = 0;
@@ -77,11 +84,63 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   String _editingStatus = 'active';
   String? _blockError;
 
+  @override
+  void initState() {
+    super.initState();
+    _loadResidentGreetingName();
+  }
+
+  Future<void> _loadResidentGreetingName() async {
+    try {
+      final metaName =
+          widget.client.auth.currentUser?.userMetadata?['full_name'] as String?;
+      if (metaName != null && metaName.trim().isNotEmpty && mounted) {
+        setState(() => _residentName = metaName.trim());
+      }
+      final row = await widget.client
+          .from('user_accounts')
+          .select('full_name')
+          .eq('auth_user_id', widget.userId)
+          .maybeSingle();
+      final dbName = (row?['full_name'] as String?)?.trim();
+      if (dbName != null && dbName.isNotEmpty && mounted) {
+        setState(() => _residentName = dbName);
+      }
+    } catch (_) {
+      // Greeting falls back cleanly to "neighbor" when profile name is unavailable.
+    }
+  }
+
+  void _setRoleMode(HulamRoleMode mode) {
+    if (_roleMode == mode) return;
+    setState(() {
+      _roleMode = mode;
+      if (mode == HulamRoleMode.borrowing) {
+        if (_tabIndex != 4) {
+          _tabIndex = 0;
+          _visitedTabs.add(0);
+        }
+      } else {
+        if (_tabIndex != 4) {
+          final alreadyVisited = _visitedTabs.contains(2);
+          _visitedTabs.add(2);
+          _tabIndex = 2;
+          if (alreadyVisited) _inboxRefresh++;
+        }
+      }
+    });
+  }
+
   void _selectTab(int index, {bool forceRefresh = false}) {
     setState(() {
       final alreadyVisited = _visitedTabs.contains(index);
       _visitedTabs.add(index);
       _tabIndex = index;
+      if (index == 0 || index == 1) {
+        _roleMode = HulamRoleMode.borrowing;
+      } else if (index == 2 || index == 3) {
+        _roleMode = HulamRoleMode.lending;
+      }
       if (index == 1 && (alreadyVisited || forceRefresh)) {
         _requestsRefresh++;
       } else if (index == 2 && (alreadyVisited || forceRefresh)) {
@@ -152,11 +211,29 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       // Graceful fallback when an environment or test mock omits the RPC.
     }
 
+    final applicantsByListing = <int, List<ListingApplicantScheduleItem>>{};
+    try {
+      final scheduleRows = await widget.client.rpc<PostgrestList>(
+        'owner_listing_applicants_and_schedule',
+      );
+      for (final row in scheduleRows) {
+        final item = ListingApplicantScheduleItem.fromRow(row);
+        if (item != null) {
+          applicantsByListing.putIfAbsent(item.listingId, () => []).add(item);
+        }
+      }
+    } catch (_) {
+      // Graceful fallback when an environment or test mock omits the RPC.
+    }
+
     return [
       for (final row in listings)
         {
           ...Map<String, dynamic>.of(row),
           'category_name': ?categoryNamesById[row['category_id']],
+          'applicants':
+              applicantsByListing[row['listing_id']] ??
+              const <ListingApplicantScheduleItem>[],
           if (reviewsByListing[row['listing_id']] case final review?) ...{
             'review_outcome': review['review_outcome'],
             'review_notes': review['notes'],
@@ -191,9 +268,31 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     });
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Listing created. Waiting for admin review.'),
+        content: Text(
+          'Listing created. Neighbors can see it once an admin approves it.',
+        ),
       ),
     );
+  }
+
+  Future<void> _openSchedule(Map<String, dynamic> listing) async {
+    final listingId = listing['listing_id'] as int;
+    final listingName = listing['item_name'] as String;
+    final initial =
+        (listing['applicants'] as List<ListingApplicantScheduleItem>?) ??
+        const [];
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ListingScheduleCalendarScreen(
+          client: widget.client,
+          listingId: listingId,
+          listingName: listingName,
+          initialItems: initial,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _reloadListings();
   }
 
   void _edit(Map<String, dynamic> listing) {
@@ -498,9 +597,34 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       );
     }
 
-    final colors = Theme.of(context).colorScheme;
     const actions = <Widget>[];
+    final navClearance =
+        HulamFloatingNavBar.barHeight +
+        HulamFloatingNavBar.bottomMargin +
+        MediaQuery.paddingOf(context).bottom +
+        HulamSpace.sm;
+    final borrowerBadgeCount = _requestsActionCount > 0
+        ? _requestsActionCount
+        : _requestsActiveCount;
+    final compactModeAction = Padding(
+      padding: const EdgeInsets.only(right: HulamSpace.sm),
+      child: Center(
+        child: HulamRoleModeSwitch(
+          mode: _roleMode,
+          onChanged: _setRoleMode,
+          borrowingBadgeCount: borrowerBadgeCount,
+          lendingBadgeCount: _inboxActionCount,
+          compact: true,
+        ),
+      ),
+    );
+    final headerActionsWithMode = [compactModeAction, ...actions];
+    final isBorrowing = _roleMode == HulamRoleMode.borrowing;
+    final visibleTabIndices = isBorrowing ? const [0, 1, 4] : const [2, 3, 4];
+    final navSelectedIndex = visibleTabIndices.indexOf(_tabIndex).clamp(0, 2);
+
     return Scaffold(
+      extendBody: true,
       body: Column(
         children: [
           if (widget.error case final error?)
@@ -512,7 +636,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
               ),
             ),
           Expanded(
-            child: IndexedStack(
+            child: HulamAnimatedTabStack(
               index: _tabIndex,
               children: [
                 BrowseBorrowListings(
@@ -522,6 +646,12 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   isVerified: widget.verificationStatus == 'verified',
                   hasIdDocument: widget.hasIdDocument,
                   onVerifyId: widget.onOpenVerification,
+                  greetingName: _residentName,
+                  roleMode: _roleMode,
+                  onRoleModeChanged: _setRoleMode,
+                  lendingBadgeCount: _inboxActionCount,
+                  activeRequestsCount: _requestsActiveCount,
+                  onOpenRequests: () => _selectTab(1),
                   onRequestSent: () => _selectTab(1, forceRefresh: true),
                 ),
                 if (_visitedTabs.contains(1))
@@ -529,7 +659,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     client: widget.client,
                     authUserId: widget.userId,
                     refreshToken: _requestsRefresh,
-                    appBarActions: actions,
+                    appBarActions: headerActionsWithMode,
                     isVerified: widget.verificationStatus == 'verified',
                     hasIdDocument: widget.hasIdDocument,
                     onVerifyId: widget.onOpenVerification,
@@ -537,6 +667,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     onEmptyAction: () => _selectTab(0),
                     onActionCountChanged: (count) =>
                         setState(() => _requestsActionCount = count),
+                    onActiveCountChanged: (count) =>
+                        setState(() => _requestsActiveCount = count),
                   )
                 else
                   const SizedBox.shrink(),
@@ -552,6 +684,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     onVerifyId: widget.onOpenVerification,
                     emptyActionLabel: 'View my listings',
                     onEmptyAction: () => _selectTab(3),
+                    greetingName: _residentName,
+                    roleMode: _roleMode,
+                    onRoleModeChanged: _setRoleMode,
+                    borrowingBadgeCount: borrowerBadgeCount,
+                    onAddListing: widget.signingOut ? null : _addListing,
                     onActionCountChanged: (count) =>
                         setState(() => _inboxActionCount = count),
                   )
@@ -575,9 +712,9 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                           ),
                         ],
                       ),
-                      actions: actions,
+                      actions: headerActionsWithMode,
                     ),
-                    body: SafeArea(child: _listingList()),
+                    body: SafeArea(bottom: false, child: _listingList()),
                   )
                 else
                   const SizedBox.shrink(),
@@ -603,74 +740,56 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           ),
           if (widget.verificationStatus != 'verified')
             Padding(
-              padding: const EdgeInsets.fromLTRB(
+              padding: EdgeInsets.fromLTRB(
                 HulamSpace.md,
                 HulamSpace.xs,
                 HulamSpace.md,
-                HulamSpace.sm,
+                navClearance,
               ),
               child: _verificationBanner(context),
             ),
         ],
       ),
-      bottomNavigationBar: ResidentBarSurface(
-        child: NavigationBar(
-          backgroundColor: Colors.transparent,
-          surfaceTintColor: Colors.transparent,
-          selectedIndex: _tabIndex,
-          onDestinationSelected: _selectTab,
-          destinations: [
-            const NavigationDestination(
-              icon: Icon(Icons.explore_outlined),
-              selectedIcon: Icon(Icons.explore_rounded),
-              label: 'Explore',
-            ),
-            NavigationDestination(
-              icon: Badge.count(
-                count: _requestsActionCount,
-                isLabelVisible: _requestsActionCount > 0,
-                backgroundColor: colors.tertiary,
-                textColor: colors.onTertiary,
-                child: const Icon(Icons.receipt_long_outlined),
-              ),
-              selectedIcon: Badge.count(
-                count: _requestsActionCount,
-                isLabelVisible: _requestsActionCount > 0,
-                backgroundColor: colors.tertiary,
-                textColor: colors.onTertiary,
-                child: const Icon(Icons.receipt_long_rounded),
-              ),
-              label: 'Requests',
-            ),
-            NavigationDestination(
-              icon: Badge.count(
-                count: _inboxActionCount,
-                isLabelVisible: _inboxActionCount > 0,
-                backgroundColor: colors.tertiary,
-                textColor: colors.onTertiary,
-                child: const Icon(Icons.inbox_outlined),
-              ),
-              selectedIcon: Badge.count(
-                count: _inboxActionCount,
-                isLabelVisible: _inboxActionCount > 0,
-                backgroundColor: colors.tertiary,
-                textColor: colors.onTertiary,
-                child: const Icon(Icons.inbox_rounded),
-              ),
-              label: 'Inbox',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.handyman_outlined),
-              selectedIcon: Icon(Icons.handyman_rounded),
-              label: 'My listings',
-            ),
-            const NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'Profile',
-            ),
-          ],
-        ),
+      bottomNavigationBar: HulamFloatingNavBar(
+        selectedIndex: navSelectedIndex,
+        onDestinationSelected: (i) => _selectTab(visibleTabIndices[i]),
+        destinations: isBorrowing
+            ? [
+                const HulamNavDestination(
+                  icon: Icons.explore_outlined,
+                  selectedIcon: Icons.explore_rounded,
+                  label: 'Explore',
+                ),
+                HulamNavDestination(
+                  icon: Icons.receipt_long_outlined,
+                  selectedIcon: Icons.receipt_long_rounded,
+                  label: 'Requests',
+                  badgeCount: borrowerBadgeCount,
+                ),
+                const HulamNavDestination(
+                  icon: Icons.person_outline_rounded,
+                  selectedIcon: Icons.person_rounded,
+                  label: 'Profile',
+                ),
+              ]
+            : [
+                HulamNavDestination(
+                  icon: Icons.inbox_outlined,
+                  selectedIcon: Icons.inbox_rounded,
+                  label: 'Inbox',
+                  badgeCount: _inboxActionCount,
+                ),
+                const HulamNavDestination(
+                  icon: Icons.handyman_outlined,
+                  selectedIcon: Icons.handyman_rounded,
+                  label: 'My listings',
+                ),
+                const HulamNavDestination(
+                  icon: Icons.person_outline_rounded,
+                  selectedIcon: Icons.person_rounded,
+                  label: 'Profile',
+                ),
+              ],
       ),
     );
   }
@@ -800,7 +919,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         ],
         HulamSectionHeader(
           'Your listings',
-          trailing: FilledButton.tonalIcon(
+          trailing: FilledButton.icon(
             onPressed: busy ? null : _addListing,
             style: FilledButton.styleFrom(
               padding: const EdgeInsets.symmetric(
@@ -860,11 +979,12 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           ),
           child: _ownerSummaryHeader(context, listings),
         );
+        final bottomPad = HulamFloatingNavBar.scrollClearance(context);
         Widget below(Widget child) => RefreshIndicator(
           onRefresh: _reloadListings,
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: HulamSpace.xl),
+            padding: EdgeInsets.only(bottom: bottomPad),
             children: [header, child],
           ),
         );
@@ -925,7 +1045,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           onRefresh: _reloadListings,
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: HulamSpace.xl),
+            padding: EdgeInsets.only(bottom: bottomPad),
             itemCount: items.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) return header;
@@ -936,7 +1056,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   index: index,
                   child: _ListingCard(
                     listing: listing,
+                    client: widget.client,
+                    applicants:
+                        (listing['applicants']
+                            as List<ListingApplicantScheduleItem>?) ??
+                        const [],
                     onEdit: widget.signingOut ? null : () => _edit(listing),
+                    onSchedule: widget.signingOut
+                        ? null
+                        : () => _openSchedule(listing),
                     onRequests: widget.signingOut
                         ? null
                         : () => setState(
@@ -1161,6 +1289,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     labelText: 'Refundable deposit (₱)',
                     prefixText: '₱ ',
                     helperText: 'Paid via PayMongo GCash (min ₱100).',
+                    helperMaxLines: 2,
                   ),
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
@@ -1512,12 +1641,18 @@ class _ProfileUnavailable implements Exception {
 class _ListingCard extends StatelessWidget {
   const _ListingCard({
     required this.listing,
+    required this.client,
+    required this.applicants,
     required this.onEdit,
+    required this.onSchedule,
     required this.onRequests,
   });
 
   final Map<String, dynamic> listing;
+  final SupabaseClient client;
+  final List<ListingApplicantScheduleItem> applicants;
   final VoidCallback? onEdit;
+  final VoidCallback? onSchedule;
   final VoidCallback? onRequests;
 
   String get _offerLabel {
@@ -1579,35 +1714,53 @@ class _ListingCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  HulamTitleStatusHeader(
-                    title: Text(
-                      name,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      HulamListingThumbnail(
+                        client: client,
+                        listingId: listing['listing_id'] as int?,
+                        size: 56,
                       ),
-                    ),
-                    status: HulamStatusChip(
-                      label: chipLabel,
-                      tone: chipTone,
-                      icon: chipIcon,
-                    ),
-                  ),
-                  const SizedBox(height: HulamSpace.xs),
-                  Text(
-                    metaLabel,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: HulamSpace.xs + 2),
-                  Text(
-                    listing['description'] as String,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: colors.onSurfaceVariant,
-                    ),
+                      const SizedBox(width: HulamSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            HulamTitleStatusHeader(
+                              title: Text(
+                                name,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              status: HulamStatusChip(
+                                label: chipLabel,
+                                tone: chipTone,
+                                icon: chipIcon,
+                              ),
+                            ),
+                            const SizedBox(height: HulamSpace.xs),
+                            Text(
+                              metaLabel,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.primary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: HulamSpace.xs),
+                            Text(
+                              listing['description'] as String,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   if (active && reviewOutcome == 'rejected') ...[
                     const SizedBox(height: HulamSpace.sm),
@@ -1640,6 +1793,15 @@ class _ListingCard extends StatelessWidget {
                       ),
                     ),
                   ],
+                  if (applicants.isNotEmpty) ...[
+                    const SizedBox(height: HulamSpace.md),
+                    _RecentApplicantsStrip(
+                      client: client,
+                      applicants: applicants,
+                      onOpenSchedule: onSchedule,
+                      onOpenRequests: onRequests,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -1658,55 +1820,59 @@ class _ListingCard extends StatelessWidget {
                 builder: (context, constraints) {
                   final textScale = MediaQuery.textScalerOf(context).scale(1);
                   final stackButtons =
-                      textScale >= 1.35 || constraints.maxWidth < 310;
+                      textScale >= 1.35 || constraints.maxWidth < 330;
                   final editButton = OutlinedButton.icon(
                     onPressed: onEdit,
                     style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 42),
                       padding: const EdgeInsets.symmetric(
                         horizontal: HulamSpace.md,
-                        vertical: HulamSpace.sm,
-                      ),
-                      side: BorderSide(color: colors.outlineVariant),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        vertical: HulamSpace.xs + 2,
                       ),
                     ),
-                    icon: const Icon(Icons.edit_outlined, size: 17),
+                    icon: const Icon(Icons.edit_outlined, size: 16),
                     label: const Text('Edit'),
+                  );
+                  final scheduleButton = OutlinedButton.icon(
+                    onPressed: onSchedule,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: HulamSpace.md,
+                        vertical: HulamSpace.xs + 2,
+                      ),
+                    ),
+                    icon: const Icon(Icons.calendar_month_outlined, size: 16),
+                    label: const Text('Schedule'),
                   );
                   final requestsButton = FilledButton.tonalIcon(
                     onPressed: onRequests,
                     style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 42),
                       padding: const EdgeInsets.symmetric(
                         horizontal: HulamSpace.md,
-                        vertical: HulamSpace.sm,
-                      ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        vertical: HulamSpace.xs + 2,
                       ),
                     ),
-                    icon: const Icon(Icons.inbox_outlined, size: 17),
+                    icon: const Icon(Icons.inbox_outlined, size: 16),
                     label: Text(
                       'Incoming requests',
                       maxLines: stackButtons ? 2 : 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   );
-                  if (stackButtons) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        requestsButton,
-                        const SizedBox(height: HulamSpace.sm),
-                        editButton,
-                      ],
-                    );
-                  }
-                  return Row(
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      editButton,
-                      const SizedBox(width: HulamSpace.sm),
-                      Expanded(child: requestsButton),
+                      requestsButton,
+                      const SizedBox(height: HulamSpace.xs + 2),
+                      Row(
+                        children: [
+                          Expanded(child: editButton),
+                          const SizedBox(width: HulamSpace.sm),
+                          Expanded(child: scheduleButton),
+                        ],
+                      ),
                     ],
                   );
                 },
@@ -1714,6 +1880,139 @@ class _ListingCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _RecentApplicantsStrip extends StatelessWidget {
+  const _RecentApplicantsStrip({
+    required this.client,
+    required this.applicants,
+    this.onOpenSchedule,
+    this.onOpenRequests,
+  });
+
+  final SupabaseClient client;
+  final List<ListingApplicantScheduleItem> applicants;
+  final VoidCallback? onOpenSchedule;
+  final VoidCallback? onOpenRequests;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final status = HulamStatusColors.of(context);
+
+    // Prioritize pending applicants ("applying to borrow"), then recent approved.
+    final pending = applicants.where((a) => a.isPending).toList();
+    final source = pending.isNotEmpty ? pending : applicants;
+    final visible = source.take(3).toList();
+    final overflowCount = source.length - visible.length;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(HulamSpace.sm + 2),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.people_outline_rounded,
+                size: 15,
+                color: colors.primary,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  pending.isNotEmpty
+                      ? 'Recent applying to borrow (${pending.length})'
+                      : 'Scheduled borrowers (${applicants.length})',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.onSurface,
+                  ),
+                ),
+              ),
+              if (overflowCount > 0)
+                GestureDetector(
+                  onTap: onOpenRequests,
+                  child: Text(
+                    '+$overflowCount more',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: HulamSpace.xs + 2),
+          for (var i = 0; i < visible.length; i++) ...[
+            if (i > 0)
+              Divider(
+                height: 12,
+                color: colors.outlineVariant.withValues(alpha: 0.45),
+              ),
+            InkWell(
+              onTap: onOpenSchedule ?? onOpenRequests,
+              borderRadius: BorderRadius.circular(HulamRadius.sm),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    BorrowerAvatar(
+                      name: visible[i].requesterName,
+                      client: client,
+                      avatarPath: visible[i].requesterAvatarPath,
+                      size: 30,
+                      borderColor: visible[i].isApproved
+                          ? status.foreground[HulamTone.success]
+                          : status.foreground[HulamTone.attention],
+                      borderWidth: 1.5,
+                    ),
+                    const SizedBox(width: HulamSpace.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            visible[i].requesterName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Text(
+                            formatShortDateRange(
+                              visible[i].startDate,
+                              visible[i].endDate,
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: HulamSpace.xs),
+                    BorrowerTrustBadge(
+                      summary: visible[i].trustSummary,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
