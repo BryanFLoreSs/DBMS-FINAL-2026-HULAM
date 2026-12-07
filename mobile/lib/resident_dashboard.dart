@@ -132,11 +132,14 @@ class ResidentDashboardSummary extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
       child: Container(
-        padding: const EdgeInsets.all(HulamSpace.md),
+        padding: const EdgeInsets.all(HulamSpace.md + 2),
         decoration: BoxDecoration(
           color: colors.surface,
-          borderRadius: BorderRadius.circular(HulamRadius.md),
-          border: Border.all(color: colors.outlineVariant),
+          borderRadius: BorderRadius.circular(HulamRadius.lg),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.85),
+          ),
+          boxShadow: HulamShadows.card(colors),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -231,12 +234,21 @@ class ResidentDashboardSummary extends StatelessWidget {
                     ],
                   )
                 else
-                  Row(
-                    children: [
-                      Expanded(child: activeTile),
-                      const SizedBox(width: HulamSpace.sm),
-                      Expanded(child: secondaryTile),
-                    ],
+                  IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Expanded(child: activeTile),
+                        VerticalDivider(
+                          width: HulamSpace.md,
+                          thickness: 1,
+                          indent: 6,
+                          endIndent: 6,
+                          color: colors.outlineVariant.withValues(alpha: 0.6),
+                        ),
+                        Expanded(child: secondaryTile),
+                      ],
+                    ),
                   ),
               ],
             );
@@ -286,6 +298,7 @@ class _MetricTile extends StatelessWidget {
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w800,
               color: highlightColor ?? colors.onSurface,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           Text(
@@ -301,20 +314,14 @@ class _MetricTile extends StatelessWidget {
     );
 
     if (onTap == null) {
-      return Container(
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(HulamRadius.sm),
-        ),
-        child: content,
-      );
+      return content;
     }
 
     return Semantics(
       button: true,
       hint: semanticHint,
       child: Material(
-        color: colors.surfaceContainerLow,
+        color: Colors.transparent,
         borderRadius: BorderRadius.circular(HulamRadius.sm),
         child: InkWell(
           onTap: onTap,

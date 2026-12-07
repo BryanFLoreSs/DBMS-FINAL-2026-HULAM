@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'listing_photos.dart';
 import 'pickup_map.dart';
 import 'resident_app_bar.dart';
+import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
@@ -78,8 +79,10 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final _name = TextEditingController();
   final _description = TextEditingController();
   final _pickupLocation = TextEditingController();
+  final _itemValue = TextEditingController();
   final _deposit = TextEditingController(text: '100');
   final _rate = TextEditingController();
+  bool _depositManuallyEdited = false;
   PostgrestList _categories = const [];
   int? _categoryId;
   PickupCoordinates? _pickupCoordinates;
@@ -110,9 +113,36 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
     _name.dispose();
     _description.dispose();
     _pickupLocation.dispose();
+    _itemValue.dispose();
     _deposit.dispose();
     _rate.dispose();
     super.dispose();
+  }
+
+  void _syncDepositFromItemValue(String raw) {
+    final parsed = num.tryParse(raw.trim());
+    if (parsed == null || !parsed.isFinite || parsed <= 0) {
+      if (!_depositManuallyEdited) {
+        _deposit.text = '100';
+      }
+      setState(() {});
+      return;
+    }
+    if (!_depositManuallyEdited) {
+      final rawDeposit = parsed * 0.20;
+      final suggested = rawDeposit < 100 ? 100 : rawDeposit;
+      _deposit.text = suggested % 1 == 0
+          ? suggested.toInt().toString()
+          : suggested.toStringAsFixed(2);
+    }
+    setState(() {});
+  }
+
+  void _resetDepositToTwentyPercent() {
+    setState(() {
+      _depositManuallyEdited = false;
+      _syncDepositFromItemValue(_itemValue.text);
+    });
   }
 
   Future<void> _pickPhoto(ImageSource source) async {
@@ -268,6 +298,7 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
           child: Form(
             key: _form,
             child: ListView(
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.all(HulamSpace.lg),
               children: [
                 Container(
@@ -635,16 +666,48 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       ],
                       const SizedBox(height: HulamSpace.md),
                       TextFormField(
-                        controller: _deposit,
+                        controller: _itemValue,
                         decoration: const InputDecoration(
-                          labelText: 'Refundable deposit (₱)',
+                          labelText: 'Item actual price (optional)',
                           prefixText: '₱ ',
-                          helperText: 'Paid via PayMongo GCash after approval (min ₱100).',
+                          helperText:
+                              'Auto-fills 20% deposit below (min ₱100).',
                         ),
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
                         enabled: detailsEnabled,
+                        onChanged: _syncDepositFromItemValue,
+                      ),
+                      const SizedBox(height: HulamSpace.md),
+                      TextFormField(
+                        controller: _deposit,
+                        decoration: InputDecoration(
+                          labelText: 'Refundable deposit (₱)',
+                          prefixText: '₱ ',
+                          helperText: '20% auto-deposit (editable) · deducts/day; midway cancel fee applies.',
+                          helperMaxLines: 2,
+                          suffixIcon:
+                              _depositManuallyEdited &&
+                                  (num.tryParse(_itemValue.text.trim()) ?? 0) >
+                                      0
+                              ? TextButton(
+                                  onPressed: detailsEnabled
+                                      ? _resetDepositToTwentyPercent
+                                      : null,
+                                  child: const Text('Use 20%'),
+                                )
+                              : null,
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        enabled: detailsEnabled,
+                        onChanged: (_) {
+                          if (!_depositManuallyEdited) {
+                            setState(() => _depositManuallyEdited = true);
+                          }
+                        },
                         validator: (value) {
                           final deposit = num.tryParse((value ?? '').trim());
                           return deposit == null ||
@@ -703,6 +766,12 @@ class BrowseBorrowListings extends StatefulWidget {
     this.isVerified = true,
     this.hasIdDocument = true,
     this.onVerifyId,
+    this.greetingName,
+    this.roleMode = HulamRoleMode.borrowing,
+    this.onRoleModeChanged,
+    this.lendingBadgeCount = 0,
+    this.activeRequestsCount = 0,
+    this.onOpenRequests,
   });
 
   final SupabaseClient client;
@@ -715,6 +784,12 @@ class BrowseBorrowListings extends StatefulWidget {
   final bool isVerified;
   final bool hasIdDocument;
   final VoidCallback? onVerifyId;
+  final String? greetingName;
+  final HulamRoleMode roleMode;
+  final ValueChanged<HulamRoleMode>? onRoleModeChanged;
+  final int lendingBadgeCount;
+  final int activeRequestsCount;
+  final VoidCallback? onOpenRequests;
 
   @override
   State<BrowseBorrowListings> createState() => _BrowseBorrowListingsState();
@@ -854,13 +929,15 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
           client: widget.client,
           listing: listing,
           mode: _mode,
+          initialDates: _dates,
           dateLabel: _dateLabel(context),
           days: _days,
           coverPhotoFuture: _coverPhotoFor(listing['listing_id'] as int),
           isVerified: widget.isVerified,
           hasIdDocument: widget.hasIdDocument,
           onVerifyId: widget.onVerifyId,
-          submit: () => _send(listing),
+          submit: (selectedDates) =>
+              _send(listing, overrideDates: selectedDates),
         ),
       ),
     );
@@ -878,11 +955,20 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
   }
 
   /// Sends the request. Returns an error message, or null on success.
-  Future<String?> _send(Map<String, dynamic> listing) async {
+  Future<String?> _send(
+    Map<String, dynamic> listing, {
+    DateTimeRange? overrideDates,
+  }) async {
     try {
+      final range = overrideDates ?? _dates;
       await widget.client.rpc<int>(
         'request_equipment_listing',
-        params: {..._dateParams, 'target_listing': listing['listing_id']},
+        params: {
+          'mode': _mode,
+          'start_on': range.start.toIso8601String().substring(0, 10),
+          'end_on': range.end.toIso8601String().substring(0, 10),
+          'target_listing': listing['listing_id'],
+        },
       );
       return null;
     } on PostgrestException catch (error) {
@@ -1098,6 +1184,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
           : ResidentAppBar(title: 'Explore', actions: widget.appBarActions),
       body: SafeArea(
         top: !widget.showBrandHeader,
+        bottom: false,
         child: RefreshIndicator(
           onRefresh: _pullRefresh,
           child: CustomScrollView(
@@ -1105,8 +1192,10 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
             slivers: [
               SliverToBoxAdapter(
                 child: HulamExploreHero(
-                  title: 'Tools near you',
-                  subtitle: 'Borrow or rent equipment in Barangay 10',
+                  title: widget.showBrandHeader
+                      ? hulamTimeGreeting(fullName: widget.greetingName)
+                      : 'Tools near you',
+                  subtitle: 'Tools & equipment in Barangay 10',
                   topInset: widget.showBrandHeader
                       ? MediaQuery.paddingOf(context).top
                       : 0,
@@ -1142,11 +1231,26 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                                 ],
                               ),
                             ),
-                            IconButton(
-                              onPressed: _showHowItWorks,
-                              tooltip: 'How HULAM works',
-                              icon: const Icon(Icons.help_outline_rounded),
-                            ),
+                            if (widget.onRoleModeChanged
+                                case final onModeChanged?)
+                              Flexible(
+                                flex: 2,
+                                child: Align(
+                                  alignment: Alignment.centerRight,
+                                  child: HulamRoleModeSwitch(
+                                    mode: widget.roleMode,
+                                    onChanged: onModeChanged,
+                                    lendingBadgeCount: widget.lendingBadgeCount,
+                                    compact: true,
+                                  ),
+                                ),
+                              )
+                            else
+                              IconButton(
+                                onPressed: _showHowItWorks,
+                                tooltip: 'How HULAM works',
+                                icon: const Icon(Icons.help_outline_rounded),
+                              ),
                             ...?widget.appBarActions,
                           ],
                         )
@@ -1203,11 +1307,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         for (final (mode, label, icon) in const [
-                          (
-                            'borrow',
-                            'Borrow',
-                            Icons.volunteer_activism_outlined,
-                          ),
+                          ('borrow', 'Free', Icons.volunteer_activism_outlined),
                           ('rent', 'Rent', Icons.sell_outlined),
                         ]) ...[
                           HulamCategoryCircle(
@@ -1249,6 +1349,64 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   ),
                 ),
               ),
+              if (widget.activeRequestsCount > 0 &&
+                  widget.onOpenRequests != null)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    HulamSpace.lg,
+                    HulamSpace.sm,
+                    HulamSpace.lg,
+                    0,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Material(
+                      color: colors.primaryContainer.withValues(alpha: 0.55),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(HulamRadius.lg),
+                        side: BorderSide(
+                          color: colors.primary.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: InkWell(
+                        onTap: widget.onOpenRequests,
+                        borderRadius: BorderRadius.circular(HulamRadius.lg),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: HulamSpace.md + 2,
+                            vertical: HulamSpace.sm + 2,
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.receipt_long_rounded,
+                                size: 18,
+                                color: colors.primary,
+                              ),
+                              const SizedBox(width: HulamSpace.sm),
+                              Expanded(
+                                child: Text(
+                                  '${widget.activeRequestsCount} active ${widget.activeRequestsCount == 1 ? 'request' : 'requests'} · View handover pass',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.onPrimaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: HulamSpace.xs),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                size: 16,
+                                color: colors.primary,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (_categories.isNotEmpty)
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(
@@ -1383,6 +1541,11 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   }
                   return _resultsSlivers(context, items);
                 },
+              ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: HulamFloatingNavBar.scrollClearance(context),
+                ),
               ),
             ],
           ),
@@ -1614,11 +1777,47 @@ class _ProductCard extends StatelessWidget {
                             border: Border.all(color: colors.outlineVariant),
                           ),
                           child: Text(
-                            free ? 'Borrow' : 'Rent',
+                            free ? 'Free' : 'Rent',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: badgeFg,
                               fontWeight: FontWeight.w700,
                             ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        right: HulamSpace.sm,
+                        top: HulamSpace.sm,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colors.surface.withValues(alpha: 0.96),
+                            borderRadius: BorderRadius.circular(HulamRadius.sm),
+                            border: Border.all(color: colors.outlineVariant),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.verified_user_rounded,
+                                size: 11,
+                                color: HulamStatusColors.of(context)
+                                    .foreground[HulamTone.success],
+                              ),
+                              const SizedBox(width: 3),
+                              Text(
+                                'Verified',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: HulamStatusColors.of(context)
+                                      .foreground[HulamTone.success],
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 10,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
@@ -1681,16 +1880,18 @@ class _ProductCard extends StatelessWidget {
                         const Spacer(),
                         Row(
                           children: [
-                            Flexible(
+                            Expanded(
                               child: Text(
                                 'View details',
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelLarge?.copyWith(
+                                style: theme.textTheme.labelMedium?.copyWith(
                                   color: colors.primary,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: HulamSpace.xs),
+                            const SizedBox(width: 4),
                             Icon(
                               Icons.arrow_forward_rounded,
                               size: 15,
@@ -1752,6 +1953,7 @@ class _ProductPage extends StatefulWidget {
     required this.client,
     required this.listing,
     required this.mode,
+    this.initialDates,
     required this.dateLabel,
     required this.days,
     this.coverPhotoFuture,
@@ -1764,13 +1966,14 @@ class _ProductPage extends StatefulWidget {
   final SupabaseClient client;
   final Map<String, dynamic> listing;
   final String mode;
+  final DateTimeRange? initialDates;
   final String dateLabel;
   final int days;
   final Future<String?>? coverPhotoFuture;
   final bool isVerified;
   final bool hasIdDocument;
   final VoidCallback? onVerifyId;
-  final Future<String?> Function() submit;
+  final Future<String?> Function(DateTimeRange? selectedDates) submit;
 
   @override
   State<_ProductPage> createState() => _ProductPageState();
@@ -1778,6 +1981,8 @@ class _ProductPage extends StatefulWidget {
 
 class _ProductPageState extends State<_ProductPage> {
   final _scroll = ScrollController();
+  late DateTimeRange _selectedDates;
+  bool _customDatesChosen = false;
   bool _showBarTitle = false;
   bool _openingReview = false;
   bool _sending = false;
@@ -1788,6 +1993,13 @@ class _ProductPageState extends State<_ProductPage> {
   @override
   void initState() {
     super.initState();
+    final today = DateUtils.dateOnly(DateTime.now());
+    _selectedDates =
+        widget.initialDates ??
+        DateTimeRange(
+          start: today,
+          end: today.add(Duration(days: (widget.days - 1).clamp(0, 30))),
+        );
     _scroll.addListener(_onScroll);
   }
 
@@ -1808,10 +2020,74 @@ class _ProductPageState extends State<_ProductPage> {
   bool get _rent => widget.mode == 'rent';
   String get _name => widget.listing['item_name'] as String;
 
+  int get _activeDays => _customDatesChosen
+      ? DateUtils.dateOnly(_selectedDates.end)
+                .difference(DateUtils.dateOnly(_selectedDates.start))
+                .inDays +
+            1
+      : widget.days;
+
+  bool get _startsToday =>
+      DateUtils.isSameDay(_selectedDates.start, DateTime.now());
+
+  String _activeDateLabel(BuildContext context) {
+    if (!_customDatesChosen) return widget.dateLabel;
+    final format = MaterialLocalizations.of(context).formatMediumDate;
+    final start = format(_selectedDates.start);
+    if (DateUtils.isSameDay(_selectedDates.start, _selectedDates.end)) {
+      return start;
+    }
+    return '$start – ${format(_selectedDates.end)}';
+  }
+
+  void _setStartNow() {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final span = (_activeDays - 1).clamp(0, 30);
+    setState(() {
+      _selectedDates = DateTimeRange(
+        start: today,
+        end: today.add(Duration(days: span)),
+      );
+      _customDatesChosen = true;
+    });
+  }
+
+  Future<void> _pickStartLater() async {
+    final today = DateUtils.dateOnly(DateTime.now());
+    final picked = await showDatePicker(
+      context: context,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 365)),
+      initialDate: _startsToday
+          ? today.add(const Duration(days: 1))
+          : _selectedDates.start,
+    );
+    if (picked == null || !mounted) return;
+    final span = (_activeDays - 1).clamp(0, 30);
+    setState(() {
+      _selectedDates = DateTimeRange(
+        start: picked,
+        end: picked.add(Duration(days: span)),
+      );
+      _customDatesChosen = true;
+    });
+  }
+
+  void _setDurationDays(int days) {
+    final start = DateUtils.dateOnly(_selectedDates.start);
+    setState(() {
+      _selectedDates = DateTimeRange(
+        start: start,
+        end: start.add(Duration(days: (days - 1).clamp(0, 30))),
+      );
+      _customDatesChosen = true;
+    });
+  }
+
   String? get _total {
     final rate = widget.listing['rental_rate'];
     if (!_rent || rate == null) return null;
-    final total = (rate as num) * widget.days;
+    final total = (rate as num) * _activeDays;
     return '₱${total.toStringAsFixed(total % 1 == 0 ? 0 : 2)}';
   }
 
@@ -1826,8 +2102,8 @@ class _ProductPageState extends State<_ProductPage> {
         isScrollControlled: true,
         builder: (context) => _ReviewSheet(
           name: _name,
-          dateLabel: widget.dateLabel,
-          days: widget.days,
+          dateLabel: _activeDateLabel(context),
+          days: _activeDays,
           rent: _rent,
           price: _rent ? '${_price(widget.listing)} per day' : null,
           total: _total,
@@ -1842,7 +2118,9 @@ class _ProductPageState extends State<_ProductPage> {
       _sending = true;
       _error = null;
     });
-    final error = await widget.submit();
+    final error = await widget.submit(
+      _customDatesChosen ? _selectedDates : null,
+    );
     if (!mounted) return;
     setState(() {
       _sending = false;
@@ -2057,7 +2335,7 @@ class _ProductPageState extends State<_ProductPage> {
                                           when pickup.isNotEmpty)
                                         HulamStatusChip(
                                           label: 'Pickup: $pickup',
-                                          tone: HulamTone.info,
+                                          tone: HulamTone.neutral,
                                           icon: Icons.location_on_outlined,
                                         ),
                                       if (widget.listing['deposit_amount']
@@ -2065,7 +2343,7 @@ class _ProductPageState extends State<_ProductPage> {
                                         HulamStatusChip(
                                           label:
                                               'Deposit: ₱${deposit.toStringAsFixed(deposit % 1 == 0 ? 0 : 2)} (GCash)',
-                                          tone: HulamTone.attention,
+                                          tone: HulamTone.neutral,
                                           icon: Icons.shield_outlined,
                                         ),
                                     ],
@@ -2083,6 +2361,114 @@ class _ProductPageState extends State<_ProductPage> {
                                   height: 1.55,
                                   color: colors.onSurfaceVariant,
                                 ),
+                              ),
+                            ),
+                            const HulamSectionHeader('When & how long'),
+                            Container(
+                              padding: const EdgeInsets.all(HulamSpace.md + 2),
+                              decoration: BoxDecoration(
+                                color: colors.surface,
+                                borderRadius: BorderRadius.circular(
+                                  HulamRadius.lg,
+                                ),
+                                border: Border.all(
+                                  color: colors.outlineVariant,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(3),
+                                    decoration: BoxDecoration(
+                                      color: colors.surfaceContainerLow,
+                                      borderRadius: BorderRadius.circular(
+                                        HulamRadius.pill,
+                                      ),
+                                      border: Border.all(
+                                        color: colors.outlineVariant,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: _ScheduleSegmentButton(
+                                            label: 'Now (today)',
+                                            icon: Icons.bolt_rounded,
+                                            selected: _startsToday,
+                                            onTap: _sending
+                                                ? null
+                                                : _setStartNow,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: _ScheduleSegmentButton(
+                                            label: _startsToday
+                                                ? 'Pick date'
+                                                : MaterialLocalizations.of(
+                                                    context,
+                                                  ).formatShortMonthDay(
+                                                    _selectedDates.start,
+                                                  ),
+                                            icon: Icons.calendar_today_rounded,
+                                            selected: !_startsToday,
+                                            onTap: _sending
+                                                ? null
+                                                : _pickStartLater,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(height: HulamSpace.md),
+                                  Row(
+                                    children: [
+                                      for (final (i, d) in [
+                                        1,
+                                        2,
+                                        3,
+                                        7,
+                                      ].indexed) ...[
+                                        if (i > 0)
+                                          const SizedBox(
+                                            width: HulamSpace.xs + 2,
+                                          ),
+                                        Expanded(
+                                          child: _DurationChipButton(
+                                            label: d == 7
+                                                ? '7 days'
+                                                : '$d ${d == 1 ? 'day' : 'days'}',
+                                            selected: _activeDays == d,
+                                            onTap: _sending
+                                                ? null
+                                                : () => _setDurationDays(d),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                  const SizedBox(height: HulamSpace.sm + 2),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.format_list_numbered_rounded,
+                                        size: 14,
+                                        color: colors.onSurfaceVariant,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          'Reviewed first-come, first-served by the owner.',
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: colors.onSurfaceVariant,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
                               ),
                             ),
                             const HulamSectionHeader('How handover works'),
@@ -2211,7 +2597,7 @@ class _ProductPageState extends State<_ProductPage> {
                               const SizedBox(width: 6),
                               Expanded(
                                 child: Text(
-                                  '${widget.days} ${widget.days == 1 ? 'day' : 'days'} · ${widget.dateLabel}',
+                                  '$_activeDays ${_activeDays == 1 ? 'day' : 'days'} · ${_activeDateLabel(context)}',
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: theme.textTheme.bodySmall?.copyWith(
@@ -2432,10 +2818,18 @@ class _ReviewSheet extends StatelessWidget {
           ? theme.textTheme.titleMedium?.copyWith(
               color: colors.primary,
               fontWeight: FontWeight.w700,
+              height: 1.3,
+              fontFeatures: const [FontFeature.tabularFigures()],
             )
-          : theme.textTheme.bodyLarge;
+          : theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.w600,
+              height: 1.3,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            );
       final labelStyle = theme.textTheme.bodyMedium?.copyWith(
         color: colors.onSurfaceVariant,
+        height: 1.3,
       );
       if (stackFields) {
         return Padding(
@@ -2451,13 +2845,14 @@ class _ReviewSheet extends StatelessWidget {
         );
       }
       return Padding(
-        padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs),
+        padding: const EdgeInsets.symmetric(vertical: HulamSpace.xs + 1),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(label, style: labelStyle)),
+            Expanded(flex: 2, child: Text(label, style: labelStyle)),
             const SizedBox(width: HulamSpace.md),
-            Flexible(
+            Expanded(
+              flex: 3,
               child: Text(value, textAlign: TextAlign.end, style: valueStyle),
             ),
           ],
@@ -2483,30 +2878,29 @@ class _ReviewSheet extends StatelessWidget {
               padding: const EdgeInsets.all(HulamSpace.md + 2),
               decoration: BoxDecoration(
                 color: colors.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(HulamRadius.md),
+                borderRadius: BorderRadius.circular(HulamRadius.lg),
                 border: Border.all(color: colors.outlineVariant),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   row('Item', name),
-                  row('Type', rent ? 'Rent' : 'Borrow'),
+                  row('Type', rent ? 'Rental' : 'Free borrow'),
                   row(
-                    'Dates:',
+                    'Dates',
                     '$dateLabel ($days ${days == 1 ? 'day' : 'days'})',
                   ),
                   if (price case final price?) row('Rate', price),
                   row(
-                    'Refundable deposit (GCash)',
+                    'Refundable deposit',
                     '₱${depositAmount.toStringAsFixed(depositAmount % 1 == 0 ? 0 : 2)}',
                   ),
                   Divider(height: HulamSpace.lg, color: colors.outlineVariant),
-                  row('Due today', '₱0 (pay after approval)'),
-                  row(
-                    rent ? 'Estimated rental' : 'Rental fee',
-                    total ?? 'Free',
-                    strong: true,
-                  ),
+                  if (rent) ...[
+                    row('Due today', '₱0'),
+                    row('Estimated rental', total ?? '₱0', strong: true),
+                  ] else
+                    row('Due today', '₱0', strong: true),
                 ],
               ),
             ),
@@ -2523,8 +2917,8 @@ class _ReviewSheet extends StatelessWidget {
                 Expanded(
                   child: Text(
                     rent
-                        ? 'No charge today. After owner approval, pay the refundable deposit, rental fee, and 5% platform fee (min ₱10) via PayMongo GCash.'
-                        : 'No rental fee. After owner approval, settle the refundable security deposit via PayMongo GCash to unlock pickup.',
+                        ? 'No payment needed today. Once approved, pay the refundable deposit, rental fee, and 5% platform fee (min ₱10) via PayMongo GCash. Deposit deducts per active day; midway cancellation refunds remaining balance minus a cancellation charge.'
+                        : 'No payment needed today. Once approved, settle the refundable GCash deposit to unlock pickup. Midway cancellation refunds unused balance minus a cancellation charge.',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -2566,6 +2960,118 @@ class _ReviewSheet extends StatelessWidget {
               },
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ScheduleSegmentButton extends StatelessWidget {
+  const _ScheduleSegmentButton({
+    required this.label,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final fg = selected ? colors.onPrimary : colors.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.primary : Colors.transparent,
+        borderRadius: BorderRadius.circular(HulamRadius.pill),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(HulamRadius.pill),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: HulamSpace.sm,
+              vertical: HulamSpace.sm + 2,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 15, color: fg),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DurationChipButton extends StatelessWidget {
+  const _DurationChipButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Material(
+        color: selected ? colors.primaryContainer : colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+          side: BorderSide(
+            color: selected
+                ? colors.primary.withValues(alpha: 0.45)
+                : colors.outlineVariant,
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: HulamSpace.xs,
+              vertical: HulamSpace.sm + 2,
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: selected ? colors.onPrimaryContainer : colors.onSurface,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
         ),
       ),
     );

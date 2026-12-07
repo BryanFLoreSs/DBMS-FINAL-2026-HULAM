@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_borrowing.dart';
+import 'package:hulam/hulam_floating_nav_bar.dart';
 import 'package:hulam/resident_owner_listings.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -265,9 +266,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Lending').first);
+    await tester.pumpAndSettle();
     await tester.tap(
       find.descendant(
-        of: find.byType(NavigationBar),
+        of: find.byType(HulamFloatingNavBar),
         matching: find.text('My listings'),
       ),
     );

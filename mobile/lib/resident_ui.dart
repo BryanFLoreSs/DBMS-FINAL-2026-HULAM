@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'resident_theme.dart';
 
@@ -481,6 +482,172 @@ class HulamSuccessCheck extends StatelessWidget {
   }
 }
 
+/// Active resident workspace mode (Airbnb-style role switch).
+enum HulamRoleMode { borrowing, lending }
+
+/// Returns a warm time-of-day greeting for the resident hero header.
+String hulamTimeGreeting({String? fullName, DateTime? now}) {
+  final hour = (now ?? DateTime.now()).hour;
+  final prefix = hour >= 5 && hour < 12
+      ? 'Good morning'
+      : hour >= 12 && hour < 18
+      ? 'Good afternoon'
+      : 'Good evening';
+  final trimmed = fullName?.trim() ?? '';
+  if (trimmed.isEmpty) return '$prefix, neighbor';
+  final first = trimmed.split(RegExp(r'\s+')).first;
+  return '$prefix, $first';
+}
+
+/// Segmented pill switch toggling between Borrowing and Lending modes.
+class HulamRoleModeSwitch extends StatelessWidget {
+  const HulamRoleModeSwitch({
+    super.key,
+    required this.mode,
+    required this.onChanged,
+    this.borrowingBadgeCount = 0,
+    this.lendingBadgeCount = 0,
+    this.compact = false,
+  });
+
+  final HulamRoleMode mode;
+  final ValueChanged<HulamRoleMode> onChanged;
+  final int borrowingBadgeCount;
+  final int lendingBadgeCount;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final duration = HulamMotion.of(context, HulamMotion.quick);
+
+    final trackBg = isDark
+        ? colors.surfaceContainerHigh
+        : colors.surface.withValues(alpha: 0.92);
+    final trackBorder = colors.outlineVariant.withValues(alpha: 0.9);
+
+    Widget buildSegment({
+      required HulamRoleMode value,
+      required String label,
+      required IconData icon,
+      required int badgeCount,
+    }) {
+      final selected = mode == value;
+      final fg = selected ? colors.onPrimary : colors.onSurfaceVariant;
+      final showBadge = !selected && badgeCount > 0;
+
+      return Semantics(
+        button: true,
+        selected: selected,
+        label: showBadge
+            ? '$label mode, $badgeCount needing action'
+            : '$label mode',
+        child: InkWell(
+          onTap: () {
+            if (!selected) {
+              HapticFeedback.selectionClick();
+              onChanged(value);
+            }
+          },
+          borderRadius: BorderRadius.circular(HulamRadius.pill),
+          child: AnimatedContainer(
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 10 : 14,
+              vertical: compact ? 6 : 8,
+            ),
+            decoration: BoxDecoration(
+              color: selected ? colors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(HulamRadius.pill),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!compact) ...[
+                  Icon(icon, size: 15, color: fg),
+                  const SizedBox(width: 5),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontSize: compact ? 11.5 : 12.5,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (showBadge) ...[
+                  const SizedBox(width: 5),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 5,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.tertiary,
+                      borderRadius: BorderRadius.circular(HulamRadius.pill),
+                    ),
+                    child: Text(
+                      badgeCount > 9 ? '9+' : '$badgeCount',
+                      style: TextStyle(
+                        color: colors.onTertiary,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: trackBg,
+        borderRadius: BorderRadius.circular(HulamRadius.pill),
+        border: Border.all(color: trackBorder),
+        boxShadow: compact ? const [] : HulamShadows.card(colors),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: buildSegment(
+              value: HulamRoleMode.borrowing,
+              label: 'Borrowing',
+              icon: Icons.explore_outlined,
+              badgeCount: borrowingBadgeCount,
+            ),
+          ),
+          Flexible(
+            child: buildSegment(
+              value: HulamRoleMode.lending,
+              label: 'Lending',
+              icon: Icons.handyman_outlined,
+              badgeCount: lendingBadgeCount,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Visual palette for [HulamExploreHero] to distinguish Borrowing vs Lending.
+enum HulamHeroTone { borrowing, lending }
+
 /// Atmospheric hero header with a floating search pill overlapping the rounded
 /// content sheet below.
 class HulamExploreHero extends StatelessWidget {
@@ -491,6 +658,8 @@ class HulamExploreHero extends StatelessWidget {
     required this.searchBar,
     this.topInset = 0,
     this.topBar,
+    this.modeSwitch,
+    this.tone = HulamHeroTone.borrowing,
   });
 
   final String title;
@@ -498,22 +667,35 @@ class HulamExploreHero extends StatelessWidget {
   final Widget searchBar;
   final double topInset;
   final Widget? topBar;
+  final Widget? modeSwitch;
+  final HulamHeroTone tone;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final isDark = colors.brightness == Brightness.dark;
-    final topColor = isDark ? const Color(0xff0f1e17) : const Color(0xffe8f3ec);
-    final bottomColor = isDark
-        ? const Color(0xff193226)
-        : const Color(0xffcbe3d4);
-    final hillBack = isDark
-        ? const Color(0xff203d2f).withValues(alpha: 0.72)
-        : const Color(0xffb1d3be).withValues(alpha: 0.65);
-    final hillFront = isDark
-        ? const Color(0xff284a39).withValues(alpha: 0.85)
-        : const Color(0xff94bfa5).withValues(alpha: 0.52);
+    final isLending = tone == HulamHeroTone.lending;
+    final topColor = isLending
+        ? (isDark ? const Color(0xff1e1a13) : const Color(0xfff6efe2))
+        : (isDark ? const Color(0xff0f1e17) : const Color(0xffe8f3ec));
+    final bottomColor = isLending
+        ? (isDark ? const Color(0xff2c2417) : const Color(0xffe7d7bc))
+        : (isDark ? const Color(0xff193226) : const Color(0xffcbe3d4));
+    final hillBack = isLending
+        ? (isDark
+              ? const Color(0xff3b301d).withValues(alpha: 0.72)
+              : const Color(0xffdac5a1).withValues(alpha: 0.60))
+        : (isDark
+              ? const Color(0xff203d2f).withValues(alpha: 0.72)
+              : const Color(0xffb1d3be).withValues(alpha: 0.65));
+    final hillFront = isLending
+        ? (isDark
+              ? const Color(0xff4a3b22).withValues(alpha: 0.80)
+              : const Color(0xffccb186).withValues(alpha: 0.45))
+        : (isDark
+              ? const Color(0xff284a39).withValues(alpha: 0.85)
+              : const Color(0xff94bfa5).withValues(alpha: 0.52));
 
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final compact =
@@ -549,8 +731,8 @@ class HulamExploreHero extends StatelessWidget {
                       topInset + (compact ? HulamSpace.xs : HulamSpace.sm),
                       HulamSpace.lg,
                       (compact
-                              ? HulamSpace.xl + HulamSpace.md
-                              : HulamSpace.xxl + HulamSpace.xl) +
+                              ? HulamSpace.xl + HulamSpace.sm
+                              : HulamSpace.xxl + HulamSpace.md) +
                           extraScalePadding,
                     ),
                     child: Column(
@@ -586,6 +768,12 @@ class HulamExploreHero extends StatelessWidget {
                               color: colors.onSurfaceVariant,
                             ),
                           ),
+                        ],
+                        if (modeSwitch case final switcher?) ...[
+                          SizedBox(
+                            height: compact ? HulamSpace.sm : HulamSpace.md,
+                          ),
+                          switcher,
                         ],
                       ],
                     ),
@@ -1082,5 +1270,80 @@ class HulamMetricRow extends StatelessWidget {
     );
     if (item.onTap == null) return content;
     return InkWell(onTap: item.onTap, child: content);
+  }
+}
+
+/// Shared pill-shaped search bar matching Explore's floating search control.
+class HulamSearchBar extends StatelessWidget {
+  const HulamSearchBar({
+    super.key,
+    required this.controller,
+    required this.hintText,
+    this.semanticLabel,
+    this.onChanged,
+    this.onClear,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final String? semanticLabel;
+  final ValueChanged<String>? onChanged;
+  final VoidCallback? onClear;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final hasText = controller.text.isNotEmpty;
+
+    return Semantics(
+      textField: true,
+      label: semanticLabel ?? hintText,
+      child: Container(
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(HulamRadius.pill),
+          border: Border.all(
+            color: colors.outlineVariant.withValues(alpha: 0.85),
+          ),
+          boxShadow: HulamShadows.card(colors),
+        ),
+        child: TextField(
+          controller: controller,
+          textInputAction: TextInputAction.search,
+          onChanged: onChanged,
+          style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurface),
+          decoration: InputDecoration(
+            hintText: hintText,
+            hintStyle: theme.textTheme.bodyMedium?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+            filled: false,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: HulamSpace.lg,
+              vertical: HulamSpace.md + 2,
+            ),
+            prefixIcon: Icon(
+              Icons.search_rounded,
+              size: 20,
+              color: colors.onSurfaceVariant,
+            ),
+            suffixIcon: !hasText
+                ? null
+                : IconButton(
+                    tooltip: 'Clear search',
+                    onPressed: () {
+                      controller.clear();
+                      onClear?.call();
+                    },
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+          ),
+        ),
+      ),
+    );
   }
 }

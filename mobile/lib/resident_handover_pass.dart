@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'hulam_formatters.dart';
 import 'pickup_map.dart';
 import 'resident_booking_chat.dart';
+import 'resident_borrower_indicators.dart';
 import 'resident_borrower_rating_card.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
@@ -844,24 +845,13 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            if (data.isOwner &&
-                                data.formattedBorrowerRating != null)
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xfff59e0b)
-                                      .withValues(alpha: 0.22),
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  data.formattedBorrowerRating!,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: const Color(0xfffef3c7),
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                            if (data.isOwner)
+                              BorrowerTrustBadge(
+                                onDark: true,
+                                summary: BorrowerTrustSummary(
+                                  averageRating: data.borrowerAvgRating
+                                      ?.toDouble(),
+                                  ratingCount: data.borrowerRatingCount,
                                 ),
                               ),
                           ],
@@ -1262,7 +1252,12 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                     const SizedBox(width: 6),
                                                     Expanded(
                                                       child: Text(
-                                                        'PayMongo GCash Breakdown',
+                                                        data.paymentStatus !=
+                                                                    'paid' &&
+                                                                data.depositConfirmedAt !=
+                                                                    null
+                                                            ? 'Deposit & Fee Summary'
+                                                            : 'PayMongo GCash Breakdown',
                                                         style: theme
                                                             .textTheme
                                                             .labelMedium
@@ -1284,14 +1279,17 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                   data.offerType == 'Rental' &&
                                                           data.agreedRentalFee !=
                                                               null
-                                                      ? 'Refundable deposit ${data.formattedDeposit} + Rental ${data.formattedAgreedFee!} + Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
-                                                      : 'Refundable security deposit ${data.formattedDeposit} (Free borrow · ₱0 rental fee)',
+                                                      ? 'Deposit ${data.formattedDeposit} · Rental ${data.formattedAgreedFee!} · Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
+                                                      : 'Refundable deposit ${data.formattedDeposit} · Free borrow',
                                                   style: theme
                                                       .textTheme
                                                       .bodySmall
                                                       ?.copyWith(
                                                         color: colors
                                                             .onSurfaceVariant,
+                                                        fontFeatures: const [
+                                                          FontFeature.tabularFigures(),
+                                                        ],
                                                       ),
                                                 ),
                                                 const Divider(height: 12),
@@ -1302,7 +1300,12 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                   children: [
                                                     Expanded(
                                                       child: Text(
-                                                        'Total (PayMongo GCash)',
+                                                        data.paymentStatus !=
+                                                                    'paid' &&
+                                                                data.depositConfirmedAt !=
+                                                                    null
+                                                            ? 'Total'
+                                                            : 'Total (PayMongo GCash)',
                                                         style: theme
                                                             .textTheme
                                                             .labelMedium
@@ -1326,6 +1329,9 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                                 colors.primary,
                                                             fontWeight:
                                                                 FontWeight.w800,
+                                                            fontFeatures: const [
+                                                              FontFeature.tabularFigures(),
+                                                            ],
                                                           ),
                                                     ),
                                                   ],
@@ -1591,7 +1597,7 @@ class _HeaderMetaCard extends StatelessWidget {
     ),
     decoration: BoxDecoration(
       color: Colors.white.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(HulamRadius.md),
       border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
     ),
     child: Column(
@@ -1657,7 +1663,7 @@ class _CompletedStepsCard extends StatelessWidget {
                     height: 26,
                     decoration: BoxDecoration(
                       color: status.background[HulamTone.success],
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(HulamRadius.sm),
                     ),
                     child: Icon(
                       Icons.check_rounded,
@@ -1746,7 +1752,7 @@ class _UpcomingStepTile extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: colors.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(HulamRadius.sm),
             ),
             child: Text(
               '$stepNumber',

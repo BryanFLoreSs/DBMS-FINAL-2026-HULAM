@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'hulam_floating_nav_bar.dart';
+import 'hulam_theme_reveal.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
@@ -186,97 +188,110 @@ class _ResidentPreviewState extends State<ResidentPreview> {
       _Page.owner => 'Owner workspace',
     };
     final isDetail = _page == _Page.details || _page == _Page.request;
-    return Scaffold(
-      appBar: _page == _Page.explore
-          ? null
-          : ResidentAppBar(
-              leading: isDetail
-                  ? BackButton(
-                      onPressed: () => _open(
-                        _page == _Page.request ? _Page.details : _Page.explore,
-                      ),
-                    )
-                  : const Center(child: ResidentBrandMark()),
-              title: title,
-            ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final horizontalPad = constraints.maxWidth > 720
-              ? (constraints.maxWidth - 680) / 2
-              : 16.0;
-          return ListView(
-            controller: _scroll,
-            padding: _page == _Page.explore
-                ? const EdgeInsets.only(bottom: 24)
-                : EdgeInsets.fromLTRB(horizontalPad, 12, horizontalPad, 24),
-            children: switch (_page) {
-              _Page.explore => _explore(
-                constraints.maxWidth >= 620,
-                horizontalPad: horizontalPad,
-              ),
-              _Page.details => _details(),
-              _Page.request => _request(),
-              _Page.requests => _tracking(owner: false),
-              _Page.owner => [
-                _Panel(
-                  child: ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.inventory_2_outlined),
-                    title: const Text('My listings'),
-                    subtitle: const Text('Add or edit equipment you own'),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () async {
-                      await Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => ResidentListings(listings: _listings),
-                        ),
-                      );
-                      if (mounted) setState(() {});
-                    },
-                  ),
-                ),
-                ..._incomingControls(),
-                ..._tracking(owner: true),
-              ],
-            },
-          );
-        },
-      ),
-      bottomNavigationBar: ResidentBarSurface(
-        child: SafeArea(
-          top: false,
-          child: isDetail
-              ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                  child: _page == _Page.details
-                      ? FilledButton(
-                          onPressed: _active || _tool.owned
-                              ? null
-                              : () => _open(_Page.request),
-                          child: Text(
-                            _tool.owned
-                                ? 'This is your listing'
-                                : _active
-                                ? 'Request in progress'
-                                : 'Request dates',
+    return Stack(
+      children: [
+        Scaffold(
+          extendBody: !isDetail,
+          appBar: _page == _Page.explore
+              ? null
+              : ResidentAppBar(
+                  leading: isDetail
+                      ? BackButton(
+                          onPressed: () => _open(
+                            _page == _Page.request
+                                ? _Page.details
+                                : _Page.explore,
                           ),
                         )
-                      : FilledButton(
-                          onPressed:
-                              _dates == null ||
-                                  _active ||
-                                  _conflict(_tool, _dates!) != null
-                              ? null
-                              : () {
-                                  _booking = _Booking(_tool, _dates!);
-                                  _open(_Page.requests);
-                                },
-                          child: const Text('Submit request'),
-                        ),
+                      : const Center(child: ResidentBrandMark()),
+                  title: title,
+                  actions: isDetail ? const [] : const [SizedBox(width: 48)],
+                ),
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final horizontalPad = constraints.maxWidth > 720
+                  ? (constraints.maxWidth - 680) / 2
+                  : 16.0;
+              final bottomPad = isDetail ? 24.0 : 104.0;
+              return ListView(
+                controller: _scroll,
+                padding: _page == _Page.explore
+                    ? EdgeInsets.only(bottom: bottomPad)
+                    : EdgeInsets.fromLTRB(
+                        horizontalPad,
+                        12,
+                        horizontalPad,
+                        bottomPad,
+                      ),
+                children: switch (_page) {
+                  _Page.explore => _explore(
+                    constraints.maxWidth >= 620,
+                    horizontalPad: horizontalPad,
+                  ),
+                  _Page.details => _details(),
+                  _Page.request => _request(),
+                  _Page.requests => _tracking(owner: false),
+                  _Page.owner => [
+                    _Panel(
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.inventory_2_outlined),
+                        title: const Text('My listings'),
+                        subtitle: const Text('Add or edit equipment you own'),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) =>
+                                  ResidentListings(listings: _listings),
+                            ),
+                          );
+                          if (mounted) setState(() {});
+                        },
+                      ),
+                    ),
+                    ..._incomingControls(),
+                    ..._tracking(owner: true),
+                  ],
+                },
+              );
+            },
+          ),
+          bottomNavigationBar: isDetail
+              ? ResidentBarSurface(
+                  child: SafeArea(
+                    top: false,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                      child: _page == _Page.details
+                          ? FilledButton(
+                              onPressed: _active || _tool.owned
+                                  ? null
+                                  : () => _open(_Page.request),
+                              child: Text(
+                                _tool.owned
+                                    ? 'This is your listing'
+                                    : _active
+                                    ? 'Request in progress'
+                                    : 'Request dates',
+                              ),
+                            )
+                          : FilledButton(
+                              onPressed:
+                                  _dates == null ||
+                                      _active ||
+                                      _conflict(_tool, _dates!) != null
+                                  ? null
+                                  : () {
+                                      _booking = _Booking(_tool, _dates!);
+                                      _open(_Page.requests);
+                                    },
+                              child: const Text('Submit request'),
+                            ),
+                    ),
+                  ),
                 )
-              : NavigationBar(
-                  backgroundColor: Colors.transparent,
-                  surfaceTintColor: Colors.transparent,
+              : HulamFloatingNavBar(
                   selectedIndex: switch (_page) {
                     _Page.requests => 1,
                     _Page.owner => 2,
@@ -286,25 +301,31 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                     [_Page.explore, _Page.requests, _Page.owner][index],
                   ),
                   destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.explore_outlined),
-                      selectedIcon: Icon(Icons.explore),
+                    HulamNavDestination(
+                      icon: Icons.explore_outlined,
+                      selectedIcon: Icons.explore_rounded,
                       label: 'Explore',
                     ),
-                    NavigationDestination(
-                      icon: Icon(Icons.event_note_outlined),
-                      selectedIcon: Icon(Icons.event_note),
+                    HulamNavDestination(
+                      icon: Icons.event_note_outlined,
+                      selectedIcon: Icons.event_note_rounded,
                       label: 'My requests',
                     ),
-                    NavigationDestination(
-                      icon: Icon(Icons.inventory_2_outlined),
-                      selectedIcon: Icon(Icons.inventory_2),
+                    HulamNavDestination(
+                      icon: Icons.inventory_2_outlined,
+                      selectedIcon: Icons.inventory_2_rounded,
                       label: 'Owner',
                     ),
                   ],
                 ),
         ),
-      ),
+        if (!isDetail)
+          Positioned(
+            top: MediaQuery.paddingOf(context).top,
+            right: HulamSpace.sm,
+            child: const HulamPullCordSwitch(),
+          ),
+      ],
     );
   }
 
@@ -553,7 +574,7 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                   child: Row(
                     children: [
                       ClipRRect(
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: BorderRadius.circular(HulamRadius.lg),
                         child: SizedBox.square(
                           dimension: 96,
                           child: _ToolPhoto(tool, aspectRatio: 1),

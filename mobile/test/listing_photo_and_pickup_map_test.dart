@@ -126,7 +126,9 @@ void main() {
       find.widgetWithText(TextFormField, 'Description'),
       'Clean 8ft aluminum ladder',
     );
-    await tester.ensureVisible(find.text('Create listing'));
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
+    await tester.pumpAndSettle();
+    await tester.drag(find.byType(ListView), const Offset(0, -400));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Create listing'));
     await tester.pumpAndSettle();

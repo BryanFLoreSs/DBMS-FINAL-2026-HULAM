@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'hulam_formatters.dart';
+import 'listing_photos.dart';
 import 'resident_app_bar.dart';
+import 'resident_borrower_indicators.dart';
 import 'resident_dashboard.dart';
 import 'resident_handover_pass.dart';
+import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
@@ -26,6 +29,12 @@ class ResidentRequestHistory extends StatefulWidget {
     this.onEmptyAction,
     this.emptyActionLabel,
     this.onActionCountChanged,
+    this.greetingName,
+    this.roleMode = HulamRoleMode.lending,
+    this.onRoleModeChanged,
+    this.borrowingBadgeCount = 0,
+    this.onAddListing,
+    this.onActiveCountChanged,
   });
 
   final SupabaseClient client;
@@ -41,6 +50,12 @@ class ResidentRequestHistory extends StatefulWidget {
   final VoidCallback? onEmptyAction;
   final String? emptyActionLabel;
   final ValueChanged<int>? onActionCountChanged;
+  final String? greetingName;
+  final HulamRoleMode roleMode;
+  final ValueChanged<HulamRoleMode>? onRoleModeChanged;
+  final int borrowingBadgeCount;
+  final VoidCallback? onAddListing;
+  final ValueChanged<int>? onActiveCountChanged;
 
   @override
   State<ResidentRequestHistory> createState() => _ResidentRequestHistoryState();
@@ -56,6 +71,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   bool _declining = false;
   _ActivityQueueTab _tab = _ActivityQueueTab.all;
   int? _lastReportedActionCount;
+  int? _lastReportedActiveCount;
 
   bool get _isOwnerView => widget.allIncoming || widget.ownerListingId != null;
 
@@ -380,36 +396,107 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final isOwner = _isOwnerView;
-    return Scaffold(
-      appBar: ResidentAppBar(
-        title: isOwner ? 'Incoming requests' : 'My requests',
-        titleWidget: widget.onBack == null
-            ? Row(
-                children: [
-                  const ResidentBrandMark(size: 28),
-                  const SizedBox(width: HulamSpace.sm),
-                  Expanded(
-                    child: Text(
-                      isOwner ? 'Incoming requests' : 'My requests',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
+    final useLendingHero =
+        widget.allIncoming &&
+        widget.onBack == null &&
+        widget.onRoleModeChanged != null;
+
+    Widget buildLendingHero(BuildContext context) => HulamExploreHero(
+      title: hulamTimeGreeting(fullName: widget.greetingName),
+      subtitle: 'Incoming requests',
+      tone: HulamHeroTone.lending,
+      topInset: MediaQuery.paddingOf(context).top,
+      topBar: Row(
+        children: [
+          const ResidentBrandMark(size: 30),
+          const SizedBox(width: HulamSpace.sm + 2),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'HULAM',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    height: 1.1,
                   ),
-                ],
-              )
-            : null,
-        leading: widget.onBack == null
-            ? null
-            : IconButton(
-                icon: const BackButtonIcon(),
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                onPressed: _declining ? null : widget.onBack,
+                ),
+                Text(
+                  'Barangay 10',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Flexible(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: HulamRoleModeSwitch(
+                mode: widget.roleMode,
+                onChanged: widget.onRoleModeChanged!,
+                borrowingBadgeCount: widget.borrowingBadgeCount,
+                compact: true,
               ),
-        actions: widget.appBarActions,
+            ),
+          ),
+          ...?widget.appBarActions,
+        ],
       ),
+      searchBar: HulamSearchBar(
+        controller: _search,
+        semanticLabel: 'Search requests',
+        hintText: 'Search item, borrower, or #id…',
+        onChanged: (value) => setState(() => _searchQuery = value),
+        onClear: () => setState(() => _searchQuery = ''),
+      ),
+    );
+
+    return Scaffold(
+      appBar: useLendingHero
+          ? null
+          : ResidentAppBar(
+              title: isOwner ? 'Incoming requests' : 'My requests',
+              titleWidget: widget.onBack == null
+                  ? Row(
+                      children: [
+                        const ResidentBrandMark(size: 28),
+                        const SizedBox(width: HulamSpace.sm),
+                        Expanded(
+                          child: Text(
+                            isOwner ? 'Incoming requests' : 'My requests',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                        ),
+                      ],
+                    )
+                  : null,
+              leading: widget.onBack == null
+                  ? null
+                  : IconButton(
+                      icon: const BackButtonIcon(),
+                      tooltip: MaterialLocalizations.of(context)
+                          .backButtonTooltip,
+                      onPressed: _declining ? null : widget.onBack,
+                    ),
+              actions: widget.appBarActions,
+            ),
       body: SafeArea(
+        top: !useLendingHero,
+        bottom: false,
         child: FutureBuilder<PostgrestList>(
           future: _requests,
           initialData: _lastRows,
@@ -443,15 +530,45 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                     final priority = _sortPriority(a)
                         .compareTo(_sortPriority(b));
                     if (priority != 0) return priority;
+                    // Pending requests follow strict FIFO (oldest request first).
+                    if (a.requestStatus == 'pending' &&
+                        b.requestStatus == 'pending') {
+                      return a.requestId.compareTo(b.requestId);
+                    }
                     return b.requestId.compareTo(a.requestId);
                   });
 
+            // Compute per-listing FIFO queue position for pending requests.
+            final pendingByListing = <int, List<HandoverPassData>>{};
+            for (final item in allItems) {
+              if (item.requestStatus == 'pending' && item.listingId != null) {
+                pendingByListing
+                    .putIfAbsent(item.listingId!, () => [])
+                    .add(item);
+              }
+            }
+            final fifoPosition = <int, int>{};
+            for (final group in pendingByListing.values) {
+              group.sort((a, b) => a.requestId.compareTo(b.requestId));
+              for (var i = 0; i < group.length; i++) {
+                fifoPosition[group[i].requestId] = i + 1;
+              }
+            }
+
             final yourTurnCount = allItems.where((i) => i.isYourTurn).length;
+            final activeCount = allItems.where((i) => !i.isHistory).length;
             if (widget.onActionCountChanged != null &&
                 _lastReportedActionCount != yourTurnCount) {
               _lastReportedActionCount = yourTurnCount;
               WidgetsBinding.instance.addPostFrameCallback((_) {
                 if (mounted) widget.onActionCountChanged?.call(yourTurnCount);
+              });
+            }
+            if (widget.onActiveCountChanged != null &&
+                _lastReportedActiveCount != activeCount) {
+              _lastReportedActiveCount = activeCount;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) widget.onActiveCountChanged?.call(activeCount);
               });
             }
             final waitingCount = allItems
@@ -489,8 +606,39 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               onRefresh: _reload,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(vertical: HulamSpace.md),
+                padding: EdgeInsets.fromLTRB(
+                  0,
+                  useLendingHero ? 0 : HulamSpace.md,
+                  0,
+                  HulamFloatingNavBar.scrollClearance(context),
+                ),
                 children: [
+                  if (useLendingHero) ...[
+                    buildLendingHero(context),
+                    const SizedBox(height: HulamSpace.sm),
+                    if (widget.onAddListing case final onAdd?) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.lg,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: onAdd,
+                                style: FilledButton.styleFrom(
+                                  minimumSize: const Size(0, 44),
+                                ),
+                                icon: const Icon(Icons.add_rounded, size: 18),
+                                label: const Text('List equipment'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: HulamSpace.sm + 2),
+                    ],
+                  ],
                   if (allItems.isNotEmpty || !widget.isVerified) ...[
                     ResidentDashboardSummary(
                       items: allItems,
@@ -510,34 +658,22 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                     const SizedBox(height: HulamSpace.md),
                   ],
                   if (allItems.isNotEmpty) ...[
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: HulamSpace.lg,
-                      ),
-                      child: TextField(
-                        controller: _search,
-                        textInputAction: TextInputAction.search,
-                        onChanged: (value) =>
-                            setState(() => _searchQuery = value),
-                        decoration: InputDecoration(
-                          labelText: 'Search requests',
+                    if (!useLendingHero)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.lg,
+                        ),
+                        child: HulamSearchBar(
+                          controller: _search,
+                          semanticLabel: 'Search requests',
                           hintText: isOwner
                               ? 'Search item, borrower, or #id…'
                               : 'Search item, owner, or #id…',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: _searchQuery.isEmpty
-                              ? null
-                              : IconButton(
-                                  tooltip: 'Clear search',
-                                  onPressed: () {
-                                    _search.clear();
-                                    setState(() => _searchQuery = '');
-                                  },
-                                  icon: const Icon(Icons.close),
-                                ),
+                          onChanged: (value) =>
+                              setState(() => _searchQuery = value),
+                          onClear: () => setState(() => _searchQuery = ''),
                         ),
                       ),
-                    ),
                     if (hasSearch) ...[
                       const SizedBox(height: HulamSpace.xs),
                       Padding(
@@ -615,7 +751,10 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                         padding: const EdgeInsets.symmetric(
                           horizontal: HulamSpace.lg,
                         ),
-                        child: _passCard(item),
+                        child: _passCard(
+                          item,
+                          fifoRank: fifoPosition[item.requestId],
+                        ),
                       ),
                       const SizedBox(height: HulamSpace.md),
                     ],
@@ -661,7 +800,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
     );
   }
 
-  Widget _passCard(HandoverPassData item) {
+  Widget _passCard(HandoverPassData item, {int? fifoRank}) {
     final localizations = MaterialLocalizations.of(context);
     String formatTimestamp(String value) {
       final parsed = DateTime.tryParse(value);
@@ -795,22 +934,72 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  HulamTitleStatusHeader(
-                    title: Text(
-                      item.displayTitle,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      HulamListingThumbnail(
+                        client: widget.client,
+                        listingId: item.listingId,
+                        size: 52,
                       ),
-                    ),
-                    status: HulamStatusChip(
-                      label: item.statusLabel,
-                      tone: tone,
-                    ),
+                      const SizedBox(width: HulamSpace.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            HulamTitleStatusHeader(
+                              title: Text(
+                                item.displayTitle,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              status: HulamStatusChip(
+                                label: item.statusLabel,
+                                tone: tone,
+                              ),
+                            ),
+                            if (item.itemName != null) ...[
+                              const SizedBox(height: HulamSpace.xs),
+                              Wrap(
+                                spacing: HulamSpace.xs + 2,
+                                runSpacing: 4,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(item.reference, style: muted),
+                                  if (fifoRank != null)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.primaryContainer
+                                            .withValues(alpha: 0.75),
+                                        borderRadius: BorderRadius.circular(
+                                          HulamRadius.pill,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        'Queue #$fifoRank',
+                                        style: theme.textTheme.labelSmall
+                                            ?.copyWith(
+                                              color: colors.onPrimaryContainer,
+                                              fontWeight: FontWeight.w700,
+                                              fontFeatures: const [
+                                                FontFeature.tabularFigures(),
+                                              ],
+                                            ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  if (item.itemName != null) ...[
-                    const SizedBox(height: HulamSpace.xs),
-                    Text(item.reference, style: muted),
-                  ],
                   if (item.counterpartLabel != null ||
                       item.formattedAgreedFee != null) ...[
                     const SizedBox(height: 2),
@@ -829,16 +1018,90 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-                        if (item.isOwner &&
-                            item.formattedBorrowerRating != null)
-                          Text(
-                            item.formattedBorrowerRating!,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: attentionFg,
-                              fontWeight: FontWeight.w700,
+                        if (item.isOwner) ...[
+                          BorrowerTrustBadge(
+                            summary: BorrowerTrustSummary(
+                              averageRating: item.borrowerAvgRating?.toDouble(),
+                              ratingCount: item.borrowerRatingCount,
+                            ),
+                            compact: true,
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: status.background[HulamTone.success],
+                              borderRadius: BorderRadius.circular(
+                                HulamRadius.pill,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.verified_user_rounded,
+                                  size: 11,
+                                  color: status.foreground[HulamTone.success],
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'ID Verified',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: status.foreground[HulamTone.success],
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
+                        ],
                       ],
+                    ),
+                  ],
+                  if (item.isOwner && !item.isHistory) ...[
+                    const SizedBox(height: HulamSpace.xs),
+                    Builder(
+                      builder: (context) {
+                        final settled =
+                            item.paymentStatus == 'paid' ||
+                            item.depositConfirmedAt != null;
+                        final depTone = settled
+                            ? HulamTone.success
+                            : HulamTone.attention;
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Icon(
+                                settled
+                                    ? Icons.verified_rounded
+                                    : Icons.schedule_rounded,
+                                size: 13,
+                                color: status.foreground[depTone],
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Expanded(
+                              child: Text(
+                                settled
+                                    ? 'Deposit ${item.formattedDeposit} · Collected'
+                                    : 'Deposit ${item.formattedDeposit} · Pending',
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: status.foreground[depTone],
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                   if (paymentSummary != null) ...[
@@ -1026,7 +1289,9 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                 children: [
                   Expanded(
                     child: Text(
-                      item.nextActionHint,
+                      primaryAction != null
+                          ? 'Open handover pass'
+                          : item.nextActionHint,
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: item.isOverdue ? dangerFg : colors.primary,
                         fontWeight: FontWeight.w600,

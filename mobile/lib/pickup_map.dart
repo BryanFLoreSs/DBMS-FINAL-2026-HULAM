@@ -631,7 +631,7 @@ class _PickupPinPickerScreenState extends State<PickupPinPickerScreen> {
                       color: Colors.black.withValues(
                         alpha: _dragging ? 0.22 : 0.35,
                       ),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(HulamRadius.sm),
                     ),
                   ),
                 ],

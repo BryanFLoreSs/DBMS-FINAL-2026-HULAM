@@ -98,7 +98,7 @@ void main() {
     await tester.pumpAndSettle();
     final sheet = find.byType(BottomSheet);
     expect(
-      find.descendant(of: sheet, matching: find.textContaining('Dates:')),
+      find.descendant(of: sheet, matching: find.text('Dates')),
       findsOneWidget,
     );
     await tester.tap(find.text('Cancel'));

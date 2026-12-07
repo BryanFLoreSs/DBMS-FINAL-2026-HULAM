@@ -137,6 +137,24 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant AuthScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final wasSignedIn =
+        oldWidget.session != null && !oldWidget.session!.isExpired;
+    final isSignedIn = widget.session != null && !widget.session!.isExpired;
+    if (wasSignedIn && !isSignedIn) {
+      _email.clear();
+      _password.clear();
+      _confirmPassword.clear();
+      _otpCode.clear();
+      _fullName.clear();
+      _error = null;
+      _notice = null;
+      _failed = false;
+    }
+  }
+
+  @override
   void dispose() {
     _clearOtpCooldown();
     _emailCheckTimer?.cancel();
@@ -726,6 +744,12 @@ class _AuthScreenState extends State<AuthScreen> {
         if (mounted) setState(() => _celebrate = false);
       } else {
         await auth.signOut(scope: SignOutScope.local);
+        if (mounted) {
+          _email.clear();
+          _password.clear();
+          _confirmPassword.clear();
+          _otpCode.clear();
+        }
       }
     } on AuthException catch (error) {
       TextInput.finishAutofillContext(shouldSave: false);
