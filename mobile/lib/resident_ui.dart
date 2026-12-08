@@ -659,6 +659,8 @@ class HulamExploreHero extends StatelessWidget {
     this.topInset = 0,
     this.topBar,
     this.modeSwitch,
+    this.subtitleAction,
+    this.dense = false,
     this.tone = HulamHeroTone.borrowing,
   });
 
@@ -668,6 +670,8 @@ class HulamExploreHero extends StatelessWidget {
   final double topInset;
   final Widget? topBar;
   final Widget? modeSwitch;
+  final Widget? subtitleAction;
+  final bool dense;
   final HulamHeroTone tone;
 
   @override
@@ -696,101 +700,145 @@ class HulamExploreHero extends StatelessWidget {
         : (isDark
               ? const Color(0xff284a39).withValues(alpha: 0.85)
               : const Color(0xff94bfa5).withValues(alpha: 0.52));
+    final glowColor = isDark
+        ? (isLending
+              ? const Color(0xff5c4828).withValues(alpha: 0.45)
+              : const Color(0xff2f5242).withValues(alpha: 0.45))
+        : Colors.white.withValues(alpha: 0.55);
 
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final compact =
         textScale >= 1.35 || MediaQuery.sizeOf(context).height <= 740;
+    final useDense = dense || compact;
     final extraScalePadding = (textScale - 1.0).clamp(0.0, 2.0) * HulamSpace.xl;
+    final topPad = useDense ? HulamSpace.xs : HulamSpace.sm;
+    final topBarGap = useDense ? HulamSpace.sm : HulamSpace.md;
+    final sheetLipHeight = useDense ? 22.0 : 28.0;
+    final gradientBottomPad = dense
+        ? (subtitleAction != null ? 36.0 : 40.0)
+        : (compact
+              ? HulamSpace.xl + HulamSpace.sm
+              : HulamSpace.xxl + HulamSpace.md);
 
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [topColor, bottomColor],
-                ),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [topColor, bottomColor],
+            ),
+          ),
+          child: ClipRect(
+            child: CustomPaint(
+              painter: _ExploreBackdropPainter(
+                hillBack: hillBack,
+                hillFront: hillFront,
+                glowColor: glowColor,
               ),
-              child: ClipRect(
-                child: CustomPaint(
-                  painter: _ExploreBackdropPainter(
-                    hillBack: hillBack,
-                    hillFront: hillFront,
-                    glowColor: isDark
-                        ? const Color(0xff2f5242).withValues(alpha: 0.45)
-                        : Colors.white.withValues(alpha: 0.55),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      HulamSpace.lg,
-                      topInset + (compact ? HulamSpace.xs : HulamSpace.sm),
-                      HulamSpace.lg,
-                      (compact
-                              ? HulamSpace.xl + HulamSpace.sm
-                              : HulamSpace.xxl + HulamSpace.md) +
-                          extraScalePadding,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  HulamSpace.lg,
+                  topInset + topPad,
+                  HulamSpace.lg,
+                  gradientBottomPad + sheetLipHeight + extraScalePadding,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (topBar case final bar?) ...[
+                      bar,
+                      SizedBox(height: topBarGap),
+                    ],
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        title,
+                        textAlign: TextAlign.start,
+                        style:
+                            (useDense
+                                    ? theme.textTheme.titleLarge
+                                    : theme.textTheme.headlineMedium)
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  color: colors.onSurface,
+                                ),
+                      ),
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (topBar case final bar?) ...[
-                          bar,
-                          SizedBox(
-                            height: compact ? HulamSpace.xs : HulamSpace.md,
-                          ),
-                        ],
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            textAlign: TextAlign.start,
-                            style:
-                                (compact
-                                        ? theme.textTheme.titleLarge
-                                        : theme.textTheme.headlineMedium)
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                      color: colors.onSurface,
-                                    ),
-                          ),
+                    if (subtitleAction case final action?)
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final subtitleStyle = theme.textTheme.bodyMedium
+                              ?.copyWith(color: colors.onSurfaceVariant);
+                          if (textScale >= 1.35 || constraints.maxWidth < 300) {
+                            return Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const SizedBox(height: HulamSpace.xs),
+                                Text(
+                                  subtitle,
+                                  textAlign: TextAlign.start,
+                                  style: subtitleStyle,
+                                ),
+                                const SizedBox(height: HulamSpace.xs),
+                                action,
+                              ],
+                            );
+                          }
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.center,
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  subtitle,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: subtitleStyle,
+                                ),
+                              ),
+                              const SizedBox(width: HulamSpace.sm),
+                              action,
+                            ],
+                          );
+                        },
+                      )
+                    else if (!compact) ...[
+                      const SizedBox(height: HulamSpace.xs),
+                      Text(
+                        subtitle,
+                        textAlign: TextAlign.start,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
-                        if (!compact) ...[
-                          const SizedBox(height: HulamSpace.xs),
-                          Text(
-                            subtitle,
-                            textAlign: TextAlign.start,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: colors.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                        if (modeSwitch case final switcher?) ...[
-                          SizedBox(
-                            height: compact ? HulamSpace.sm : HulamSpace.md,
-                          ),
-                          switcher,
-                        ],
-                      ],
-                    ),
-                  ),
+                      ),
+                    ],
+                    if (modeSwitch case final switcher?) ...[
+                      SizedBox(
+                        height: useDense ? HulamSpace.sm : HulamSpace.md,
+                      ),
+                      switcher,
+                    ],
+                  ],
                 ),
               ),
             ),
-            Container(
-              height: compact ? 22 : 28,
-              decoration: BoxDecoration(
-                color: theme.scaffoldBackgroundColor,
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(HulamRadius.xl),
-                ),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: Container(
+            height: sheetLipHeight,
+            decoration: BoxDecoration(
+              color: theme.scaffoldBackgroundColor,
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(HulamRadius.xl),
               ),
             ),
-          ],
+          ),
         ),
         Positioned(
           left: HulamSpace.lg,

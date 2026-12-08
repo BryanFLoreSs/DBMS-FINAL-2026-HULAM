@@ -61,8 +61,10 @@ function App() {
     return () => data.subscription.unsubscribe();
   }, []);
 
+  const sessionUserId = session?.user?.id || null;
+
   useEffect(() => {
-    if (!client || !session) {
+    if (!client || !sessionUserId) {
       setAdministrator(null);
       return undefined;
     }
@@ -71,7 +73,7 @@ function App() {
     client
       .from('user_accounts')
       .select('user_id, full_name, account_role, account_status')
-      .eq('auth_user_id', session.user.id)
+      .eq('auth_user_id', sessionUserId)
       .in('account_role', ['administrator', 'web_admin'])
       .eq('account_status', 'active')
       .maybeSingle()
@@ -79,25 +81,27 @@ function App() {
         if (active) setAdministrator(data || null);
       });
     return () => { active = false; };
-  }, [session]);
+  }, [sessionUserId]);
 
   const route = administrator
     ? resolvePortalRoute(administrator.account_role, pathname)
     : null;
+  const routePortal = route?.portal || null;
+  const routeCanonical = route?.canonicalPath || null;
 
   useEffect(() => {
-    if (!route || route.portal === 'denied') return;
-    if (typeof window !== 'undefined' && window.location.pathname !== route.canonicalPath) {
-      window.history.replaceState(null, '', route.canonicalPath);
-      setPathname(route.canonicalPath);
+    if (!routePortal || routePortal === 'denied' || !routeCanonical) return;
+    if (typeof window !== 'undefined' && window.location.pathname !== routeCanonical) {
+      window.history.replaceState(null, '', routeCanonical);
+      setPathname(routeCanonical);
     }
-  }, [route]);
+  }, [routePortal, routeCanonical]);
 
   useEffect(() => {
-    if (!client || !route || route.portal === 'denied') return undefined;
-    const source = route.portal === 'admin' ? 'web_admin' : 'web_moderator';
+    if (!client || !routePortal || routePortal === 'denied') return undefined;
+    const source = routePortal === 'admin' ? 'web_admin' : 'web_moderator';
     return initWebTelemetry(client, source);
-  }, [route?.portal]);
+  }, [routePortal]);
 
   async function sendReset(email) {
     setBusy(true);

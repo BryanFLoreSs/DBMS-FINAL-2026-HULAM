@@ -72,7 +72,7 @@ String buildAdminTransactionsCsv(
 }
 
 /// Secure phone-native Admin console for both System Admins (`administrator`)
-/// and Web Admins (`web_admin`), backed by the same Supabase RBAC policies.
+/// and Moderators (`web_admin`), backed by the same Supabase RBAC policies.
 class MobileAdminScreen extends StatefulWidget {
   const MobileAdminScreen({
     super.key,
@@ -487,7 +487,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                       ? Icons.remove_moderator_outlined
                       : Icons.admin_panel_settings_outlined,
                 ),
-                title: Text(isWebAdmin ? 'Revoke Web Admin' : 'Make Web Admin'),
+                title: Text(isWebAdmin ? 'Revoke Moderator' : 'Make Moderator'),
                 subtitle: Text(
                   isWebAdmin
                       ? 'Return account to regular resident role'
@@ -497,12 +497,12 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                   Navigator.of(sheetContext).pop();
                   final confirmed = await _confirmAction(
                     title: !isWebAdmin
-                        ? 'Promote $name to Web Admin?'
-                        : 'Revoke Web Admin from $name?',
+                        ? 'Promote $name to Moderator?'
+                        : 'Revoke Moderator from $name?',
                     message: !isWebAdmin
                         ? 'They will be able to review listings and view transactions without account controls.'
                         : 'They will return to a regular resident account.',
-                    confirmLabel: !isWebAdmin ? 'Make Web Admin' : 'Revoke',
+                    confirmLabel: !isWebAdmin ? 'Make Moderator' : 'Revoke',
                   );
                   if (!confirmed) return;
                   await _runAction(
@@ -514,8 +514,8 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                       },
                     ),
                     !isWebAdmin
-                        ? '$name promoted to Web Admin.'
-                        : 'Web Admin revoked.',
+                        ? '$name promoted to Moderator.'
+                        : 'Moderator role revoked.',
                   );
                 },
               ),
@@ -889,7 +889,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
     }
     return switch (_accountFilter) {
       'pending_id' => 'No accounts with pending Barangay IDs.',
-      'web_admin' => 'No Web Admin accounts.',
+      'web_admin' => 'No Moderator accounts.',
       'active' => 'No active accounts.',
       'inactive' => 'No inactive accounts.',
       _ => 'No accounts in this section.',
@@ -900,7 +900,8 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final roleLabel = _isSystemAdmin ? 'System Admin' : 'Web Admin';
+    final roleLabel = _isSystemAdmin ? 'System Admin' : 'Moderator';
+    final headerTitle = _isSystemAdmin ? 'HULAM Admin' : 'HULAM Moderator';
     final visibleRows = _visibleRows;
     final compactAppBar =
         MediaQuery.sizeOf(context).width < 380 ||
@@ -908,7 +909,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
 
     return Scaffold(
       appBar: ResidentAppBar(
-        title: 'HULAM Admin',
+        title: headerTitle,
         titleWidget: LayoutBuilder(
           builder: (context, constraints) {
             final showBrand = constraints.maxWidth >= 120;
@@ -924,7 +925,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        'HULAM Admin',
+                        headerTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleMedium,
@@ -1164,9 +1165,9 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                               ),
                               HulamNavSegment(
                                 value: 'web_admin',
-                                label: 'Web Admins',
+                                label: 'Moderators',
                                 count: webAdminCount,
-                                semanticLabel: 'Web Admins ($webAdminCount)',
+                                semanticLabel: 'Moderators ($webAdminCount)',
                               ),
                               HulamNavSegment(
                                 value: 'active',
@@ -1419,6 +1420,65 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       final listingId = row['listing_id'] as int?;
       final showPhotos =
           listingId != null && _expandedPhotoListings.contains(listingId);
+      void togglePhotos() {
+        if (listingId == null) return;
+        setState(() {
+          if (showPhotos) {
+            _expandedPhotoListings.remove(listingId);
+          } else {
+            _expandedPhotoListings.add(listingId);
+          }
+        });
+      }
+
+      final thumbnail = Semantics(
+        button: listingId != null,
+        label: showPhotos
+            ? 'Hide photos for ${row['item_name']}'
+            : 'View photos for ${row['item_name']}',
+        excludeSemantics: true,
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(HulamRadius.md),
+          child: InkWell(
+            onTap: listingId == null ? null : togglePhotos,
+            borderRadius: BorderRadius.circular(HulamRadius.md),
+            child: HulamListingThumbnail(
+              client: widget.client,
+              listingId: listingId,
+              size: 72,
+            ),
+          ),
+        ),
+      );
+
+      final headerInfo = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _AdminCardHeader(
+            title: Text(
+              '${row['item_name']}',
+              style: theme.textTheme.titleMedium,
+            ),
+            badge: HulamStatusChip(
+              label: _reviewLabel(latestOutcome),
+              tone: latestOutcome == 'approved'
+                  ? HulamTone.success
+                  : latestOutcome == 'rejected'
+                  ? HulamTone.danger
+                  : HulamTone.attention,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Owner: $ownerName · ${_offerLabel(row)}',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+        ],
+      );
+
       return Card(
         margin: const EdgeInsets.only(bottom: HulamSpace.sm),
         child: Padding(
@@ -1426,26 +1486,30 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _AdminCardHeader(
-                title: Text(
-                  '${row['item_name']}',
-                  style: theme.textTheme.titleMedium,
-                ),
-                badge: HulamStatusChip(
-                  label: _reviewLabel(latestOutcome),
-                  tone: latestOutcome == 'approved'
-                      ? HulamTone.success
-                      : latestOutcome == 'rejected'
-                      ? HulamTone.danger
-                      : HulamTone.attention,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Owner: $ownerName · ${_offerLabel(row)}',
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.onSurfaceVariant,
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final textScale = MediaQuery.textScalerOf(context).scale(1);
+                  final stackHeader =
+                      constraints.maxWidth < 280 && textScale >= 1.6;
+                  if (stackHeader) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        thumbnail,
+                        const SizedBox(height: HulamSpace.sm),
+                        headerInfo,
+                      ],
+                    );
+                  }
+                  return Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      thumbnail,
+                      const SizedBox(width: HulamSpace.md),
+                      Expanded(child: headerInfo),
+                    ],
+                  );
+                },
               ),
               if (row['description'] != null) ...[
                 const SizedBox(height: 6),
@@ -1765,7 +1829,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
               runSpacing: HulamSpace.xs,
               children: [
                 HulamStatusChip(
-                  label: isWebAdmin ? 'Web Admin' : 'Resident',
+                  label: isWebAdmin ? 'Moderator' : 'Resident',
                   tone: isWebAdmin ? HulamTone.info : HulamTone.neutral,
                 ),
                 HulamStatusChip(

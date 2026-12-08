@@ -29,15 +29,15 @@ export function TrendChart({ points, valueKey, formatValue, label }) {
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label} preserveAspectRatio="none">
         <defs>
           <linearGradient id="hulamTrendFill" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor="#193e31" stopOpacity="0.22" />
-            <stop offset="100%" stopColor="#193e31" stopOpacity="0.01" />
+            <stop offset="0%" stopColor="var(--primary)" stopOpacity="0.24" />
+            <stop offset="100%" stopColor="var(--primary)" stopOpacity="0.01" />
           </linearGradient>
         </defs>
-        <line x1={padX} y1={padY + innerH} x2={width - padX} y2={padY + innerH} stroke="#dce3de" strokeWidth="1" />
+        <line x1={padX} y1={padY + innerH} x2={width - padX} y2={padY + innerH} stroke="var(--line)" strokeWidth="1" />
         <polygon points={area} fill="url(#hulamTrendFill)" />
-        <polyline fill="none" stroke="#193e31" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={polyline} />
+        <polyline fill="none" stroke="var(--primary)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" points={polyline} />
         {coords.map(({ x, y, point }) => (
-          <circle key={point.bucket_date} cx={x} cy={y} r="3.5" fill="#193e31">
+          <circle key={point.bucket_date} cx={x} cy={y} r="3.5" fill="var(--primary)">
             <title>{`${shortDate(point.bucket_date)}: ${formatValue(point[valueKey])}`}</title>
           </circle>
         ))}

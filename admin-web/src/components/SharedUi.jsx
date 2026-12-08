@@ -1,6 +1,12 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 const TONES = {
+  good: 'good',
+  attention: 'attention',
+  danger: 'danger',
+  info: 'info',
+  muted: 'muted',
   active: 'good',
   approved: 'good',
   returned: 'good',
@@ -91,28 +97,45 @@ export function StatusAlert({ kind, onDismiss, children }) {
   );
 }
 
-export function AnchoredPopover({ anchorRef, open, onClose, label, children }) {
+export function AnchoredPopover({
+  anchorRef,
+  open,
+  onClose,
+  label,
+  maxWidth = 300,
+  children,
+}) {
   const panelRef = useRef(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const [pos, setPos] = React.useState(null);
 
-  useEffect(() => {
-    if (!open) return;
+  useLayoutEffect(() => {
+    if (!open) {
+      setPos(null);
+      return;
+    }
 
     function updatePosition() {
       const anchor = anchorRef.current;
       if (!anchor) return;
       const rect = anchor.getBoundingClientRect();
-      const panelWidth = Math.min(300, window.innerWidth - 24);
-      const estimatedHeight = 160;
+      const panelWidth = Math.min(maxWidth, window.innerWidth - 24);
+      const estimatedHeight = 200;
       const openAbove =
         window.innerHeight - rect.bottom < estimatedHeight && rect.top > estimatedHeight;
       const left = Math.max(
         12,
         Math.min(rect.right - panelWidth, window.innerWidth - panelWidth - 12),
       );
+      const maxHeight = Math.max(
+        160,
+        openAbove ? rect.top - 20 : window.innerHeight - rect.bottom - 20,
+      );
       setPos({
         left,
         width: panelWidth,
+        maxHeight,
         top: openAbove ? undefined : rect.bottom + 8,
         bottom: openAbove ? window.innerHeight - rect.top + 8 : undefined,
       });
@@ -127,13 +150,13 @@ export function AnchoredPopover({ anchorRef, open, onClose, label, children }) {
       ) {
         return;
       }
-      onClose();
+      onCloseRef.current?.();
     }
 
     function handleKeyDown(event) {
       if (event.key === 'Escape') {
         event.preventDefault();
-        onClose();
+        onCloseRef.current?.();
         anchorRef.current?.focus();
       }
     }
@@ -148,11 +171,11 @@ export function AnchoredPopover({ anchorRef, open, onClose, label, children }) {
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, anchorRef, onClose]);
+  }, [open, anchorRef, maxWidth]);
 
   if (!open || !pos) return null;
 
-  return (
+  return createPortal(
     <div
       ref={panelRef}
       className="action-popover"
@@ -161,12 +184,14 @@ export function AnchoredPopover({ anchorRef, open, onClose, label, children }) {
       style={{
         left: `${pos.left}px`,
         width: `${pos.width}px`,
+        maxHeight: `${pos.maxHeight}px`,
         top: pos.top !== undefined ? `${pos.top}px` : undefined,
         bottom: pos.bottom !== undefined ? `${pos.bottom}px` : undefined,
       }}
     >
       {children}
-    </div>
+    </div>,
+    document.body,
   );
 }
 

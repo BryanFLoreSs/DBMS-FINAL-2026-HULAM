@@ -411,6 +411,16 @@ test('resolvePortalRoute redirects web_admin away from /admin and defaults each 
     section: 'health',
     canonicalPath: '/admin/health',
   });
+  assert.deepEqual(resolvePortalRoute('administrator', '/admin/notifications'), {
+    portal: 'admin',
+    section: 'notifications',
+    canonicalPath: '/admin/notifications',
+  });
+  assert.deepEqual(resolvePortalRoute('web_admin', '/admin/notifications'), {
+    portal: 'moderator',
+    section: 'listings',
+    canonicalPath: '/moderator/listings',
+  });
   assert.deepEqual(resolvePortalRoute('administrator', '/moderator/watchlist'), {
     portal: 'moderator',
     section: 'watchlist',

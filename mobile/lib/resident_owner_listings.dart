@@ -1,13 +1,18 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_app_bar.dart';
 import 'hulam_floating_nav_bar.dart';
+import 'hulam_onboarding_tour.dart';
 import 'listing_photos.dart';
 import 'pickup_map.dart';
+import 'resident_booking_chat.dart';
 import 'resident_borrower_indicators.dart';
 import 'resident_borrowing.dart';
 import 'resident_listing_schedule.dart';
+import 'resident_notifications.dart';
 import 'resident_profile.dart';
 import 'resident_request_history.dart';
 import 'resident_theme.dart';
@@ -86,6 +91,15 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   String _editingStatus = 'active';
   String? _blockError;
   _OwnerListingFilter _listingFilter = _OwnerListingFilter.all;
+  final _exploreScrollController = ScrollController();
+  final _tourSearchKey = GlobalKey();
+  final _tourFiltersKey = GlobalKey();
+  final _tourRoleSwitchKey = GlobalKey();
+  final _tourNavBarKey = GlobalKey();
+  bool _tourActive = false;
+  int _tourCheckGeneration = 0;
+  int _unreadNotificationsCount = 0;
+  Timer? _notificationsPollTimer;
 
   _OwnerListingFilter _listingBucket(Map<String, dynamic> row) {
     final active = row['listing_status'] != 'inactive';
@@ -100,7 +114,94 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   void initState() {
     super.initState();
     _loadResidentGreetingName();
+    _maybeStartFirstRunTour();
+    _refreshUnreadNotifications();
+    _notificationsPollTimer = Timer.periodic(
+      const Duration(seconds: 45),
+      (_) => _refreshUnreadNotifications(),
+    );
   }
+
+  @override
+  void didUpdateWidget(covariant ResidentOwnerListings oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId != widget.userId) {
+      _maybeStartFirstRunTour();
+      _refreshUnreadNotifications();
+    }
+  }
+
+  Future<void> _maybeStartFirstRunTour() async {
+    final gen = ++_tourCheckGeneration;
+    final uid = widget.userId;
+    final seen = await hasCompletedHulamOnboardingTour(uid);
+    if (seen || !mounted || gen != _tourCheckGeneration) return;
+    if (_editingId != null ||
+        _incomingListingId != null ||
+        _tabIndex != 0 ||
+        _roleMode != HulamRoleMode.borrowing) {
+      return;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || gen != _tourCheckGeneration) return;
+      setState(() => _tourActive = true);
+    });
+  }
+
+  void _startOnboardingTour() {
+    setState(() {
+      _editingId = null;
+      _incomingListingId = null;
+      _roleMode = HulamRoleMode.borrowing;
+      _tabIndex = 0;
+      _visitedTabs.add(0);
+    });
+    if (_exploreScrollController.hasClients &&
+        _exploreScrollController.offset > 0) {
+      _exploreScrollController.jumpTo(0);
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      setState(() => _tourActive = true);
+    });
+  }
+
+  void _finishOnboardingTour() {
+    if (!_tourActive) return;
+    setState(() => _tourActive = false);
+    markHulamOnboardingTourCompleted(widget.userId);
+  }
+
+  List<HulamTourStep> _onboardingTourSteps() => [
+    HulamTourStep(
+      targetKey: _tourSearchKey,
+      spotlightRadius: HulamRadius.pill,
+      icon: Icons.search_rounded,
+      title: 'Search & pick your dates',
+      description: 'Look up tools in Barangay 10 by name, or tap the calendar button to check availability for the days you need.',
+    ),
+    HulamTourStep(
+      targetKey: _tourFiltersKey,
+      spotlightRadius: HulamRadius.lg,
+      icon: Icons.tune_rounded,
+      title: 'Filter free borrows & rentals',
+      description: 'Switch between Free neighborhood borrows and daily Rentals, use quick date chips, or filter by category.',
+    ),
+    HulamTourStep(
+      targetKey: _tourRoleSwitchKey,
+      spotlightRadius: HulamRadius.pill,
+      icon: Icons.swap_horiz_rounded,
+      title: 'Borrow or lend anytime',
+      description: 'Stay in Borrowing to find tools, or switch to Lending to list your own equipment and manage incoming requests.',
+    ),
+    HulamTourStep(
+      targetKey: _tourNavBarKey,
+      spotlightRadius: HulamRadius.pill,
+      icon: Icons.explore_outlined,
+      title: 'Track requests & your profile',
+      description: 'Use Explore to browse, Requests to follow approvals and handovers, and Profile for ID verification, wallet, and help.',
+    ),
+  ];
 
   Future<void> _loadResidentGreetingName() async {
     try {
@@ -252,6 +353,85 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           },
         },
     ];
+  }
+
+  Future<void> _refreshUnreadNotifications() async {
+    final count = await fetchUnreadNotificationCount(widget.client);
+    if (!mounted || count == _unreadNotificationsCount) return;
+    setState(() => _unreadNotificationsCount = count);
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ResidentNotificationsScreen(
+          client: widget.client,
+          onAction: _handleNotificationAction,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    _refreshUnreadNotifications();
+  }
+
+  Future<void> _handleNotificationAction(
+    ResidentNotificationItem item,
+    String actionType,
+  ) async {
+    switch (actionType) {
+      case 'auto_arrange_dates':
+      case 'open_schedule':
+        final listingId = item.listingId;
+        if (listingId != null) {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => ListingScheduleCalendarScreen(
+                client: widget.client,
+                listingId: listingId,
+                listingName: item.listingName ?? 'Equipment schedule',
+                openAutoAssignOnLoad: actionType == 'auto_arrange_dates',
+              ),
+            ),
+          );
+          if (!mounted) return;
+          _reloadListings();
+        } else {
+          _selectTab(3, forceRefresh: true);
+        }
+      case 'open_chat':
+        final requestId = item.requestId;
+        if (requestId != null) {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => BookingChatScreen(
+                client: widget.client,
+                requestId: requestId,
+                itemTitle: item.listingName ?? 'Booking chat',
+                listingId: item.listingId,
+                counterpartName: item.counterpartName,
+              ),
+            ),
+          );
+        } else {
+          _selectTab(1, forceRefresh: true);
+        }
+      case 'open_listing':
+        _selectTab(3, forceRefresh: true);
+      case 'open_inbox':
+        _selectTab(2, forceRefresh: true);
+      case 'open_requests':
+        _selectTab(1, forceRefresh: true);
+      case 'open_profile':
+        _selectTab(4, forceRefresh: true);
+      case 'open_explore':
+        _selectTab(0);
+      case 'open_verification':
+        if (widget.onOpenVerification case final openVerification?) {
+          openVerification();
+        } else {
+          _selectTab(4, forceRefresh: true);
+        }
+    }
   }
 
   Future<void> _addListing() async {
@@ -555,6 +735,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
   @override
   void dispose() {
+    _notificationsPollTimer?.cancel();
+    _exploreScrollController.dispose();
     _pickupLocationController.dispose();
     super.dispose();
   }
@@ -609,7 +791,12 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       );
     }
 
-    const actions = <Widget>[];
+    final actions = <Widget>[
+      ResidentNotificationBellButton(
+        unreadCount: _unreadNotificationsCount,
+        onPressed: _openNotifications,
+      ),
+    ];
     final navClearance =
         HulamFloatingNavBar.barHeight +
         HulamFloatingNavBar.bottomMargin +
@@ -619,14 +806,21 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         ? _requestsActionCount
         : _requestsActiveCount;
     final compactModeAction = Padding(
-      padding: const EdgeInsets.only(right: HulamSpace.sm),
+      padding: const EdgeInsets.only(right: HulamSpace.xs),
       child: Center(
-        child: HulamRoleModeSwitch(
-          mode: _roleMode,
-          onChanged: _setRoleMode,
-          borrowingBadgeCount: borrowerBadgeCount,
-          lendingBadgeCount: _inboxActionCount,
-          compact: true,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 168),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: HulamRoleModeSwitch(
+              mode: _roleMode,
+              onChanged: _setRoleMode,
+              borrowingBadgeCount: borrowerBadgeCount,
+              lendingBadgeCount: _inboxActionCount,
+              compact: true,
+            ),
+          ),
         ),
       ),
     );
@@ -635,7 +829,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     final visibleTabIndices = isBorrowing ? const [0, 1, 4] : const [2, 3, 4];
     final navSelectedIndex = visibleTabIndices.indexOf(_tabIndex).clamp(0, 2);
 
-    return Scaffold(
+    final scaffold = Scaffold(
       extendBody: true,
       body: Column(
         children: [
@@ -665,6 +859,11 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   activeRequestsCount: _requestsActiveCount,
                   onOpenRequests: () => _selectTab(1),
                   onRequestSent: () => _selectTab(1, forceRefresh: true),
+                  scrollController: _exploreScrollController,
+                  onShowGuide: _startOnboardingTour,
+                  searchBarKey: _tourSearchKey,
+                  filterBarKey: _tourFiltersKey,
+                  roleModeSwitchKey: _tourRoleSwitchKey,
                 ),
                 if (_visitedTabs.contains(1))
                   ResidentRequestHistory(
@@ -742,6 +941,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     onNavigateTab: _selectTab,
                     onOpenVerification: widget.onOpenVerification,
                     onRefreshVerification: widget.onRefreshVerification,
+                    onReplayGuide: _startOnboardingTour,
+                    onDisplayNameChanged: (name) {
+                      if (mounted) setState(() => _residentName = name);
+                    },
                     refreshToken: _profileRefresh,
                     appBarActions: actions,
                   )
@@ -763,6 +966,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
         ],
       ),
       bottomNavigationBar: HulamFloatingNavBar(
+        pillKey: _tourNavBarKey,
         selectedIndex: navSelectedIndex,
         onDestinationSelected: (i) => _selectTab(visibleTabIndices[i]),
         destinations: isBorrowing
@@ -802,6 +1006,25 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   label: 'Profile',
                 ),
               ],
+      ),
+    );
+    return PopScope(
+      canPop: !_tourActive,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _tourActive) {
+          _finishOnboardingTour();
+        }
+      },
+      child: Stack(
+        children: [
+          scaffold,
+          if (_tourActive)
+            HulamSpotlightTourOverlay(
+              steps: _onboardingTourSteps(),
+              onComplete: _finishOnboardingTour,
+              onSkip: _finishOnboardingTour,
+            ),
+        ],
       ),
     );
   }

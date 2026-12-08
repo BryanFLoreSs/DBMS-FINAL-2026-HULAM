@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:hulam/resident_request_history.dart';
+import 'package:hulam/resident_theme.dart';
+import 'package:hulam/resident_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
@@ -537,6 +539,208 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Lending hero keeps header compact and places List equipment inline without overlapping search',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(393, 852);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      var addListingTaps = 0;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_requests':
+                return _jsonResponse(request, const []);
+              default:
+                return _jsonResponse(request, const []);
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentDarkTheme(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(393, 852),
+              padding: EdgeInsets.only(top: 59),
+            ),
+            child: ResidentRequestHistory(
+              client: client,
+              authUserId: authUserId,
+              allIncoming: true,
+              greetingName: 'stbryanflores',
+              roleMode: HulamRoleMode.lending,
+              onRoleModeChanged: (_) {},
+              onAddListing: () => addListingTaps++,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final heroFinder = find.byType(HulamExploreHero);
+      expect(heroFinder, findsOneWidget);
+      expect(find.text('Incoming requests'), findsOneWidget);
+      final listButtonText = find.descendant(
+        of: heroFinder,
+        matching: find.text('List equipment'),
+      );
+      expect(listButtonText, findsOneWidget);
+
+      final heroRect = tester.getRect(heroFinder);
+      expect(heroRect.height, lessThanOrEqualTo(270));
+
+      final buttonFinder = find.ancestor(
+        of: listButtonText,
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      );
+      final buttonRect = tester.getRect(buttonFinder);
+      final searchRect = tester.getRect(find.byType(HulamSearchBar));
+      expect(buttonRect.bottom, lessThanOrEqualTo(searchRect.top));
+
+      await tester.tap(listButtonText);
+      await tester.pump();
+      expect(addListingTaps, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Lending hero stacks subtitleAction cleanly at 1.5x text scale without overlapping search',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_requests':
+                return _jsonResponse(request, const []);
+              default:
+                return _jsonResponse(request, const []);
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: residentTheme(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(360, 800),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: ResidentRequestHistory(
+              client: client,
+              authUserId: authUserId,
+              allIncoming: true,
+              greetingName: 'stbryanflores',
+              roleMode: HulamRoleMode.lending,
+              onRoleModeChanged: (_) {},
+              onAddListing: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Incoming requests'), findsOneWidget);
+      final listButtonText = find.descendant(
+        of: find.byType(HulamExploreHero),
+        matching: find.text('List equipment'),
+      );
+      expect(listButtonText, findsOneWidget);
+
+      final buttonFinder = find.ancestor(
+        of: listButtonText,
+        matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+      );
+      final buttonRect = tester.getRect(buttonFinder);
+      final searchRect = tester.getRect(find.byType(HulamSearchBar));
+      expect(buttonRect.bottom, lessThanOrEqualTo(searchRect.top));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final entry in <String, ThemeData>{
+    'light': residentTheme(),
+    'dark': residentDarkTheme(),
+  }.entries) {
+    testWidgets(
+      'Lending hero subtitleAction meets tap-target and labeled-target guidelines (${entry.key})',
+      (tester) async {
+        final handle = tester.ensureSemantics();
+        try {
+          final controller = TextEditingController();
+          addTearDown(controller.dispose);
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: entry.value,
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: HulamExploreHero(
+                    title: 'Good evening, stbryanflores',
+                    subtitle: 'Incoming requests',
+                    tone: HulamHeroTone.lending,
+                    dense: true,
+                    subtitleAction: FilledButton.icon(
+                      onPressed: () {},
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size(0, 36),
+                        tapTargetSize: MaterialTapTargetSize.padded,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: HulamSpace.md,
+                          vertical: HulamSpace.xs + 2,
+                        ),
+                        shape: const StadiumBorder(),
+                      ),
+                      icon: const Icon(Icons.add_rounded, size: 16),
+                      label: const Text('List equipment'),
+                    ),
+                    searchBar: HulamSearchBar(
+                      controller: controller,
+                      semanticLabel: 'Search requests',
+                      hintText: 'Search item, borrower, or #id…',
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(iOSTapTargetGuideline));
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+        } finally {
+          handle.dispose();
+        }
+      },
+    );
+  }
 }
 
 http.Response _jsonResponse(

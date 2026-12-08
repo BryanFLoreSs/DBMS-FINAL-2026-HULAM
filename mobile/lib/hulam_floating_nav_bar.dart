@@ -27,11 +27,13 @@ class HulamFloatingNavBar extends StatelessWidget {
     required this.destinations,
     required this.selectedIndex,
     required this.onDestinationSelected,
+    this.pillKey,
   });
 
   final List<HulamNavDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
+  final Key? pillKey;
 
   static const double barHeight = 64;
   static const double bottomMargin = 10;
@@ -93,6 +95,7 @@ class HulamFloatingNavBar extends StatelessWidget {
             bottomMargin,
           ),
           child: DecoratedBox(
+            key: pillKey,
             decoration: BoxDecoration(
               color: barFill,
               borderRadius: BorderRadius.circular(HulamRadius.pill),

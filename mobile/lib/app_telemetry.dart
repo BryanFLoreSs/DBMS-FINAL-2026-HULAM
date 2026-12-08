@@ -110,7 +110,10 @@ class AppTelemetry {
   }) async {
     try {
       final trimmedName = name.trim();
-      final safeName = _truncate(trimmedName.isEmpty ? 'mobile_error' : trimmedName, _maxNameLen);
+      final safeName = _truncate(
+        trimmedName.isEmpty ? 'mobile_error' : trimmedName,
+        _maxNameLen,
+      );
       final safeMsg = _truncate(error.toString(), _maxMessageLen);
       final fingerprint = '$safeName:$safeMsg';
       if (_shouldThrottle(fingerprint)) return;
@@ -120,7 +123,9 @@ class AppTelemetry {
         'p_event_type': 'error',
         'p_name': safeName,
         'p_duration_ms': null,
-        'p_status_code': statusCode == null ? null : _truncate(statusCode, _maxStatusLen),
+        'p_status_code': statusCode == null
+            ? null
+            : _truncate(statusCode, _maxStatusLen),
         'p_error_message': safeMsg,
         'p_metadata': metadata ?? const <String, dynamic>{},
       });
@@ -145,7 +150,10 @@ class AppTelemetry {
         _send({
           'p_source': 'mobile_flutter',
           'p_event_type': 'api_timing',
-          'p_name': _truncate(trimmedName.isEmpty ? 'operation' : trimmedName, _maxNameLen),
+          'p_name': _truncate(
+            trimmedName.isEmpty ? 'operation' : trimmedName,
+            _maxNameLen,
+          ),
           'p_duration_ms': sw.elapsedMilliseconds.clamp(0, 600000),
           'p_status_code': 'ok',
           'p_error_message': null,

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hulam/listing_photos.dart';
 import 'package:hulam/mobile_admin_screen.dart';
 import 'package:hulam/resident_theme.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -285,16 +286,26 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Web Admin only gets Listings & Transactions (no Accounts tab).
+      // Moderator only gets Listings & Transactions (no Accounts tab).
+      expect(find.text('HULAM Moderator'), findsOneWidget);
+      expect(find.text('Web Mod · Moderator'), findsOneWidget);
+      expect(find.textContaining('Web Admin'), findsNothing);
       expect(find.text('Listings'), findsOneWidget);
       expect(find.text('Transactions'), findsOneWidget);
       expect(find.text('Accounts'), findsNothing);
 
-      // Pending filter shows only pending listing with human-readable labels.
+      // Pending filter shows only pending listing with human-readable labels and cover thumbnail.
+      expect(find.byType(HulamListingThumbnail), findsAtLeastNWidgets(1));
       expect(find.text('Cordless Drill'), findsOneWidget);
       expect(find.text('Pending review'), findsOneWidget);
       expect(find.text('Owner: Marco Reyes · ₱200/day · Rent'), findsOneWidget);
       expect(find.text('Folding Table'), findsNothing);
+
+      // Tapping the thumbnail expands ListingPhotos inline.
+      await tester.tap(find.byType(HulamListingThumbnail).first);
+      await tester.pumpAndSettle();
+      expect(find.byType(ListingPhotos), findsOneWidget);
+      expect(find.text('Hide photos'), findsOneWidget);
 
       // Switching to All listings reveals approved items and existing review note.
       await tester.tap(find.bySemanticsLabel('All listings (2)'));

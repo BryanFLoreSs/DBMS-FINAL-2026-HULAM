@@ -5,8 +5,10 @@ import {
   filterWatchlist,
   reviewOf,
 } from '../../lib/admin_helpers.js';
+import { sendNotificationEmail } from '../../lib/notifications.js';
 import { reportWebError, trackWebTiming } from '../../lib/telemetry.js';
 import { BrandMark, ConfirmDialog, StatusAlert } from '../../components/SharedUi.jsx';
+import { NotificationBell } from '../../components/NotificationBell.jsx';
 import { ResidentIdPreviewModal } from '../../components/ResidentIdPreviewModal.jsx';
 import { ListingQueueView } from './ListingQueueView.jsx';
 import { IdQueueView } from './IdQueueView.jsx';
@@ -67,14 +69,14 @@ export default function ModeratorLayout({
       setIdQueue(idRes.data || []);
       setWatchlist(watchRes.data || []);
 
-      trackWebTiming(client, 'web_moderator', `/moderator/${section}`, performance.now() - start);
+      trackWebTiming(client, 'web_moderator', '/moderator/queues', performance.now() - start);
     } catch (problem) {
       setError(problem?.message || 'Could not load moderation queues.');
       reportWebError(client, 'web_moderator', 'moderator_load', problem);
     } finally {
       setBusy(false);
     }
-  }, [client, section]);
+  }, [client]);
 
   useEffect(() => {
     loadAll();
@@ -137,19 +139,32 @@ export default function ModeratorLayout({
       message: `Confirm ${account.full_name} as a verified Barangay 10 resident so they can list and borrow equipment.`,
       confirmLabel: 'Verify ID',
       tone: 'primary',
-      onConfirm: () => runAction(
-        () => client.rpc('review_resident_verification', {
-          target_user_id: account.user_id,
-          decision: 'verified',
-          notes: null,
-        }),
-        `${account.full_name} verified.`,
-      ),
+      onConfirm: async () => {
+        const ok = await runAction(
+          () => client.rpc('review_resident_verification', {
+            target_user_id: account.user_id,
+            decision: 'verified',
+            notes: null,
+          }),
+          `${account.full_name} verified.`,
+        );
+        if (ok) {
+          void sendNotificationEmail(client, {
+            audience: 'user',
+            recipient_user_id: account.user_id,
+            category: 'id_verification',
+            title: 'Your Barangay 10 ID is verified',
+            body: 'Your HULAM resident profile is now verified. You can list equipment and submit borrowing or rental requests in the app.',
+            send_email: true,
+          }).catch(() => {});
+        }
+        return ok;
+      },
     });
   }
 
-  function handleVerifyFromModal(account) {
-    return runAction(
+  async function handleVerifyFromModal(account) {
+    const ok = await runAction(
       () => client.rpc('review_resident_verification', {
         target_user_id: account.user_id,
         decision: 'verified',
@@ -157,10 +172,21 @@ export default function ModeratorLayout({
       }),
       `${account.full_name} verified.`,
     );
+    if (ok) {
+      void sendNotificationEmail(client, {
+        audience: 'user',
+        recipient_user_id: account.user_id,
+        category: 'id_verification',
+        title: 'Your Barangay 10 ID is verified',
+        body: 'Your HULAM resident profile is now verified. You can list equipment and submit borrowing or rental requests in the app.',
+        send_email: true,
+      }).catch(() => {});
+    }
+    return ok;
   }
 
-  function handleRejectFromModal(account, notes) {
-    return runAction(
+  async function handleRejectFromModal(account, notes) {
+    const ok = await runAction(
       () => client.rpc('review_resident_verification', {
         target_user_id: account.user_id,
         decision: 'rejected',
@@ -168,6 +194,17 @@ export default function ModeratorLayout({
       }),
       `${account.full_name}'s Barangay ID rejected.`,
     );
+    if (ok) {
+      void sendNotificationEmail(client, {
+        audience: 'user',
+        recipient_user_id: account.user_id,
+        category: 'id_verification',
+        title: 'Barangay ID verification needs resubmission',
+        body: `Your Barangay ID submission could not be approved. Reason: ${notes}. Please upload a clearer photo in the HULAM mobile app.`,
+        send_email: true,
+      }).catch(() => {});
+    }
+    return ok;
   }
 
   const pendingListings = listings.filter(r => reviewOf(r) === 'pending').length;
@@ -186,6 +223,11 @@ export default function ModeratorLayout({
           </div>
         </div>
         <div className="topbar-actions">
+          <NotificationBell
+            client={client}
+            refreshKey={refreshKey}
+            onNavigate={onNavigate}
+          />
           {isSystemAdmin && (
             <button type="button" className="quiet" onClick={() => onNavigate('/admin/overview')}>
               ← Admin Portal

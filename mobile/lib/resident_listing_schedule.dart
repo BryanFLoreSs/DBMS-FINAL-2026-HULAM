@@ -309,12 +309,14 @@ class ListingScheduleCalendarScreen extends StatefulWidget {
     required this.listingId,
     required this.listingName,
     this.initialItems = const [],
+    this.openAutoAssignOnLoad = false,
   });
 
   final SupabaseClient client;
   final int listingId;
   final String listingName;
   final List<ListingApplicantScheduleItem> initialItems;
+  final bool openAutoAssignOnLoad;
 
   @override
   State<ListingScheduleCalendarScreen> createState() =>
@@ -332,6 +334,7 @@ class _ListingScheduleCalendarScreenState
   ListingApplicantScheduleItem? _selectedToPlace;
   ListingApplicantScheduleItem? _draggingItem;
   DateTime? _hoveredStartDay;
+  bool _didAutoOpenAssign = false;
 
   @override
   void initState() {
@@ -400,6 +403,24 @@ class _ListingScheduleCalendarScreenState
         }
         _loading = false;
       });
+      if (widget.openAutoAssignOnLoad && !_didAutoOpenAssign) {
+        _didAutoOpenAssign = true;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final hasPending = _items.any((i) => i.isPending && i.canReschedule);
+          if (hasPending) {
+            _openAutoAssignDialog();
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                  'No pending borrowers need date arrangement right now.',
+                ),
+              ),
+            );
+          }
+        });
+      }
     } catch (_) {
       if (!mounted) return;
       setState(() {

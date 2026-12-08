@@ -408,7 +408,27 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
       title: hulamTimeGreeting(fullName: widget.greetingName),
       subtitle: 'Incoming requests',
       tone: HulamHeroTone.lending,
+      dense: true,
       topInset: MediaQuery.paddingOf(context).top,
+      subtitleAction: widget.onAddListing == null
+          ? null
+          : FilledButton.icon(
+              onPressed: widget.onAddListing,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: HulamSpace.md,
+                  vertical: HulamSpace.xs + 2,
+                ),
+                shape: const StadiumBorder(),
+                textStyle: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              icon: const Icon(Icons.add_rounded, size: 16),
+              label: const Text('List equipment'),
+            ),
       topBar: Row(
         children: [
           const ResidentBrandMark(size: 30),
@@ -616,28 +636,6 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
                   if (useLendingHero) ...[
                     buildLendingHero(context),
                     const SizedBox(height: HulamSpace.sm),
-                    if (widget.onAddListing case final onAdd?) ...[
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: HulamSpace.lg,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: FilledButton.icon(
-                                onPressed: onAdd,
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(0, 44),
-                                ),
-                                icon: const Icon(Icons.add_rounded, size: 18),
-                                label: const Text('List equipment'),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: HulamSpace.sm + 2),
-                    ],
                   ],
                   if (allItems.isNotEmpty || !widget.isVerified) ...[
                     ResidentDashboardSummary(

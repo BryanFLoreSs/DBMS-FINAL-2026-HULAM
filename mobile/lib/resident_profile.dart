@@ -27,6 +27,8 @@ class ResidentProfileTab extends StatefulWidget {
     this.verificationNotes,
     this.onOpenVerification,
     this.onRefreshVerification,
+    this.onReplayGuide,
+    this.onDisplayNameChanged,
     this.refreshToken = 0,
     this.appBarActions = const [],
   });
@@ -41,6 +43,8 @@ class ResidentProfileTab extends StatefulWidget {
   final void Function(int tabIndex) onNavigateTab;
   final VoidCallback? onOpenVerification;
   final VoidCallback? onRefreshVerification;
+  final VoidCallback? onReplayGuide;
+  final ValueChanged<String>? onDisplayNameChanged;
   final int refreshToken;
   final List<Widget> appBarActions;
 
@@ -51,6 +55,7 @@ class ResidentProfileTab extends StatefulWidget {
 class _ResidentProfileTabState extends State<ResidentProfileTab> {
   bool _loading = true;
   bool _uploadingAvatar = false;
+  bool _updatingName = false;
   String? _loadError;
   int? _userId;
   String? _fullName;
@@ -85,6 +90,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
     });
     try {
       Map<String, dynamic>? profile;
+      var avatarColumnLoaded = true;
       try {
         profile = await widget.client
             .from('user_accounts')
@@ -92,6 +98,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
             .eq('auth_user_id', widget.authUserId)
             .maybeSingle();
       } catch (_) {
+        avatarColumnLoaded = false;
         profile = await widget.client
             .from('user_accounts')
             .select('user_id, full_name')
@@ -150,7 +157,9 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
       setState(() {
         _userId = userId;
         _fullName = (profile?['full_name'] as String?)?.trim();
-        _avatarPath = (profile?['avatar_path'] as String?)?.trim();
+        if (avatarColumnLoaded) {
+          _avatarPath = (profile?['avatar_path'] as String?)?.trim();
+        }
         _email = authUser?.email;
         _registeredAt = authUser?.createdAt;
         _listingsCount = listingsCount;
@@ -286,6 +295,65 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Could not update profile photo. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showEditDisplayNameSheet() async {
+    final userId = _userId;
+    if (userId == null || _updatingName) return;
+
+    final submitted = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) =>
+          _EditDisplayNameSheet(initialName: _fullName ?? ''),
+    );
+    if (!mounted || submitted == null) return;
+    if (submitted == (_fullName ?? '').trim()) return;
+
+    setState(() => _updatingName = true);
+    try {
+      final result = await widget.client.rpc(
+        'update_my_display_name',
+        params: {'new_full_name': submitted},
+      );
+      final savedName = (result is String && result.trim().isNotEmpty)
+          ? result.trim()
+          : submitted;
+
+      try {
+        await widget.client.auth.updateUser(
+          UserAttributes(data: {'full_name': savedName}),
+        );
+      } catch (_) {
+        // Non-fatal: DB full_name is already updated.
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _fullName = savedName;
+        _updatingName = false;
+      });
+      widget.onDisplayNameChanged?.call(savedName);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Display name updated.')));
+    } on PostgrestException catch (error) {
+      if (!mounted) return;
+      setState(() => _updatingName = false);
+      final message = error.code == '22023' && error.message.isNotEmpty
+          ? error.message
+          : 'Could not update display name. Please try again.';
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _updatingName = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not update display name. Please try again.'),
         ),
       );
     }
@@ -564,13 +632,47 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  displayName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.titleLarge?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                                Row(
+                                  crossAxisAlignment: CrossAxisAlignment.center,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        displayName,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.titleLarge
+                                            ?.copyWith(
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    IconButton(
+                                      tooltip: 'Edit display name',
+                                      constraints: const BoxConstraints(
+                                        minWidth: 48,
+                                        minHeight: 48,
+                                      ),
+                                      onPressed:
+                                          (_userId == null || _updatingName)
+                                          ? null
+                                          : _showEditDisplayNameSheet,
+                                      icon: _updatingName
+                                          ? SizedBox(
+                                              width: 18,
+                                              height: 18,
+                                              child: CircularProgressIndicator(
+                                                strokeWidth: 2,
+                                                color: colors.primary,
+                                              ),
+                                            )
+                                          : Icon(
+                                              Icons.edit_outlined,
+                                              size: 20,
+                                              color: colors.primary,
+                                            ),
+                                    ),
+                                  ],
                                 ),
                                 if (_email != null && _email!.isNotEmpty) ...[
                                   const SizedBox(height: 2),
@@ -783,6 +885,18 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                 const SizedBox(height: HulamSpace.xs),
                 _GroupedCard(
                   children: [
+                    if (widget.onReplayGuide case final onReplayGuide?) ...[
+                      ListTile(
+                        leading: const Icon(Icons.help_outline_rounded),
+                        title: const Text('App guide & quick tour'),
+                        subtitle: const Text(
+                          'Replay the interactive walkthrough',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: onReplayGuide,
+                      ),
+                      const Divider(height: 1),
+                    ],
                     ListTile(
                       leading: const Icon(Icons.gavel_outlined),
                       title: const Text('Barangay 10 borrowing rules'),
@@ -844,6 +958,119 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
           child: const HulamPullCordSwitch(restLength: 16),
         ),
       ],
+    );
+  }
+}
+
+class _EditDisplayNameSheet extends StatefulWidget {
+  const _EditDisplayNameSheet({required this.initialName});
+
+  final String initialName;
+
+  @override
+  State<_EditDisplayNameSheet> createState() => _EditDisplayNameSheetState();
+}
+
+class _EditDisplayNameSheetState extends State<_EditDisplayNameSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = TextEditingController(text: widget.initialName);
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  static String _normalize(String value) =>
+      value.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  void _submit() {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    Navigator.pop(context, _normalize(_controller.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          HulamSpace.lg,
+          0,
+          HulamSpace.lg,
+          MediaQuery.viewInsetsOf(context).bottom + HulamSpace.lg,
+        ),
+        child: SingleChildScrollView(
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  'Edit display name',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.xs),
+                Text(
+                  'Shown to neighbors on your listings, requests, and chats.',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                const SizedBox(height: HulamSpace.md),
+                TextFormField(
+                  controller: _controller,
+                  autofocus: true,
+                  maxLength: 120,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.done,
+                  decoration: const InputDecoration(
+                    labelText: 'Display name',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  onFieldSubmitted: (_) => _submit(),
+                  validator: (value) {
+                    final raw = value ?? '';
+                    if (RegExp(r'[\x00-\x1F\x7F]').hasMatch(raw)) {
+                      return 'Display name contains invalid characters.';
+                    }
+                    final normalized = _normalize(raw);
+                    if (normalized.length < 2) {
+                      return 'Display name must be at least 2 characters.';
+                    }
+                    if (normalized.length > 120) {
+                      return 'Display name must be 120 characters or fewer.';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: HulamSpace.md),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Cancel'),
+                    ),
+                    const SizedBox(width: HulamSpace.sm),
+                    FilledButton(onPressed: _submit, child: const Text('Save')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -431,7 +431,7 @@ export function canReviewResidentId(role, verificationStatus) {
   return false;
 }
 
-const ADMIN_SECTIONS = new Set(['overview', 'health', 'accounts', 'listings', 'transactions']);
+const ADMIN_SECTIONS = new Set(['overview', 'health', 'notifications', 'accounts', 'listings', 'transactions']);
 const MODERATOR_SECTIONS = new Set(['listings', 'ids', 'watchlist']);
 
 export function resolvePortalRoute(role, pathname = '/') {
@@ -481,7 +481,8 @@ export function filterWatchlist(rows, filter, now = new Date()) {
     return rows.filter(
       row =>
         row.transaction_status !== 'returned' &&
-        (row.payment_status || 'unpaid') !== 'paid',
+        (row.payment_status || 'unpaid') !== 'paid' &&
+        (row.payment_status || 'unpaid') !== 'waived',
     );
   }
   if (filter === 'completed') {

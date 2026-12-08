@@ -152,6 +152,48 @@ BEGIN
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;
+
+    -- Avatar path persistence & readback.
+    PERFORM public.update_my_avatar_path(
+        (SELECT user_id FROM public.user_accounts)::text || '/avatar_test.webp'
+    );
+    IF (SELECT avatar_path FROM public.user_accounts) IS DISTINCT FROM
+        ((SELECT user_id FROM public.user_accounts)::text || '/avatar_test.webp') THEN
+        RAISE EXCEPTION 'Expected avatar_path to persist and be readable';
+    END IF;
+    PERFORM public.update_my_avatar_path(NULL);
+    IF (SELECT avatar_path FROM public.user_accounts) IS NOT NULL THEN
+        RAISE EXCEPTION 'Expected avatar_path to clear to NULL';
+    END IF;
+
+    -- Display name update & validation.
+    IF public.update_my_display_name('  Active   Resident  ') <> 'Active Resident'
+        OR (SELECT full_name FROM public.user_accounts) <> 'Active Resident' THEN
+        RAISE EXCEPTION 'Expected update_my_display_name to normalize and persist full_name';
+    END IF;
+
+    BEGIN
+        PERFORM public.update_my_display_name('');
+        RAISE EXCEPTION 'Empty display name should be rejected';
+    EXCEPTION WHEN invalid_parameter_value THEN
+        NULL;
+    END;
+
+    BEGIN
+        PERFORM public.update_my_display_name('A');
+        RAISE EXCEPTION 'Single-character display name should be rejected';
+    EXCEPTION WHEN invalid_parameter_value THEN
+        NULL;
+    END;
+
+    BEGIN
+        PERFORM public.update_my_display_name(repeat('x', 121));
+        RAISE EXCEPTION 'Overlong display name should be rejected';
+    EXCEPTION WHEN invalid_parameter_value THEN
+        NULL;
+    END;
+
+    PERFORM public.update_my_display_name('Active');
 END;
 $$;
 
@@ -164,6 +206,13 @@ BEGIN
         OR EXISTS (SELECT 1 FROM public.equipment_transactions) THEN
         RAISE EXCEPTION 'An inactive account could read profile records';
     END IF;
+
+    BEGIN
+        PERFORM public.update_my_display_name('Blocked Name');
+        RAISE EXCEPTION 'An inactive account could update display name';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
 END;
 $$;
 
@@ -243,6 +292,13 @@ BEGIN
     BEGIN
         UPDATE public.equipment_transactions SET transaction_status = 'released';
         RAISE EXCEPTION 'Expected direct administrator transaction writes to be denied';
+    EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+    END;
+
+    BEGIN
+        PERFORM public.update_my_display_name('Blocked Name');
+        RAISE EXCEPTION 'Administrator should not use resident display name RPC';
     EXCEPTION WHEN insufficient_privilege THEN
         NULL;
     END;

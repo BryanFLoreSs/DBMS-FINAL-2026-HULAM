@@ -203,9 +203,11 @@ export function AccountsView({
                         <button type="button" className="quiet compact" disabled={busy} onClick={() => handleToggleModerator(account)}>
                           {account.account_role === 'web_admin' ? 'Revoke Mod' : 'Make Mod'}
                         </button>
-                        <button type="button" className="quiet compact" disabled={busy} onClick={() => handleToggleStatus(account)}>
-                          {account.account_status === 'active' ? 'Deactivate' : 'Activate'}
-                        </button>
+                        {account.account_role === 'resident' && (
+                          <button type="button" className="quiet compact" disabled={busy} onClick={() => handleToggleStatus(account)}>
+                            {account.account_status === 'active' ? 'Deactivate' : 'Activate'}
+                          </button>
+                        )}
                         {canDeleteAccount(account) && (
                           <button type="button" className="danger compact" disabled={busy} onClick={() => handleDelete(account)}>
                             Delete

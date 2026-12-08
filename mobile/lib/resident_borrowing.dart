@@ -834,6 +834,11 @@ class BrowseBorrowListings extends StatefulWidget {
     this.lendingBadgeCount = 0,
     this.activeRequestsCount = 0,
     this.onOpenRequests,
+    this.scrollController,
+    this.onShowGuide,
+    this.searchBarKey,
+    this.filterBarKey,
+    this.roleModeSwitchKey,
   });
 
   final SupabaseClient client;
@@ -852,6 +857,11 @@ class BrowseBorrowListings extends StatefulWidget {
   final int lendingBadgeCount;
   final int activeRequestsCount;
   final VoidCallback? onOpenRequests;
+  final ScrollController? scrollController;
+  final VoidCallback? onShowGuide;
+  final Key? searchBarKey;
+  final Key? filterBarKey;
+  final Key? roleModeSwitchKey;
 
   @override
   State<BrowseBorrowListings> createState() => _BrowseBorrowListingsState();
@@ -1250,6 +1260,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
         child: RefreshIndicator(
           onRefresh: _pullRefresh,
           child: CustomScrollView(
+            controller: widget.scrollController,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
@@ -1299,25 +1310,35 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                                 flex: 2,
                                 child: Align(
                                   alignment: Alignment.centerRight,
-                                  child: HulamRoleModeSwitch(
-                                    mode: widget.roleMode,
-                                    onChanged: onModeChanged,
-                                    lendingBadgeCount: widget.lendingBadgeCount,
-                                    compact: true,
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    alignment: Alignment.centerRight,
+                                    child: HulamRoleModeSwitch(
+                                      key: widget.roleModeSwitchKey,
+                                      mode: widget.roleMode,
+                                      onChanged: onModeChanged,
+                                      lendingBadgeCount:
+                                          widget.lendingBadgeCount,
+                                      compact: true,
+                                    ),
                                   ),
                                 ),
-                              )
-                            else
-                              IconButton(
-                                onPressed: _showHowItWorks,
-                                tooltip: 'How HULAM works',
-                                icon: const Icon(Icons.help_outline_rounded),
                               ),
+                            IconButton(
+                              onPressed: widget.onShowGuide ?? _showHowItWorks,
+                              tooltip: 'App guide',
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              icon: const Icon(Icons.help_outline_rounded),
+                            ),
                             ...?widget.appBarActions,
                           ],
                         )
                       : null,
                   searchBar: HulamFloatingSearchBar(
+                    key: widget.searchBarKey,
                     controller: _query,
                     hintText: 'Search equipment',
                     onChanged: _onQueryChanged,
@@ -1364,6 +1385,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                 ),
                 sliver: SliverToBoxAdapter(
                   child: HulamFilterBar(
+                    key: widget.filterBarKey,
                     children: [
                       for (final (mode, label, icon) in const [
                         ('borrow', 'Free', Icons.volunteer_activism_outlined),
