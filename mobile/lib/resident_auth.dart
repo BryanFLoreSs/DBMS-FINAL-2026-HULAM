@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'legal/legal_content.dart';
+import 'legal/legal_document_screen.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
@@ -35,6 +37,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _form = GlobalKey<FormState>();
   final _fullName = TextEditingController();
+  bool _acceptedLegal = false;
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirmPassword = TextEditingController();
@@ -637,7 +640,12 @@ class _AuthScreenState extends State<AuthScreen> {
           final response = await auth.signUp(
             email: email,
             password: _password.text,
-            data: fullName.isEmpty ? null : {'full_name': fullName},
+            data: {
+              if (fullName.isNotEmpty) 'full_name': fullName,
+              // Records which Privacy Policy and Terms version was accepted.
+              'legal_version': legalVersion,
+              'legal_accepted_at': DateTime.now().toUtc().toIso8601String(),
+            },
           );
           if (!mounted) return;
           final identities = response.user?.identities;
@@ -1751,6 +1759,15 @@ class _AuthScreenState extends State<AuthScreen> {
                   },
                   onFieldSubmitted: (_) => _submit(),
                 ),
+                if (_creatingAccount) ...[
+                  const SizedBox(height: HulamSpace.md),
+                  _LegalAgreementField(
+                    enabled: !_busy,
+                    value: _acceptedLegal,
+                    onChanged: (value) =>
+                        setState(() => _acceptedLegal = value),
+                  ),
+                ],
               ],
             ],
           ],
@@ -1982,6 +1999,100 @@ class _Banner extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Required "I agree" checkbox for the Privacy Policy and Terms, with links
+/// to read each one. Validates with the surrounding [Form].
+class _LegalAgreementField extends StatelessWidget {
+  const _LegalAgreementField({
+    required this.enabled,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool enabled;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return FormField<bool>(
+      initialValue: value,
+      validator: (_) => value
+          ? null
+          : 'Agree to the Privacy Policy and Terms to create an account.',
+      builder: (field) => Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MergeSemantics(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Checkbox(
+                  key: const ValueKey('legal_agreement_checkbox'),
+                  value: value,
+                  onChanged: enabled
+                      ? (checked) {
+                          onChanged(checked ?? false);
+                          field.didChange(checked ?? false);
+                        }
+                      : null,
+                ),
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: enabled
+                        ? () {
+                            onChanged(!value);
+                            field.didChange(!value);
+                          }
+                        : null,
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 12),
+                      child: Text(
+                        'I am 18 or older, a Barangay 10 resident, and I agree '
+                        'to the HULAM Privacy Policy and Terms and Conditions.',
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: 40),
+            child: Wrap(
+              spacing: HulamSpace.xs,
+              children: [
+                TextButton(
+                  onPressed: () =>
+                      LegalDocumentScreen.open(context, privacyPolicy),
+                  child: const Text('Read Privacy Policy'),
+                ),
+                TextButton(
+                  onPressed: () =>
+                      LegalDocumentScreen.open(context, termsAndConditions),
+                  child: const Text('Read Terms'),
+                ),
+              ],
+            ),
+          ),
+          if (field.hasError)
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: Text(
+                field.errorText!,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

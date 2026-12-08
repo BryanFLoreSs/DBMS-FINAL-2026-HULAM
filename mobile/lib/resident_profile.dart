@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'account_deletion.dart';
 import 'hulam_theme_reveal.dart';
+import 'legal/legal_content.dart';
+import 'legal/legal_document_screen.dart';
 import 'resident_achievements.dart';
 import 'resident_app_bar.dart';
 import 'resident_borrower_indicators.dart';
@@ -907,6 +910,24 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                       onTap: _showRulesSheet,
                     ),
                     const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.privacy_tip_outlined),
+                      title: const Text('Privacy Policy'),
+                      subtitle: Text(privacyPolicy.summary),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          LegalDocumentScreen.open(context, privacyPolicy),
+                    ),
+                    const Divider(height: 1),
+                    ListTile(
+                      leading: const Icon(Icons.description_outlined),
+                      title: const Text('Terms and Conditions'),
+                      subtitle: Text(termsAndConditions.summary),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () =>
+                          LegalDocumentScreen.open(context, termsAndConditions),
+                    ),
+                    const Divider(height: 1),
                     ValueListenableBuilder<ThemeMode>(
                       valueListenable: hulamThemeMode,
                       builder: (context, mode, _) {
@@ -930,6 +951,8 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                         );
                       },
                     ),
+                    const Divider(height: 1),
+                    AccountDeletionTile(client: widget.client),
                     const Divider(height: 1),
                     ListTile(
                       enabled: !widget.signingOut,

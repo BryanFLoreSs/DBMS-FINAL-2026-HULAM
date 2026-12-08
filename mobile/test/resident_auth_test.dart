@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hulam/legal/legal_content.dart';
 import 'package:hulam/resident_auth.dart';
 import 'package:hulam/resident_theme.dart';
 import 'package:image_picker/image_picker.dart';
@@ -206,6 +207,7 @@ void main() {
         find.widgetWithText(TextFormField, 'Confirm password'),
         'StrongPass1!',
       );
+      await acceptLegalAgreement(tester);
       await tester.ensureVisible(nextButton);
       await tester.tap(nextButton);
       await tester.pumpAndSettle();
@@ -340,10 +342,24 @@ void main() {
     await tester.tap(nextButton);
     await tester.pumpAndSettle();
 
+    // Sign-up is blocked until the Privacy Policy and Terms are accepted.
+    expect(requests, isEmpty);
+    expect(
+      find.text('Agree to the Privacy Policy and Terms to create an account.'),
+      findsOneWidget,
+    );
+
+    await acceptLegalAgreement(tester);
+    await tester.ensureVisible(nextButton);
+    await tester.tap(nextButton);
+    await tester.pumpAndSettle();
+
     expect(requests.single.url.path, '/auth/v1/signup');
     final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
     expect(body['email'], 'marco@example.invalid');
     expect(body['data'], containsPair('full_name', 'Marco Reyes'));
+    expect(body['data'], containsPair('legal_version', legalVersion));
+    expect(body['data'], contains('legal_accepted_at'));
   });
 
   testWidgets('signup detects already-registered email and stays on Step 1', (
@@ -394,6 +410,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Confirm password'),
       'StrongPass1!',
     );
+    await acceptLegalAgreement(tester);
     final nextButton = find.widgetWithText(FilledButton, 'Next');
     await tester.ensureVisible(nextButton);
     await tester.tap(nextButton);
@@ -753,4 +770,12 @@ void main() {
       );
     },
   );
+}
+
+/// Ticks the sign-up "I agree" checkbox for the Privacy Policy and Terms.
+Future<void> acceptLegalAgreement(WidgetTester tester) async {
+  final checkbox = find.byKey(const ValueKey('legal_agreement_checkbox'));
+  await tester.ensureVisible(checkbox);
+  await tester.tap(checkbox);
+  await tester.pumpAndSettle();
 }
