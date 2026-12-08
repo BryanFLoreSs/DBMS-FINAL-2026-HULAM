@@ -1,7 +1,7 @@
 name: hulam
 description: "HULAM resident mobile app."
 publish_to: 'none'
-version: 1.0.0+3
+version: 1.1.0+4
 
 environment:
   sdk: ^3.13.5

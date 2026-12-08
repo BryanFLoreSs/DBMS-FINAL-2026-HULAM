@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'listing_photo_description.dart';
 import 'listing_photos.dart';
 import 'pickup_map.dart';
 import 'resident_app_bar.dart';
@@ -91,6 +92,8 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   final List<CompressedListingPhoto> _selectedPhotos = [];
   int? _pendingUploadListingId;
   bool _pickingPhoto = false;
+  bool _describingPhoto = false;
+  String? _describeError;
   bool _saving = false;
   String _offer = 'borrow';
   ResidentWalletSummary? _wallet;
@@ -191,6 +194,48 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
       }
     } finally {
       if (mounted) setState(() => _pickingPhoto = false);
+    }
+  }
+
+  Future<void> _describeFromPhoto() async {
+    if (_describingPhoto || _saving || _selectedPhotos.isEmpty) return;
+    if (_description.text.trim().isNotEmpty) {
+      final replace = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Replace your description?'),
+          content: const Text(
+            'The description you typed will be replaced with one written from your first photo.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Keep mine'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Replace'),
+            ),
+          ],
+        ),
+      );
+      if (replace != true || !mounted) return;
+    }
+    setState(() {
+      _describingPhoto = true;
+      _describeError = null;
+    });
+    try {
+      final description = await describeListingPhoto(
+        widget.client,
+        _selectedPhotos.first,
+      );
+      if (!mounted) return;
+      _description.text = description;
+    } on ListingPhotoDescriptionException catch (error) {
+      if (mounted) setState(() => _describeError = error.message);
+    } finally {
+      if (mounted) setState(() => _describingPhoto = false);
     }
   }
 
@@ -607,6 +652,35 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                         maxLines: 6,
                         validator: _required,
                       ),
+                      if (_selectedPhotos.isNotEmpty) ...[
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: const ValueKey('describe-from-photo'),
+                            onPressed: detailsEnabled && !_describingPhoto
+                                ? _describeFromPhoto
+                                : null,
+                            icon: _describingPhoto
+                                ? const SizedBox.square(
+                                    dimension: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(
+                                    Icons.auto_awesome_outlined,
+                                    size: 18,
+                                  ),
+                            label: Text(
+                              _describingPhoto
+                                  ? 'Describing your photo…'
+                                  : 'Write description from photo',
+                            ),
+                          ),
+                        ),
+                        if (_describeError case final err?)
+                          HulamErrorBanner(message: err),
+                      ],
                       const SizedBox(height: HulamSpace.md),
                       TextFormField(
                         controller: _pickupLocation,
