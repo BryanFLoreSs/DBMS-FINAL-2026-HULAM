@@ -164,9 +164,7 @@ class NeighborProgress {
         .fold<int>(0, (sum, q) => sum + q.xp);
     final bonusXp = (listingsCount * 20) + (completedCount * 40);
     final computedXp = questXp + bonusXp;
-    final totalXp = persistedXp != null && persistedXp > computedXp
-        ? persistedXp
-        : (persistedXp ?? computedXp);
+    final totalXp = persistedXp ?? computedXp;
     final resolvedTrustPoints = trustPoints ?? totalXp;
 
     final tier = tierForXp(totalXp);

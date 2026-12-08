@@ -1187,7 +1187,13 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
       if (!data.isDeclined && !data.isCancelled && data.currentStep > 2)
         (
           data.paymentStatus == 'paid'
-              ? '2. PayMongo GCash deposit paid'
+              ? switch (data.paymentMethod) {
+                  'trust_points' => '2. Trust Points deposit settled',
+                  'wallet' => '2. Paid via On-App Balance',
+                  'trust_points_and_wallet' =>
+                    '2. Paid via Trust Points & On-App Balance',
+                  _ => '2. PayMongo GCash deposit paid',
+                }
               : '2. In-person deposit confirmed',
           data.depositConfirmedAt != null
               ? _formatTimestamp(context, data.depositConfirmedAt!)
@@ -1723,6 +1729,15 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                                 data.depositConfirmedAt !=
                                                                     null
                                                             ? 'Deposit & Fee Summary'
+                                                            : (data.paymentMethod ==
+                                                                      'trust_points' ||
+                                                                  data.paymentMethod ==
+                                                                      'wallet' ||
+                                                                  data.paymentMethod ==
+                                                                      'trust_points_and_wallet' ||
+                                                                  data.trustPointsUsed >
+                                                                      0)
+                                                            ? 'Deposit & Fee Breakdown'
                                                             : 'PayMongo GCash Breakdown',
                                                         style: theme
                                                             .textTheme
@@ -1745,7 +1760,11 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                   data.offerType == 'Rental' &&
                                                           data.agreedRentalFee !=
                                                               null
-                                                      ? 'Deposit ${data.formattedDeposit} · Rental ${data.formattedAgreedFee!} · Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
+                                                      ? (!data.depositIsRefundable &&
+                                                                data.trustPointsUsed >
+                                                                    0
+                                                            ? 'Deposit covered (${data.trustPointsUsed} Trust Points, non-refundable) · Rental ${data.formattedAgreedFee!} · Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
+                                                            : 'Deposit ${data.formattedDeposit} · Rental ${data.formattedAgreedFee!} · Platform fee ${data.formattedServiceFee} (5%, min ₱10)')
                                                       : data.depositIsRefundable
                                                       ? 'Refundable deposit ${data.formattedDeposit} · Free borrow'
                                                       : 'Deposit covered with ${data.trustPointsUsed} Trust Points (non-refundable) · Free borrow',
@@ -1788,6 +1807,13 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                                 data.depositConfirmedAt !=
                                                                     null
                                                             ? 'Total'
+                                                            : (data.paymentMethod ==
+                                                                      'trust_points' ||
+                                                                  data.paymentMethod ==
+                                                                      'wallet' ||
+                                                                  data.paymentMethod ==
+                                                                      'trust_points_and_wallet')
+                                                            ? 'Total settled'
                                                             : 'Total (PayMongo GCash)',
                                                         style: theme
                                                             .textTheme
@@ -1857,6 +1883,42 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                           ),
                                         ],
                                         if (data.canPayViaPaymongo) ...[
+                                          if (_wallet case final wallet?) ...[
+                                            const SizedBox(
+                                              height: HulamSpace.md,
+                                            ),
+                                            Container(
+                                              width: double.infinity,
+                                              padding: const EdgeInsets.all(
+                                                HulamSpace.sm + 2,
+                                              ),
+                                              decoration: BoxDecoration(
+                                                color:
+                                                    colors.surfaceContainerLow,
+                                                borderRadius:
+                                                    BorderRadius.circular(
+                                                      HulamRadius.md,
+                                                    ),
+                                              ),
+                                              child: Text(
+                                                data.effectiveDeposit > 0 &&
+                                                        data.trustPointsUsed ==
+                                                            0 &&
+                                                        wallet.trustPoints <
+                                                            data.effectiveDeposit
+                                                                .ceil()
+                                                    ? 'Your On-App Balance: ${wallet.formattedBalance} · Trust Points: ${wallet.trustPoints} pts (need ${data.effectiveDeposit.ceil()} pts for deposit)'
+                                                    : 'Your On-App Balance: ${wallet.formattedBalance} · Trust Points: ${wallet.trustPoints} pts',
+                                                style: theme.textTheme.bodySmall
+                                                    ?.copyWith(
+                                                      color: colors
+                                                          .onSurfaceVariant,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
                                           if (_wallet != null &&
                                               data.effectiveDeposit > 0 &&
                                               data.trustPointsUsed == 0 &&

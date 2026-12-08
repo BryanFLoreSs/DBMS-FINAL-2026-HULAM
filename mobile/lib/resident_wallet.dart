@@ -148,6 +148,65 @@ class HulamWalletCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final status = HulamStatusColors.of(context);
+    final largeText = MediaQuery.textScalerOf(context).scale(1) >= 1.4;
+
+    final balanceBox = Container(
+      width: largeText ? double.infinity : null,
+      padding: const EdgeInsets.all(HulamSpace.md),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'On-App Balance',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            summary.formattedBalance,
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: colors.primary,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final pointsBox = Container(
+      width: largeText ? double.infinity : null,
+      padding: const EdgeInsets.all(HulamSpace.md),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(HulamRadius.md),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Trust Points',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            '${summary.trustPoints} pts',
+            style: theme.textTheme.titleLarge?.copyWith(
+              color: colors.secondary,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
+    );
 
     return Container(
       padding: const EdgeInsets.all(HulamSpace.lg),
@@ -162,21 +221,30 @@ class HulamWalletCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            spacing: HulamSpace.sm,
+            runSpacing: HulamSpace.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Icon(
-                Icons.account_balance_wallet_outlined,
-                size: 18,
-                color: colors.primary,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  'Balance & Trust Points',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.account_balance_wallet_outlined,
+                    size: 18,
+                    color: colors.primary,
                   ),
-                ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Balance & Trust Points',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -198,69 +266,18 @@ class HulamWalletCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: HulamSpace.md),
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(HulamSpace.md),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(HulamRadius.md),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'On-App Balance',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        summary.formattedBalance,
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: colors.primary,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(width: HulamSpace.sm),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(HulamSpace.md),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerLow,
-                    borderRadius: BorderRadius.circular(HulamRadius.md),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Trust Points',
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        '${summary.trustPoints} pts',
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          color: colors.secondary,
-                          fontWeight: FontWeight.w800,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
+          if (largeText) ...[
+            balanceBox,
+            const SizedBox(height: HulamSpace.sm),
+            pointsBox,
+          ] else
+            Row(
+              children: [
+                Expanded(child: balanceBox),
+                const SizedBox(width: HulamSpace.sm),
+                Expanded(child: pointsBox),
+              ],
+            ),
           const SizedBox(height: HulamSpace.sm),
           Text(
             'Use Trust Points (1 pt = ₱1) as a non-refundable deposit. Tier discount (${summary.discountPercent}%) applies to deposits and rental fees.',

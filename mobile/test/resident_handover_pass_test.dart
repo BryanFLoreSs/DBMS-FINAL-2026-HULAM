@@ -831,6 +831,426 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'lender sees early return request and confirms return via sheet',
+    (tester) async {
+      Map<String, dynamic>? confirmPayload;
+      var returned = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, []);
+            }
+            if (request.url.path ==
+                '/rest/v1/rpc/get_booking_borrower_rating') {
+              return _jsonResponse(request, []);
+            }
+            if (request.url.path == '/rest/v1/rpc/confirm_equipment_return') {
+              confirmPayload = jsonDecode(request.body) as Map<String, dynamic>;
+              returned = true;
+              return _jsonResponse(request, null);
+            }
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              return _jsonResponse(request, {
+                'request_id': 130,
+                'request_type': 'borrow',
+                'request_status': 'approved',
+                'requested_start_date': '2026-12-08',
+                'requested_end_date': '2026-12-10',
+                'equipment_transactions': {
+                  'transaction_status': returned ? 'returned' : 'released',
+                  'deposit_confirmed_at': '2026-12-08T08:00:00Z',
+                  'released_at': '2026-12-08T09:00:00Z',
+                  'returned_at': returned ? '2026-12-08T12:00:00Z' : null,
+                  'return_due_at': '2026-12-10T15:59:00Z',
+                  'deposit_amount': 100,
+                  'payment_status': 'paid',
+                  'early_return_requested_at': '2026-12-08T11:00:00Z',
+                  'early_return_note': 'Dropped at Purok 3 gate',
+                },
+                'equipment_listings': {'item_name': 'Circular Saw'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final lenderPass = HandoverPassData.fromRow({
+        'request_id': 130,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-10',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'released',
+            'deposit_confirmed_at': '2026-12-08T08:00:00Z',
+            'released_at': '2026-12-08T09:00:00Z',
+            'return_due_at': '2026-12-10T15:59:00Z',
+            'deposit_amount': 100,
+            'payment_status': 'paid',
+            'early_return_requested_at': '2026-12-08T11:00:00Z',
+            'early_return_note': 'Dropped at Purok 3 gate',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Circular Saw'},
+      }, isOwner: true);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: lenderPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Early return requested'), findsOneWidget);
+      expect(find.text('Dropped at Purok 3 gate'), findsOneWidget);
+
+      await tester.scrollUntilVisible(
+        find.widgetWithText(FilledButton, 'Confirm item returned'),
+        200,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Confirm item returned'),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.widgetWithText(FilledButton, 'Confirm item returned').last,
+      );
+      await tester.pumpAndSettle();
+
+      expect(confirmPayload, {'target_request_id': 130});
+      expect(find.text('Return confirmed.'), findsOneWidget);
+      expect(find.text('Completed · Returned'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'borrower settles free borrow using Trust Points and updates UI labels',
+    (tester) async {
+      Map<String, dynamic>? settlePayload;
+      var settled = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, [
+                {
+                  'user_id': 7,
+                  'xp': 200,
+                  'trust_points': settled ? 55 : 150,
+                  'balance_php': 0,
+                  'level': 2,
+                  'level_title': 'Active Sharer',
+                  'discount_percent': 5,
+                  'floor_xp': 150,
+                  'next_level_xp': 350,
+                  'can_publish_paid_rentals': true,
+                },
+              ]);
+            }
+            if (request.url.path == '/rest/v1/rpc/settle_booking_payment') {
+              settlePayload = jsonDecode(request.body) as Map<String, dynamic>;
+              settled = true;
+              return _jsonResponse(request, [
+                {
+                  'payment_status': 'paid',
+                  'deposit_confirmed': true,
+                  'remaining_payable': 0,
+                },
+              ]);
+            }
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              return _jsonResponse(request, {
+                'request_id': 131,
+                'request_type': 'borrow',
+                'request_status': 'approved',
+                'requested_start_date': '2026-12-08',
+                'requested_end_date': '2026-12-09',
+                'equipment_transactions': {
+                  'transaction_status': 'awaiting_release',
+                  'deposit_confirmed_at': settled
+                      ? '2026-12-08T09:00:00Z'
+                      : null,
+                  'return_due_at': '2026-12-09T15:59:00Z',
+                  'deposit_amount': settled ? 0 : 95,
+                  'original_deposit_amount': 100,
+                  'discount_percent': 5,
+                  'trust_points_used': settled ? 95 : 0,
+                  'deposit_is_refundable': !settled,
+                  'payment_method': settled ? 'trust_points' : 'paymongo',
+                  'payment_status': settled ? 'paid' : 'unpaid',
+                },
+                'equipment_listings': {'item_name': 'Garden Shears'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final awaitingPass = HandoverPassData.fromRow({
+        'request_id': 131,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-09',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'return_due_at': '2026-12-09T15:59:00Z',
+            'deposit_amount': 95,
+            'original_deposit_amount': 100,
+            'discount_percent': 5,
+            'payment_status': 'unpaid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Garden Shears'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: awaitingPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Use 95 Trust Points for deposit (non-refundable)'),
+        200,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.text('Use 95 Trust Points for deposit (non-refundable)'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(settlePayload, {
+        'target_request_id': 131,
+        'use_trust_points_for_deposit': true,
+        'use_wallet_balance': false,
+      });
+      await tester.scrollUntilVisible(
+        find.text('2. Trust Points deposit settled'),
+        -200,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2. Trust Points deposit settled'), findsOneWidget);
+      expect(find.text('Trust Points deposit settled'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'borrower settles booking using On-App Balance and updates UI labels',
+    (tester) async {
+      Map<String, dynamic>? settlePayload;
+      var settled = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, [
+                {
+                  'user_id': 7,
+                  'xp': 200,
+                  'trust_points': 20,
+                  'balance_php': settled ? 205 : 300,
+                  'level': 2,
+                  'level_title': 'Active Sharer',
+                  'discount_percent': 5,
+                  'floor_xp': 150,
+                  'next_level_xp': 350,
+                  'can_publish_paid_rentals': true,
+                },
+              ]);
+            }
+            if (request.url.path == '/rest/v1/rpc/settle_booking_payment') {
+              settlePayload = jsonDecode(request.body) as Map<String, dynamic>;
+              settled = true;
+              return _jsonResponse(request, [
+                {
+                  'payment_status': 'paid',
+                  'deposit_confirmed': true,
+                  'remaining_payable': 0,
+                },
+              ]);
+            }
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              return _jsonResponse(request, {
+                'request_id': 132,
+                'request_type': 'borrow',
+                'request_status': 'approved',
+                'requested_start_date': '2026-12-08',
+                'requested_end_date': '2026-12-09',
+                'equipment_transactions': {
+                  'transaction_status': 'awaiting_release',
+                  'deposit_confirmed_at': settled
+                      ? '2026-12-08T09:00:00Z'
+                      : null,
+                  'return_due_at': '2026-12-09T15:59:00Z',
+                  'deposit_amount': 95,
+                  'discount_percent': 5,
+                  'payment_method': settled ? 'wallet' : 'paymongo',
+                  'payment_status': settled ? 'paid' : 'unpaid',
+                },
+                'equipment_listings': {'item_name': 'Step Ladder'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final awaitingPass = HandoverPassData.fromRow({
+        'request_id': 132,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-09',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'return_due_at': '2026-12-09T15:59:00Z',
+            'deposit_amount': 95,
+            'discount_percent': 5,
+            'payment_status': 'unpaid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Step Ladder'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: awaitingPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.text('Pay ₱95 via On-App Balance'),
+        200,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pay ₱95 via On-App Balance'));
+      await tester.pumpAndSettle();
+
+      expect(settlePayload, {
+        'target_request_id': 132,
+        'use_trust_points_for_deposit': false,
+        'use_wallet_balance': true,
+      });
+      await tester.scrollUntilVisible(
+        find.text('2. Paid via On-App Balance'),
+        -200,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('2. Paid via On-App Balance'), findsOneWidget);
+      expect(find.text('On-App Balance payment settled'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'paid rental with Trust Points deposit shows remaining GCash payable and wallet strip at 1.6x scale',
+    (tester) async {
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, [
+                {
+                  'user_id': 7,
+                  'xp': 200,
+                  'trust_points': 50,
+                  'balance_php': 40,
+                  'level': 2,
+                  'level_title': 'Active Sharer',
+                  'discount_percent': 5,
+                  'floor_xp': 150,
+                  'next_level_xp': 350,
+                  'can_publish_paid_rentals': true,
+                },
+              ]);
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final rentalPass = HandoverPassData.fromRow({
+        'request_id': 133,
+        'request_type': 'rent',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-09',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'return_due_at': '2026-12-09T15:59:00Z',
+            'deposit_amount': 0,
+            'trust_points_used': 95,
+            'deposit_is_refundable': false,
+            'agreed_rental_fee': 190,
+            'service_fee': 10,
+            'discount_percent': 5,
+            'payment_status': 'unpaid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Concrete Mixer'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.6)),
+            child: ResidentHandoverPassScreen(
+              client: client,
+              initialData: rentalPass,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining(
+          'Deposit covered (95 Trust Points, non-refundable)',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('Your On-App Balance: ₱40 · Trust Points: 50 pts'),
+        findsOneWidget,
+      );
+      expect(find.text('Pay ₱200 via GCash (PayMongo)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 http.Response _jsonResponse(
