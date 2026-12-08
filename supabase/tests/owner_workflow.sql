@@ -5,6 +5,11 @@ INSERT INTO auth.users(id,email,email_confirmed_at) VALUES
 SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000001',true);
 SELECT public.activate_confirmed_resident();
 UPDATE public.user_accounts SET verification_status = 'verified';
+-- Paid rentals require Level 2 (150 EXP) since 20261208020000.
+INSERT INTO public.resident_wallets (user_id, xp)
+SELECT user_id, 150 FROM public.user_accounts
+WHERE auth_user_id = current_setting('request.jwt.claim.sub')::uuid
+ON CONFLICT (user_id) DO UPDATE SET xp = GREATEST(public.resident_wallets.xp, 150);
 SELECT public.create_equipment_listing('Workflow drill','Test equipment','both',125.50);
 SELECT set_config('request.jwt.claim.sub','20000000-0000-4000-8000-000000000002',true);
 SELECT public.activate_confirmed_resident();
@@ -56,7 +61,8 @@ BEGIN
     BEGIN
         PERFORM public.advance_equipment_request(booking,'return');
         RAISE EXCEPTION USING ERRCODE='XX000', MESSAGE='Returned before release';
-    EXCEPTION WHEN raise_exception THEN NULL;
+    -- confirm_equipment_return raises 22023 since 20261208020000.
+    EXCEPTION WHEN invalid_parameter_value OR raise_exception THEN NULL;
     END;
     PERFORM set_config('hulam.test_workflow_item',item::text,true);
     PERFORM set_config('hulam.test_workflow_booking',booking::text,true);

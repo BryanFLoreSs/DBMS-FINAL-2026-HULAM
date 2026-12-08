@@ -144,7 +144,7 @@ database transaction.
 
 ## Project status
 
-As of December 5, 2026 (`development` at `151e621`, with Day 24–25 local working-tree updates pending commit), **28 of 28 GitHub issues are closed (100%)**. See the full [project completion checklist](docs/project-completion-checklist.md) for detailed verification notes.
+As of December 8, 2026 (`development` at `51c8cf0`), **28 of 28 GitHub issues are closed (100%)**. Flutter (129 tests), admin web (23 tests + build), and PostgreSQL (45 migrations, 15 SQL suites + concurrency test) were all re-verified locally on December 8. See the full [project completion checklist](docs/project-completion-checklist.md) for detailed verification notes.
 
 ```mermaid
 pie showData
@@ -155,9 +155,9 @@ pie showData
 
 | Work | Status |
 | --- | --- |
-| Android app (`mobile/`) | Field Pass UI (`Explore`, `Requests`, `Inbox`, `My listings`, `Profile`), choreographed opening animation, 3-step Create Account wizard (live email availability, 1-minute OTP cooldown, low-MB camera ID upload), Barangay ID verification gate, pickup location & participant-only booking chat with direct `+` item switcher, Handover Pass with mandatory PayMongo GCash refundable deposits & 5% (min ₱10) service fee display, and refactored Mobile Admin mode. *(Local working tree also adds post-return borrower ratings, password strength card, and Maestro E2E flows.)* |
-| Admin dashboard (`admin-web/`) | React + Vite PWA deployed on Vercel with System Admin (`administrator`) vs Web Admin (`web_admin`) RBAC, Barangay ID preview & verification, resident email/activity counts & safe System Admin account delete, listing photo review, search/filters, maintainer service fee ledger KPIs, and formula-safe CSV export. *(Local working tree also adds 2-step email OTP password reset and typography/style polish.)* |
-| Supabase (`supabase/`) | **35** committed versioned SQL migrations (+1 uncommitted `borrower_ratings` migration in local working tree), 3 Edge Functions (`send-otp-resend`, `create-paymongo-checkout`, `paymongo-webhook`), RLS & private Storage policies, and PostgreSQL 17 CI (`verify_postgres.sh` with 11 SQL suites + concurrency test). Encrypted backup restore drill passed in an isolated environment. |
+| Android app (`mobile/`) | Field Pass UI (`Explore`, `Requests`, `Inbox`, `My listings`, `Profile`), choreographed opening animation, 3-step Create Account wizard (live email availability, 1-minute OTP cooldown, low-MB camera ID upload), Barangay ID verification gate, pickup location & participant-only booking chat with direct `+` item switcher, Handover Pass with mandatory PayMongo GCash refundable deposits & 5% (min ₱10) service fee display, and refactored Mobile Admin mode. Also includes post-return borrower ratings, Borrowing/Lending mode, Trust Points / EXP wallet with a Level 2 gate for paid rentals, early returns, notifications, an onboarding tour, and Maestro E2E flows. |
+| Admin dashboard (`admin-web/`) | React + Vite PWA deployed on Vercel with System Admin (`administrator`) vs Web Admin (`web_admin`) RBAC, Barangay ID preview & verification, resident email/activity counts & safe System Admin account delete, listing photo review, search/filters, maintainer service fee ledger KPIs, and formula-safe CSV export. Also includes separate Admin and Moderator portals with business analytics and telemetry, and a 2-step email OTP password reset. |
+| Supabase (`supabase/`) | **45** versioned SQL migrations, 3 Edge Functions (`send-otp-resend`, `create-paymongo-checkout`, `paymongo-webhook`), RLS & private Storage policies, and PostgreSQL 17 CI (`verify_postgres.sh` with 15 SQL suites + concurrency test). Encrypted backup restore drill passed in an isolated environment. |
 | Wireframes & policy sign-off | Completed in [workflow-wireframes.md](docs/workflow-wireframes.md) with finalized Barangay 10 policies. [#41](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/41) and [#46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46) are closed. |
 
 Remaining live pre-demo checks: re-run Flutter/admin-web/DB verification on the uncommitted Day 24–25 changes before committing, confirm live Resend Email OTP / password-reset inbox delivery, run a hosted Android PayMongo sandbox checkout + webhook round-trip, and smoke-test `administrator` vs `web_admin` on the latest Vercel deployment.

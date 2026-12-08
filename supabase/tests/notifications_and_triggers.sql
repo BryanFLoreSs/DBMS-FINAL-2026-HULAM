@@ -54,22 +54,27 @@ BEGIN
 END;
 $$;
 
+-- Residents cannot SELECT others' listings directly (RLS); capture the id as the owner.
+SELECT set_config('hulam.test_notif_listing',
+    (SELECT listing_id::text FROM public.equipment_listings WHERE item_name = 'Pressure Washer'), true);
+
 -- 3. First borrower requests dates; second overlapping borrower triggers schedule conflict + auto_arrange_dates.
 SELECT set_config('request.jwt.claim.sub', '91000000-0000-4000-8000-000000000003', true);
 SELECT public.request_equipment_listing(
-    (SELECT listing_id FROM public.equipment_listings WHERE item_name = 'Pressure Washer'),
-    'borrow',
+    current_setting('hulam.test_notif_listing')::bigint,
     ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 2),
-    ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 3)
+    ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 3),
+    'borrow'
 );
 
 SELECT set_config('request.jwt.claim.sub', '91000000-0000-4000-8000-000000000004', true);
-SELECT public.request_equipment_listing(
-    (SELECT listing_id FROM public.equipment_listings WHERE item_name = 'Pressure Washer'),
-    'borrow',
+-- Keep Borrower Two's request id: the owner cannot read borrower profiles to look it up.
+SELECT set_config('hulam.test_notif_b2_request', public.request_equipment_listing(
+    current_setting('hulam.test_notif_listing')::bigint,
     ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 2),
-    ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 4)
-);
+    ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 4),
+    'borrow'
+)::text, true);
 
 SELECT set_config('request.jwt.claim.sub', '91000000-0000-4000-8000-000000000002', true);
 DO $$
@@ -87,13 +92,7 @@ $$;
 
 -- 4. Owner reschedules Borrower Two -> Borrower Two receives schedule notification with open_chat.
 SELECT public.owner_reschedule_booking(
-    (
-        SELECT er.request_id
-        FROM public.equipment_requests er
-        JOIN public.user_accounts ua ON ua.user_id = er.requester_id
-        WHERE ua.auth_user_id = '91000000-0000-4000-8000-000000000004'::uuid
-        LIMIT 1
-    ),
+    current_setting('hulam.test_notif_b2_request')::bigint,
     ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 5),
     ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 7)
 );
@@ -114,13 +113,7 @@ $$;
 
 -- 5. Booking chat message -> counterpart receives message notification.
 SELECT public.send_booking_message(
-    (
-        SELECT er.request_id
-        FROM public.equipment_requests er
-        JOIN public.user_accounts ua ON ua.user_id = er.requester_id
-        WHERE ua.auth_user_id = '91000000-0000-4000-8000-000000000004'::uuid
-        LIMIT 1
-    ),
+    current_setting('hulam.test_notif_b2_request')::bigint,
     'Thanks for arranging my dates!'
 );
 

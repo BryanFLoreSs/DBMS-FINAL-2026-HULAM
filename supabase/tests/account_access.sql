@@ -60,6 +60,11 @@ SELECT listing_id, user_id, 'approved'
 FROM public.equipment_listings CROSS JOIN public.user_accounts
 WHERE item_name = 'Active drill' AND email = 'admin@example.invalid';
 
+-- Paid rentals require Level 2 (150 EXP) since 20261208020000.
+INSERT INTO public.resident_wallets (user_id, xp)
+SELECT owner_id, 150 FROM public.equipment_listings WHERE item_name = 'Active drill'
+ON CONFLICT (user_id) DO UPDATE SET xp = GREATEST(public.resident_wallets.xp, 150);
+
 UPDATE public.equipment_listings
 SET offer_type = 'both', rental_rate = 100, rate_unit = 'day'
 WHERE item_name = 'Active drill';
@@ -167,9 +172,13 @@ BEGIN
     END IF;
 
     -- Display name update & validation.
-    IF public.update_my_display_name('  Active   Resident  ') <> 'Active Resident'
-        OR (SELECT full_name FROM public.user_accounts) <> 'Active Resident' THEN
-        RAISE EXCEPTION 'Expected update_my_display_name to normalize and persist full_name';
+    -- Separate statements: a single IF expression would read full_name from a
+    -- snapshot taken before the function's UPDATE ran.
+    IF public.update_my_display_name('  Active   Resident  ') <> 'Active Resident' THEN
+        RAISE EXCEPTION 'Expected update_my_display_name to return the normalized name';
+    END IF;
+    IF (SELECT full_name FROM public.user_accounts) <> 'Active Resident' THEN
+        RAISE EXCEPTION 'Expected update_my_display_name to persist full_name';
     END IF;
 
     BEGIN

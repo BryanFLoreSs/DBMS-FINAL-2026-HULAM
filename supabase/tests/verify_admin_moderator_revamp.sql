@@ -56,6 +56,9 @@ BEGIN
 
     -- Seed real listing, approved request, transaction, payment_event, and telemetry row
     -- so RLS emptiness assertions below are non-vacuous.
+    -- Paid rentals require Level 2 (150 EXP) since 20261208020000.
+    INSERT INTO public.resident_wallets (user_id, xp) VALUES (v_verified_res_id, 150)
+    ON CONFLICT (user_id) DO UPDATE SET xp = GREATEST(public.resident_wallets.xp, 150);
     INSERT INTO public.equipment_listings (owner_id, item_name, description, offer_type, rental_rate, rate_unit, deposit_amount)
     VALUES (v_verified_res_id, 'RBAC Seed Drill', 'Seeded for RLS test', 'rent', 250.00, 'day', 100.00)
     RETURNING listing_id INTO v_listing_id;
