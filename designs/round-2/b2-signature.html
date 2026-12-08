@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 2B2 — Field Pass (Signature)</title>
+  <style>
+    :root {
+      --bg: #eff2ef;
+      --surface: #ffffff;
+      --forest: #193e31;
+      --forest-deep: #102a20;
+      --ink: #111915;
+      --ink-muted: #4b5952;
+      --border: #d7dfd9;
+      --success-fg: #1b663b;
+      --success-bg: #daf0e2;
+      --attn-fg: #6b3904;
+      --attn-bg: #fde6be;
+      --danger-fg: #9b2c1e;
+      --danger-bg: #fbe4df;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #dfe4e0;
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      padding: 24px 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .phone {
+      width: 390px;
+      min-height: 820px;
+      background: var(--bg);
+      border-radius: 34px;
+      border: 8px solid #161d19;
+      box-shadow: 0 24px 60px rgba(12, 24, 18, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .hero-header {
+      background: var(--forest);
+      color: #fff;
+      padding: 12px 18px 34px;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .back-link {
+      color: #d6e8de;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .role-badge {
+      background: rgba(255, 255, 255, 0.15);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 999px;
+    }
+    .notch-meter {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+    .notch {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.2);
+    }
+    .notch.done { background: #6ad499; }
+    .notch.active { background: #fde6be; }
+    .hero-header h1 {
+      font-size: 20px;
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+    }
+    .meta-row {
+      margin-top: 8px;
+      font-size: 13px;
+      color: #cde2d6;
+      font-variant-numeric: tabular-nums;
+    }
+    .sheet {
+      flex: 1;
+      margin-top: -18px;
+      background: var(--bg);
+      border-radius: 22px 22px 0 0;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .pass-gate {
+      background: var(--surface);
+      border: 2px solid var(--forest);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: 0 12px 28px rgba(25, 62, 49, 0.14);
+    }
+    .gate-top {
+      background: var(--attn-bg);
+      color: var(--attn-fg);
+      padding: 9px 14px;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .gate-body { padding: 16px; }
+    .gate-body h2 { font-size: 18px; font-weight: 800; margin-bottom: 6px; }
+    .gate-body p { font-size: 13.5px; line-height: 1.45; color: var(--ink-muted); margin-bottom: 14px; }
+    .cta {
+      width: 100%;
+      min-height: 54px;
+      border: none;
+      border-radius: 13px;
+      background: var(--forest);
+      color: #fff;
+      font-size: 15.5px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .cta:hover { background: var(--forest-deep); }
+    .gate-lock-bridge {
+      background: #f5f7f6;
+      border-top: 1.5px dashed #c4cdc7;
+      padding: 11px 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12.5px;
+      color: #4f5d55;
+    }
+    .gate-lock-bridge strong { color: var(--ink); }
+    .tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .tile-left { display: flex; align-items: center; gap: 10px; }
+    .badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
+    .badge.done { background: var(--success-bg); color: var(--success-fg); }
+    .badge.num { background: #eef1ef; color: #536058; }
+    .tile strong { display: block; font-size: 14px; }
+    .tile span { display: block; font-size: 12px; color: var(--ink-muted); margin-top: 1px; }
+    .state-preview {
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .state-preview small {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #606e67;
+    }
+    .state-row {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .state-chip {
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--ink-muted);
+      cursor: pointer;
+    }
+    .state-chip.active { background: var(--forest); color: #fff; border-color: var(--forest); }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="HULAM Field Pass — B2 Signature">
+    <header class="hero-header">
+      <div class="nav-row">
+        <a class="back-link" href="#back">← Activity</a>
+        <span class="role-badge">Lending · Marco Reyes</span>
+      </div>
+      <div class="notch-meter" aria-label="Step 2 of 4">
+        <div class="notch done"></div>
+        <div class="notch active"></div>
+        <div class="notch"></div>
+        <div class="notch"></div>
+      </div>
+      <h1>Heavy-Duty Folding Table (6ft)</h1>
+      <p class="meta-row">Sat, Nov 28 – Sun, Nov 29 · <strong>₱300</strong> (₱150/day)</p>
+    </header>
+
+    <section class="sheet">
+      <article class="pass-gate" id="gateCard">
+        <div class="gate-top" id="gateTop">
+          <span>● Your turn · Step 2 of 4</span>
+          <span>In person</span>
+        </div>
+        <div class="gate-body">
+          <h2 id="gateTitle">Confirm deposit received</h2>
+          <p id="gateDesc">Collect the agreed deposit in person from Marco Reyes. Confirming here unlocks item release.</p>
+          <button class="cta" id="gateCta" type="button">✓ Confirm deposit received</button>
+        </div>
+        <div class="gate-lock-bridge" id="gateBridge">
+          <span aria-hidden="true">🔒</span>
+          <span><strong>Step 3 · Release item</strong> unlocks immediately after deposit confirmation.</span>
+        </div>
+      </article>
+
+      <div class="tile">
+        <div class="tile-left">
+          <div class="badge done" aria-hidden="true">✓</div>
+          <div>
+            <strong>1. Request approved</strong>
+            <span>Nov 24 · 2:15 PM (Asia/Manila)</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="tile">
+        <div class="tile-left">
+          <div class="badge num" aria-hidden="true">4</div>
+          <div>
+            <strong>4. Mark returned</strong>
+            <span>Due Sun, Nov 29 · 11:59 PM · Early return frees dates</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="state-preview" aria-label="Interactive state preview">
+        <small>Preview other pass states</small>
+        <div class="state-row">
+          <button class="state-chip active" data-state="deposit" type="button">Deposit (Owner)</button>
+          <button class="state-chip" data-state="release" type="button">Release</button>
+          <button class="state-chip" data-state="overdue" type="button">Overdue</button>
+          <button class="state-chip" data-state="borrower" type="button">Borrower View</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const states = {
+      deposit: {
+        top: ['● Your turn · Step 2 of 4', 'In person', '#fde6be', '#6b3904'],
+        title: 'Confirm deposit received',
+        desc: 'Collect the agreed deposit in person from Marco Reyes. Confirming here unlocks item release.',
+        cta: '✓ Confirm deposit received',
+        bridge: '🔒 <strong>Step 3 · Release item</strong> unlocks immediately after deposit confirmation.'
+      },
+      release: {
+        top: ['● Your turn · Step 3 of 4', 'Deposit confirmed', '#daf0e2', '#1b663b'],
+        title: 'Release item for pickup',
+        desc: 'Deposit is confirmed. Tap below once you hand the folding table to Marco Reyes.',
+        cta: '→ Release item now',
+        bridge: '🕒 <strong>Step 4 · Return due</strong> Sun, Nov 29 · 11:59 PM (Asia/Manila).'
+      },
+      overdue: {
+        top: ['▲ Overdue · Past Nov 29 11:59 PM', 'Action needed', '#fbe4df', '#9b2c1e'],
+        title: 'Item is overdue for return',
+        desc: 'Follow up with Marco Reyes in Barangay 10. Tap below as soon as the table is back in hand.',
+        cta: '✓ Mark item returned',
+        bridge: '✓ Marking returned closes this booking and frees future calendar dates.'
+      },
+      borrower: {
+        top: ['○ Waiting on owner · Step 2 of 4', 'Borrowing', '#e1ecf7', '#1f4e7a'],
+        title: 'Settle deposit in person',
+        desc: 'Hand over the agreed deposit to the owner in person. They will confirm it here to unlock pickup.',
+        cta: '↻ Refresh handover status',
+        bridge: '🔒 Owner must confirm deposit receipt before releasing the item.'
+      }
+    };
+    document.querySelectorAll('.state-chip').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.state-chip').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const s = states[btn.dataset.state];
+        const top = document.getElementById('gateTop');
+        top.style.background = s.top[2];
+        top.style.color = s.top[3];
+        top.innerHTML = `<span>${s.top[0]}</span><span>${s.top[1]}</span>`;
+        document.getElementById('gateTitle').textContent = s.title;
+        document.getElementById('gateDesc').textContent = s.desc;
+        document.getElementById('gateCta').textContent = s.cta;
+        document.getElementById('gateBridge').innerHTML = s.bridge;
+      });
+    });
+  </script>
+</body>
+</html>

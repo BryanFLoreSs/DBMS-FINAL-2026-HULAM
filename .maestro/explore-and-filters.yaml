@@ -1,0 +1,32 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Explore, Filters & Listing Detail Flow
+tags:
+  - explore
+  - filters
+  - smoke
+---
+- launchApp
+- assertVisible: "Tools & equipment in Barangay 10"
+- assertVisible: "Available equipment"
+
+# Toggle Rent filter and verify rental catalog updates
+- tapOn: "Rent"
+- assertVisible: "Daily equipment rentals"
+
+# Search for a non-existent query and verify empty state + Clear filters
+- tapOn: "Search equipment"
+- inputText: "zzzznonexistent"
+- pressKey: Enter
+- assertVisible: "No matching equipment[\\s\\S]*"
+- tapOn: "Clear filters"
+- assertVisible: "Available equipment"
+
+# Open a listing detail screen and navigate back
+- tapOn: "[\\s\\S]*View details[\\s\\S]*"
+- scrollUntilVisible:
+    element: "How handover works"
+    direction: DOWN
+- assertVisible: "How handover works"
+- assertVisible: "Request[\\s\\S]*"
+- tapOn: "Back"
+- assertVisible: "Tools & equipment in Barangay 10"

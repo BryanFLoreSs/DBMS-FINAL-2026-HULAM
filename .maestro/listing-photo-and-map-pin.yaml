@@ -1,0 +1,55 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Compressed Listing Photo & MapLibre Pickup Pin Flow
+tags:
+  - owner
+  - listings
+  - photo
+  - map
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Tools & equipment in Barangay 10"
+    timeout: 15000
+
+# Switch to Lending mode, open My listings and Add listing
+- tapOn: "Lending mode.*"
+- tapOn: "My listings.*"
+- extendedWaitUntil:
+    visible: "Add listing"
+    timeout: 10000
+- tapOn: "Add listing"
+- extendedWaitUntil:
+    visible: "Gallery"
+    timeout: 10000
+
+# Pick a photo from gallery and verify automatic compression
+- tapOn: "Gallery"
+- waitForAnimationToEnd
+- tapOn:
+    id: "PXGGridLayout-Info"
+    index: 0
+- extendedWaitUntil:
+    visible: ".*Compressed to.*ready to upload.*"
+    timeout: 15000
+
+# Open MapLibre pickup pin picker, lock GPS, and confirm pin
+- scrollUntilVisible:
+    element: "Pin pickup on map"
+    direction: DOWN
+- tapOn: "Pin pickup on map"
+- extendedWaitUntil:
+    visible: "Confirm pickup pin"
+    timeout: 15000
+- tapOn: "Use my current GPS location"
+- waitForAnimationToEnd
+- tapOn: "Confirm pickup pin"
+- extendedWaitUntil:
+    visible: ".*Pickup pin set on map.*"
+    timeout: 10000
+
+# Return cleanly without creating stray test listings
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "[\\s\\S]*Your listings[\\s\\S]*"
+    timeout: 10000
+- tapOn: "Borrowing mode.*"

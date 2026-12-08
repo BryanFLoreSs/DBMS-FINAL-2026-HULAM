@@ -1,8 +1,16 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application
-        android:label="hulam"
+        android:label="HULAM"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- Background FCM notifications use the same channel as the app. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="hulam_updates" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -23,6 +31,20 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="io.supabase.hulam"
+                    android:host="login-callback" />
+                <data
+                    android:scheme="io.supabase.hulam"
+                    android:host="payment-success" />
+                <data
+                    android:scheme="io.supabase.hulam"
+                    android:host="payment-cancel" />
             </intent-filter>
         </activity>
         <!-- Don't delete the meta-data below.

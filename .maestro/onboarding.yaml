@@ -1,0 +1,16 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Borrowing Rules & Onboarding Walkthrough
+tags:
+  - onboarding
+  - smoke
+---
+- launchApp
+- assertVisible: "Tools & equipment in Barangay 10"
+- tapOn: "Profile.*"
+- scrollUntilVisible:
+    element: "Barangay 10 borrowing rules[\\s\\S]*"
+    direction: DOWN
+- tapOn: "Barangay 10 borrowing rules[\\s\\S]*"
+- assertVisible: "Barangay 10 Borrowing Rules"
+- tapOn: "Scrim"
+- assertVisible: "Community & Account"

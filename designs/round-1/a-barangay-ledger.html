@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 1A — Warm Barangay Ledger</title>
+  <style>
+    :root {
+      --bg: #faf8f4;
+      --surface: #ffffff;
+      --surface-muted: #f3f0e8;
+      --forest: #193e31;
+      --forest-hover: #133126;
+      --forest-soft: #e7f0eb;
+      --ink: #18221d;
+      --ink-muted: #536059;
+      --border: #e3ded3;
+      --success-fg: #1e6b3f;
+      --success-bg: #ddf1e3;
+      --attn-fg: #7a4206;
+      --attn-bg: #fdebcf;
+      --attn-border: #ecc88e;
+      --radius-lg: 18px;
+      --radius-md: 12px;
+      --radius-sm: 8px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #e9e6de;
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      padding: 24px 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .phone {
+      width: 390px;
+      min-height: 820px;
+      background: var(--bg);
+      border-radius: 34px;
+      border: 8px solid #1b221e;
+      box-shadow: 0 24px 60px rgba(18, 30, 24, 0.22);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 16px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+    }
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--forest);
+      text-decoration: none;
+      min-height: 44px;
+      padding: 0 4px;
+    }
+    .topbar-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .role-pill {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--forest);
+      background: var(--forest-soft);
+      padding: 5px 10px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .content {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .turn-banner {
+      background: var(--attn-bg);
+      border: 1.5px solid var(--attn-border);
+      color: var(--attn-fg);
+      border-radius: var(--radius-md);
+      padding: 12px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .turn-icon {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--attn-fg);
+      color: #fff;
+      font-size: 13px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+    .turn-banner strong {
+      display: block;
+      font-size: 14px;
+      margin-bottom: 2px;
+    }
+    .turn-banner p {
+      font-size: 13px;
+      line-height: 1.4;
+      color: #5c3305;
+    }
+    .ledger-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+    }
+    .item-head {
+      padding: 16px;
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+    .thumb {
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #d7e4dc, #b7cec1);
+      display: grid;
+      place-items: center;
+      color: var(--forest);
+      font-size: 22px;
+      font-weight: 700;
+      flex-shrink: 0;
+      border: 1px solid #c9d8cf;
+    }
+    .item-meta h1 {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.25;
+      letter-spacing: -0.015em;
+    }
+    .item-meta .borrower {
+      font-size: 13px;
+      color: var(--ink-muted);
+      margin-top: 3px;
+    }
+    .receipt-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 12px 16px 14px;
+      background: var(--surface-muted);
+      border-top: 1px dashed var(--border);
+      border-bottom: 1px dashed var(--border);
+      font-variant-numeric: tabular-nums;
+    }
+    .receipt-cell span {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--ink-muted);
+    }
+    .receipt-cell strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+    .receipt-cell small {
+      display: block;
+      font-size: 12px;
+      color: var(--ink-muted);
+      margin-top: 1px;
+    }
+    .steps {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+    .steps-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+      margin-bottom: 12px;
+    }
+    .step {
+      display: grid;
+      grid-template-columns: 28px 1fr;
+      gap: 12px;
+      position: relative;
+      padding-bottom: 16px;
+    }
+    .step:last-child { padding-bottom: 0; }
+    .step:not(:last-child)::before {
+      content: "";
+      position: absolute;
+      left: 13px;
+      top: 28px;
+      bottom: 2px;
+      width: 2px;
+      background: var(--border);
+    }
+    .step.done::before { background: var(--success-fg); }
+    .dot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      z-index: 1;
+    }
+    .step.done .dot { background: var(--success-bg); color: var(--success-fg); border: 1.5px solid var(--success-fg); }
+    .step.active .dot { background: var(--forest); color: #fff; box-shadow: 0 0 0 4px var(--forest-soft); }
+    .step.locked .dot { background: #efede7; color: #7a847e; border: 1.5px dashed #b9b4a8; }
+    .step.upcoming .dot { background: #f4f2ec; color: #8c948f; border: 1.5px solid var(--border); }
+    .step-body h2 {
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .step-body p {
+      font-size: 13px;
+      color: var(--ink-muted);
+      line-height: 1.4;
+      margin-top: 2px;
+    }
+    .tag-now {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--attn-fg);
+      background: var(--attn-bg);
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .in-person-note {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: var(--forest-soft);
+      border-left: 3px solid var(--forest);
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-size: 12.5px;
+      line-height: 1.45;
+      color: var(--forest);
+    }
+    .lock-note {
+      margin-top: 6px;
+      padding: 8px 10px;
+      border: 1px dashed #c8c3b7;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      color: #626c66;
+      background: #faf9f6;
+    }
+    .footer {
+      padding: 12px 16px 20px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cta {
+      width: 100%;
+      min-height: 52px;
+      border: none;
+      border-radius: 14px;
+      background: var(--forest);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .cta:hover { background: var(--forest-hover); }
+    .sub-caption {
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="HULAM Handover Pass — Direction A Warm Barangay Ledger">
+    <header class="topbar">
+      <a class="back-btn" href="#back" aria-label="Back to Activity">← Activity</a>
+      <span class="topbar-title">Handover Pass</span>
+      <span class="role-pill">Lending</span>
+    </header>
+
+    <section class="content">
+      <div class="turn-banner" role="status">
+        <span class="turn-icon" aria-hidden="true">!</span>
+        <div>
+          <strong>Your turn · Confirm in-person deposit</strong>
+          <p>Confirm receipt once Marco hands over the deposit so you can release the item.</p>
+        </div>
+      </div>
+
+      <article class="ledger-card">
+        <div class="item-head">
+          <div class="thumb" aria-hidden="true">🪑</div>
+          <div class="item-meta">
+            <h1>Heavy-Duty Folding Table (6ft)</h1>
+            <p class="borrower">Borrower: <strong>Marco Reyes</strong> · Barangay 10</p>
+          </div>
+        </div>
+
+        <div class="receipt-grid">
+          <div class="receipt-cell">
+            <span>Booked dates</span>
+            <strong>Nov 28 – Nov 29</strong>
+            <small>Due Nov 29 · 11:59 PM</small>
+          </div>
+          <div class="receipt-cell">
+            <span>Agreed rental fee</span>
+            <strong>₱300.00</strong>
+            <small>₱150/day · 2 days</small>
+          </div>
+        </div>
+
+        <div class="steps">
+          <div class="steps-label">Handover checklist</div>
+
+          <div class="step done">
+            <div class="dot" aria-label="Completed">✓</div>
+            <div class="step-body">
+              <h2>1. Request approved</h2>
+              <p>Approved Nov 24 · 2:15 PM (Asia/Manila)</p>
+            </div>
+          </div>
+
+          <div class="step active">
+            <div class="dot" aria-label="Current step">2</div>
+            <div class="step-body">
+              <h2>2. In-person deposit <span class="tag-now">Your turn</span></h2>
+              <div class="in-person-note">
+                Deposits are settled face-to-face. Tap below once you have received Marco's deposit.
+              </div>
+            </div>
+          </div>
+
+          <div class="step locked">
+            <div class="dot" aria-label="Locked">🔒</div>
+            <div class="step-body">
+              <h2>3. Release item</h2>
+              <div class="lock-note">
+                Locked until Step 2 (deposit confirmation) is completed.
+              </div>
+            </div>
+          </div>
+
+          <div class="step upcoming">
+            <div class="dot" aria-label="Upcoming">4</div>
+            <div class="step-body">
+              <h2>4. Mark returned</h2>
+              <p>Due Sun, Nov 29 · 11:59 PM. Early return frees remaining days.</p>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <footer class="footer">
+      <button class="cta" type="button">✓ Confirm deposit received</button>
+      <span class="sub-caption">Step 2 of 4 · Unlocks “Release item” next</span>
+    </footer>
+  </main>
+</body>
+</html>

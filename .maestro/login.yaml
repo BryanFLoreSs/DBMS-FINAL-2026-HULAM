@@ -1,0 +1,47 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Login Screen Flow
+tags:
+  - auth
+  - login
+  - smoke
+---
+- launchApp
+- assertVisible: "BARANGAY 10 · TOOL SHARING"
+- assertVisible: "Sign in"
+- assertVisible: "Welcome back. Check active handovers or borrow from neighbors."
+- assertVisible: "Email"
+- assertVisible: "Password"
+- assertVisible: "Email OTP"
+- assertVisible: "Forgot password?"
+- assertVisible: "Google"
+- assertVisible: "Facebook"
+- assertVisible: "Create an account"
+- assertVisible: "Barangay 10 · Verified resident accounts"
+
+# Verify empty-form validation on Sign in submit button (index 1; index 0 is heading)
+- tapOn:
+    text: "Sign in"
+    index: 1
+- assertVisible: "Enter your email address."
+
+# Verify Email OTP mode toggle
+- tapOn: "Email OTP"
+- assertVisible: "Sign in with Email OTP"
+- assertVisible: "Send OTP code"
+- tapOn: "Use password"
+- assertVisible: "Welcome back. Check active handovers or borrow from neighbors."
+
+# Verify Forgot password flow entry and return
+- tapOn: "Forgot password?"
+- assertVisible: "Reset your password"
+- assertVisible: "Send reset (link|code)"
+- tapOn: "Back to sign in"
+- assertVisible: "Welcome back. Check active handovers or borrow from neighbors."
+
+# Verify Create an account onboarding entry and return
+- tapOn: "Create an account"
+- assertVisible: "Step 1 of 3 · Enter your details and confirm your password."
+- assertVisible: "Full name"
+- assertVisible: "Confirm password"
+- tapOn: "Back to sign in"
+- assertVisible: "Welcome back. Check active handovers or borrow from neighbors."

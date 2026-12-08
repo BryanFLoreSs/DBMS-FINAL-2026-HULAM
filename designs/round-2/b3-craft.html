@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 2B3 — Field Pass (Craft)</title>
+  <style>
+    :root {
+      --bg: #f3f4f2;
+      --surface: #ffffff;
+      --forest: #193e31;
+      --forest-deep: #112b22;
+      --forest-tint: #e8f1ec;
+      --ink: #141c18;
+      --ink-muted: #505e56;
+      --border: #dde3de;
+      --success-fg: #1e6b3f;
+      --success-bg: #ddf1e3;
+      --attn-fg: #7a4206;
+      --attn-bg: #fdebcf;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #e1e6e2;
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      padding: 24px 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .phone {
+      width: 390px;
+      min-height: 820px;
+      background: var(--bg);
+      border-radius: 34px;
+      border: 8px solid #161d19;
+      box-shadow: 0 24px 60px rgba(12, 24, 18, 0.24);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .hero-header {
+      background: var(--forest);
+      color: #fff;
+      padding: 12px 16px 20px;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .back-link {
+      color: #d7e8df;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .role-badge {
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      color: #f3f9f5;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    .turn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--attn-bg);
+      color: var(--attn-fg);
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 8px;
+      margin-bottom: 10px;
+    }
+    .hero-header h1 {
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1.24;
+      letter-spacing: -0.02em;
+    }
+    .borrower-line {
+      margin-top: 4px;
+      font-size: 13px;
+      color: #c7ddd1;
+    }
+    .meta-grid {
+      margin-top: 16px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-card {
+      background: rgba(255, 255, 255, 0.09);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .meta-card span {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      color: #bdd6c8;
+      letter-spacing: 0.02em;
+    }
+    .meta-card strong {
+      display: block;
+      font-size: 14px;
+      font-weight: 700;
+      margin-top: 2px;
+      color: #fff;
+    }
+    .stack {
+      flex: 1;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .tile {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px;
+    }
+    .tile-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .tile-left { display: flex; align-items: center; gap: 12px; }
+    .icon-sq {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .icon-sq.done { background: var(--success-bg); color: var(--success-fg); }
+    .icon-sq.lock { background: #eaeeeb; color: #54625a; }
+    .icon-sq.num { background: #eef1ef; color: #54625a; font-weight: 700; font-size: 13px; }
+    .tile-title { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+    .tile-sub { font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; line-height: 1.35; }
+    .status-tag {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--success-fg);
+      background: var(--success-bg);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .active-card {
+      background: var(--surface);
+      border: 2px solid var(--forest);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 10px 24px rgba(25, 62, 49, 0.11);
+    }
+    .active-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .step-badge {
+      font-size: 11.5px;
+      font-weight: 800;
+      color: var(--forest);
+      background: var(--forest-tint);
+      padding: 4px 9px;
+      border-radius: 999px;
+      letter-spacing: 0.02em;
+    }
+    .tz-note { font-size: 11.5px; color: var(--ink-muted); font-weight: 600; }
+    .active-card h2 {
+      font-size: 17.5px;
+      font-weight: 800;
+      letter-spacing: -0.015em;
+      margin-bottom: 6px;
+    }
+    .active-card p {
+      font-size: 13.5px;
+      line-height: 1.5;
+      color: var(--ink-muted);
+      margin-bottom: 14px;
+    }
+    .cta {
+      width: 100%;
+      min-height: 52px;
+      border: none;
+      border-radius: 12px;
+      background: var(--forest);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .cta:hover { background: var(--forest-deep); }
+    .tile.locked {
+      background: #f8f9f8;
+      border-style: dashed;
+      border-color: #c2cbc4;
+    }
+    .foot-note {
+      margin-top: auto;
+      font-size: 12px;
+      color: var(--ink-muted);
+      text-align: center;
+      padding-top: 4px;
+    }
+    svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="HULAM Field Pass — B3 Craft">
+    <header class="hero-header">
+      <div class="nav-row">
+        <a class="back-link" href="#back">
+          <svg viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+          Activity
+        </a>
+        <span class="role-badge">Lending</span>
+      </div>
+      <div class="turn-pill">
+        <svg viewBox="0 0 24 24" style="width:13px;height:13px"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l2.5 2.5"/></svg>
+        Your turn · Step 2 of 4
+      </div>
+      <h1>Heavy-Duty Folding Table (6ft)</h1>
+      <p class="borrower-line">Borrower: Marco Reyes · Barangay 10</p>
+      <div class="meta-grid">
+        <div class="meta-card">
+          <span>Booked dates</span>
+          <strong>Nov 28 – Nov 29</strong>
+        </div>
+        <div class="meta-card">
+          <span>Agreed fee (2 days)</span>
+          <strong>₱300.00</strong>
+        </div>
+      </div>
+    </header>
+
+    <section class="stack">
+      <div class="tile">
+        <div class="tile-row">
+          <div class="tile-left">
+            <div class="icon-sq done" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+            </div>
+            <div>
+              <div class="tile-title">1. Request approved</div>
+              <div class="tile-sub">Nov 24 · 2:15 PM</div>
+            </div>
+          </div>
+          <span class="status-tag">Done</span>
+        </div>
+      </div>
+
+      <article class="active-card">
+        <div class="active-meta">
+          <span class="step-badge">Step 2 · In-person deposit</span>
+          <span class="tz-note">Asia/Manila</span>
+        </div>
+        <h2>Confirm deposit received</h2>
+        <p>Deposits are settled face-to-face. Confirm receipt once Marco hands it over so you can unlock item release.</p>
+        <button class="cta" type="button">
+          <svg viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+          Confirm deposit received
+        </button>
+      </article>
+
+      <div class="tile locked">
+        <div class="tile-left">
+          <div class="icon-sq lock" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+          </div>
+          <div>
+            <div class="tile-title">3. Release item</div>
+            <div class="tile-sub">Locked until deposit receipt is confirmed in Step 2.</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tile">
+        <div class="tile-left">
+          <div class="icon-sq num" aria-hidden="true">4</div>
+          <div>
+            <div class="tile-title">4. Mark returned</div>
+            <div class="tile-sub">Due Sun, Nov 29 · 11:59 PM. Early return frees remaining dates.</div>
+          </div>
+        </div>
+      </div>
+
+      <p class="foot-note">All times follow Asia/Manila · Overdue starts after 11:59 PM on Nov 29.</p>
+    </section>
+  </main>
+</body>
+</html>

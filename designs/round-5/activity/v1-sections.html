@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 5 · Activity V1 — Action-First Sections</title>
+  <style>
+    :root {
+      --bg: #f3f4f2; --surface: #ffffff; --forest: #193e31; --forest-tint: #e8f1ec;
+      --ink: #141c18; --ink-muted: #505e56; --border: #dde3de;
+      --attn-fg: #7a4206; --attn-bg: #fdebcf; --danger-fg: #9b2c1e; --danger-bg: #fbe4df;
+      --info-fg: #1f4e7a; --info-bg: #e1ecf7;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #e1e6e2; color: var(--ink); display: flex; justify-content: center; padding: 20px 10px; }
+    .phone { width: 390px; min-height: 820px; background: var(--bg); border-radius: 34px; border: 8px solid #161d19; box-shadow: 0 24px 60px rgba(12,24,18,.24); display: flex; flex-direction: column; overflow: hidden; }
+    .header { background: var(--forest); color: #fff; padding: 16px 16px 30px; }
+    .header-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .header h1 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+    .acct-btn { width: 40px; height: 40px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; font-weight: 700; font-size: 13px; cursor: pointer; }
+    .summary-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sum-pill { font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px; }
+    .sum-pill.danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .sum-pill.attn { background: var(--attn-bg); color: var(--attn-fg); }
+    .sheet { flex: 1; margin-top: -16px; background: var(--bg); border-radius: 22px 22px 0 0; padding: 16px; display: flex; flex-direction: column; gap: 14px; }
+    .sec-head { display: flex; align-items: center; justify-content: space-between; }
+    .sec-head h2 { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-muted); }
+    .toggle-empty { font-size: 11.5px; font-weight: 700; color: var(--forest); background: var(--forest-tint); border: none; border-radius: 999px; padding: 4px 10px; cursor: pointer; }
+    .card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+    .card.overdue { border-color: #d9897c; border-left: 6px solid var(--danger-fg); }
+    .card.turn { border-color: var(--forest); border-left: 6px solid var(--forest); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .status-pill { font-size: 11.5px; font-weight: 800; padding: 4px 8px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; }
+    .status-pill.danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .status-pill.attn { background: var(--attn-bg); color: var(--attn-fg); }
+    .status-pill.info { background: var(--info-bg); color: var(--info-fg); }
+    .role-tag { font-size: 11.5px; font-weight: 700; color: var(--ink-muted); background: #eef1ef; padding: 3px 8px; border-radius: 999px; }
+    .card h3 { font-size: 15.5px; font-weight: 800; }
+    .card-meta { font-size: 12.5px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+    .card-cta { font-size: 13px; font-weight: 800; color: var(--forest); display: flex; justify-content: space-between; align-items: center; padding-top: 6px; border-top: 1px solid var(--border); }
+    .card.overdue .card-cta { color: var(--danger-fg); }
+    .history-btn { width: 100%; min-height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--forest); font-size: 13.5px; font-weight: 700; cursor: pointer; }
+    .empty-state { display: none; text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px 18px; margin-top: 12px; }
+    .empty-state.show { display: block; }
+    .empty-state h3 { font-size: 17px; font-weight: 800; margin-bottom: 6px; }
+    .empty-state p { font-size: 13.5px; color: var(--ink-muted); line-height: 1.5; margin-bottom: 16px; }
+    .empty-cta { width: 100%; min-height: 50px; border: none; border-radius: 12px; background: var(--forest); color: #fff; font-size: 14.5px; font-weight: 800; cursor: pointer; }
+    .nav { background: var(--surface); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px 8px 12px; }
+    .nav-item { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11.5px; font-weight: 700; color: var(--ink-muted); text-decoration: none; position: relative; }
+    .nav-item.active { color: var(--forest); }
+    .badge-dot { background: var(--danger-fg); color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px; position: absolute; top: 4px; right: 24px; }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="Activity Queue V1 — Action-First Sections">
+    <header class="header">
+      <div class="header-top">
+        <h1>Activity</h1>
+        <button class="acct-btn" type="button" aria-label="Account">BF</button>
+      </div>
+      <div class="summary-row" id="sumRow">
+        <span class="sum-pill danger">▲ 1 Overdue</span>
+        <span class="sum-pill attn">● 2 Need your action</span>
+      </div>
+    </header>
+
+    <section class="sheet">
+      <div class="sec-head">
+        <h2>Needs your action</h2>
+        <button class="toggle-empty" id="emptyToggle" type="button">Preview Day 1 Empty</button>
+      </div>
+
+      <div id="populatedList" style="display:flex;flex-direction:column;gap:12px;">
+        <a class="card overdue" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill danger">▲ Overdue · Past 11:59 PM</span>
+            <span class="role-tag">Lending</span>
+          </div>
+          <h3>Cordless Impact Drill (18V)</h3>
+          <p class="card-meta">Borrower: Ana Santos · Due Nov 23 · ₱200</p>
+          <div class="card-cta"><span>Mark item returned</span><span>→</span></div>
+        </a>
+
+        <a class="card turn" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill attn">● Step 2 · Confirm deposit</span>
+            <span class="role-tag">Lending</span>
+          </div>
+          <h3>Heavy-Duty Folding Table (6ft)</h3>
+          <p class="card-meta">Borrower: Marco Reyes · Nov 28–29 · ₱300</p>
+          <div class="card-cta"><span>Open Handover Pass</span><span>→</span></div>
+        </a>
+
+        <div class="sec-head" style="margin-top:4px;"><h2>Waiting on neighbor</h2></div>
+
+        <a class="card" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill info">○ Waiting for owner approval</span>
+            <span class="role-tag">Borrowing</span>
+          </div>
+          <h3>Grass Cutter (2-Stroke)</h3>
+          <p class="card-meta">Owner: Elena Cruz · Nov 30 · Free borrow</p>
+        </a>
+
+        <button class="history-btn" type="button">View past history (4 completed)</button>
+      </div>
+
+      <div class="empty-state" id="emptyState">
+        <h3>No bookings yet</h3>
+        <p>Borrow tools from Barangay 10 neighbors or post your own equipment. Every active handover will appear right here step by step.</p>
+        <button class="empty-cta" type="button">Browse available equipment</button>
+      </div>
+    </section>
+
+    <nav class="nav" aria-label="Main navigation">
+      <a class="nav-item" href="#explore"><span>Explore</span></a>
+      <a class="nav-item active" href="#activity"><span class="badge-dot">2</span><span>Activity</span></a>
+      <a class="nav-item" href="#listings"><span>My Listings</span></a>
+    </nav>
+  </main>
+  <script>
+    let empty = false;
+    document.getElementById('emptyToggle').addEventListener('click', (e) => {
+      empty = !empty;
+      document.getElementById('populatedList').style.display = empty ? 'none' : 'flex';
+      document.getElementById('emptyState').classList.toggle('show', empty);
+      document.getElementById('sumRow').style.visibility = empty ? 'hidden' : 'visible';
+      e.target.textContent = empty ? 'Show Active Queue' : 'Preview Day 1 Empty';
+    });
+  </script>
+</body>
+</html>

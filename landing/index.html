@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HULAM · Borrow from your neighbors</title>
+  <meta name="description" content="HULAM lets Barangay 10 residents in Malaybalay City lend, borrow, and rent tools and equipment from each other, with verified accounts, no double bookings, and refundable GCash deposits.">
+  <meta name="theme-color" content="#193E31">
+  <meta property="og:title" content="HULAM · Borrow from your neighbors">
+  <meta property="og:description" content="Lend, borrow, and rent tools within Barangay 10, Malaybalay City.">
+  <meta property="og:image" content="assets/og-banner-1200x630-forest.png">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon-180x180.png">
+  <style>
+    :root {
+      --forest: #193E31;
+      --forest-deep: #112B22;
+      --forest-tint: #E8F1EC;
+      --bg: #F3F4F2;
+      --surface: #FFFFFF;
+      --surface-subtle: #F7F9F7;
+      --ink: #141C18;
+      --muted: #505E56;
+      --border: #DDE3DE;
+      --dashed: #BFC9C2;
+      --success-fg: #1E6B3F; --success-bg: #DDF1E3;
+      --attention-fg: #7A4206; --attention-bg: #FDEBCF;
+      --info-fg: #1F4E7A; --info-bg: #E1ECF7;
+      --on-forest: #FFFFFF;
+      --on-forest-muted: rgba(255, 255, 255, 0.74);
+      --shadow: 0 1px 2px rgba(17, 43, 34, 0.06), 0 8px 24px rgba(17, 43, 34, 0.08);
+      --r-sm: 10px; --r-md: 14px; --r-lg: 18px; --r-sheet: 22px;
+      --max: 1120px;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --forest: #2F6B55;
+        --forest-deep: #0C1F18;
+        --forest-tint: #1B2E26;
+        --bg: #0F1513;
+        --surface: #17201C;
+        --surface-subtle: #1C2621;
+        --ink: #E9EFEB;
+        --muted: #A6B4AC;
+        --border: #2A3731;
+        --dashed: #3A4A42;
+        --success-fg: #8FD3A8; --success-bg: #183626;
+        --attention-fg: #F3C37E; --attention-bg: #3A2A12;
+        --info-fg: #9CC3EA; --info-bg: #172A3C;
+        --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --forest: #2F6B55;
+      --forest-deep: #0C1F18;
+      --forest-tint: #1B2E26;
+      --bg: #0F1513;
+      --surface: #17201C;
+      --surface-subtle: #1C2621;
+      --ink: #E9EFEB;
+      --muted: #A6B4AC;
+      --border: #2A3731;
+      --dashed: #3A4A42;
+      --success-fg: #8FD3A8; --success-bg: #183626;
+      --attention-fg: #F3C37E; --attention-bg: #3A2A12;
+      --info-fg: #9CC3EA; --info-bg: #172A3C;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.35);
+      color-scheme: dark;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      font-size: 17px;
+      line-height: 1.55;
+    }
+    img { max-width: 100%; display: block; }
+    a { color: inherit; }
+    .wrap { max-width: var(--max); margin: 0 auto; padding: 0 16px; }
+    @media (min-width: 720px) { .wrap { padding: 0 32px; } }
+    .num { font-variant-numeric: tabular-nums; }
+    .skip { position: absolute; left: -999px; top: 8px; background: var(--surface); padding: 8px 12px; border-radius: var(--r-sm); z-index: 10; }
+    .skip:focus { left: 8px; }
+    :focus-visible { outline: 3px solid #5FB38D; outline-offset: 3px; border-radius: 6px; }
+
+    /* Header */
+    header.site {
+      background: var(--forest-deep);
+      color: var(--on-forest);
+    }
+    .nav { display: flex; align-items: center; justify-content: space-between; min-height: 64px; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-weight: 800; letter-spacing: 0.06em; font-size: 18px; }
+    .brand img { width: 34px; height: 34px; }
+    .nav ul { display: flex; gap: 4px; list-style: none; margin: 0; padding: 0; }
+    .nav ul a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 12px; text-decoration: none; color: var(--on-forest-muted); font-size: 15px; font-weight: 600; border-radius: var(--r-sm); }
+    .nav ul a:hover { color: var(--on-forest); }
+    @media (max-width: 640px) { .nav ul li:not(:last-child) { display: none; } }
+
+    /* Hero */
+    .hero { background: var(--forest-deep); color: var(--on-forest); padding: 40px 0 72px; overflow: hidden; }
+    .hero-grid { display: grid; gap: 48px; align-items: center; }
+    @media (min-width: 900px) { .hero-grid { grid-template-columns: 1.1fr 0.9fr; padding-top: 24px; } }
+    .eyebrow { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #A9D9C2; margin: 0 0 16px; }
+    .hero h1 { font-size: clamp(36px, 7vw, 60px); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 20px; font-weight: 800; max-width: 14ch; }
+    .hero p.lede { font-size: clamp(17px, 2.2vw, 20px); color: var(--on-forest-muted); max-width: 46ch; margin: 0 0 32px; }
+    .ctas { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 52px; padding: 0 22px; border-radius: 999px; font-weight: 700; font-size: 16px; text-decoration: none; }
+    .btn-light { background: #FFFFFF; color: #112B22; }
+    .btn-light:hover { background: #E8F1EC; }
+    .btn-ghost { border: 1.5px solid rgba(255, 255, 255, 0.4); color: #FFFFFF; }
+    .btn-ghost:hover { border-color: #FFFFFF; }
+    .hero-note { margin: 20px 0 0; font-size: 14px; color: var(--on-forest-muted); }
+
+    /* Real app screenshot (iOS Simulator, Explore tab) in a phone frame */
+    .phone {
+      width: min(300px, 82vw);
+      margin: 0 auto;
+      border-radius: 48px;
+      padding: 10px;
+      background: #0A1813;
+      box-shadow: 0 0 0 1.5px #3E5A4D, 0 0 90px rgba(95, 179, 141, 0.28), 0 30px 60px rgba(0, 0, 0, 0.4);
+      transform: rotate(-2deg);
+    }
+    .phone img { width: 100%; height: auto; border-radius: 38px; }
+    @media (max-width: 899px) { .phone { transform: none; } }
+
+    /* Sections */
+    section { padding: 80px 0; }
+    .section-head { max-width: 640px; margin-bottom: 40px; }
+    .section-head .eyebrow { color: var(--success-fg); }
+    h2 { font-size: clamp(28px, 4.5vw, 40px); line-height: 1.12; letter-spacing: -0.015em; margin: 0 0 14px; font-weight: 800; }
+    .section-head p { color: var(--muted); margin: 0; font-size: 18px; }
+
+    /* How it works */
+    .steps { display: grid; gap: 16px; counter-reset: step; list-style: none; margin: 0; padding: 0; }
+    @media (min-width: 760px) { .steps { grid-template-columns: repeat(3, 1fr); } }
+    .steps li { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; position: relative; }
+    .steps li::before {
+      counter-increment: step; content: counter(step);
+      display: inline-flex; width: 40px; height: 40px; align-items: center; justify-content: center;
+      border-radius: 12px; background: var(--forest-tint); color: var(--success-fg); font-weight: 800; margin-bottom: 16px;
+    }
+    .steps h3 { margin: 0 0 8px; font-size: 20px; }
+    .steps p { margin: 0; color: var(--muted); }
+
+    /* Trust band */
+    .trust { background: var(--surface); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+    .rules { display: grid; gap: 16px; }
+    @media (min-width: 760px) { .rules { grid-template-columns: repeat(2, 1fr); } }
+    .rule { display: grid; grid-template-columns: 48px 1fr; gap: 16px; padding: 22px; border-radius: var(--r-lg); background: var(--surface-subtle); border: 1px solid var(--border); }
+    .rule .ico { width: 48px; height: 48px; border-radius: 14px; background: var(--forest); color: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+    .rule .ico svg { width: 24px; height: 24px; }
+    .rule h3 { margin: 2px 0 6px; font-size: 18px; }
+    .rule p { margin: 0; color: var(--muted); font-size: 16px; }
+
+    /* Fees */
+    .fees { display: grid; gap: 16px; }
+    @media (min-width: 760px) { .fees { grid-template-columns: repeat(3, 1fr); } }
+    .fee { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; }
+    .fee .big { font-size: 40px; font-weight: 800; line-height: 1; letter-spacing: -0.02em; margin: 0 0 10px; }
+    .fee h3 { margin: 0 0 6px; font-size: 17px; }
+    .fee p { margin: 0; color: var(--muted); font-size: 16px; }
+
+    /* About / team */
+    .about { background: var(--surface); border-top: 1px solid var(--border); }
+    .about-intro { display: grid; gap: 24px; margin-bottom: 48px; }
+    @media (min-width: 900px) { .about-intro { grid-template-columns: 1fr 1fr; align-items: end; } }
+    .about-intro p { color: var(--muted); margin: 0; font-size: 18px; }
+    /* Team: professional headshot cards */
+    .team { display: grid; gap: 20px; list-style: none; margin: 0; padding: 0; }
+    @media (min-width: 640px) { .team { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (min-width: 1024px) { .team { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+    .member { height: 100%; background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--r-sheet); overflow: hidden; display: flex; flex-direction: column; }
+    .member figure { margin: 0; aspect-ratio: 1 / 1; background: var(--forest-tint); overflow: hidden; }
+    .member img { width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+    .member .initials { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; font-size: 64px; font-weight: 800; letter-spacing: 0.02em; color: var(--success-fg); }
+    .member .body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 4px; flex: 1; }
+    .member .role { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--success-fg); }
+    .member h3 { margin: 0 0 6px; font-size: 20px; line-height: 1.25; }
+    .member p.desc { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+    /* Get the app */
+    .get { background: var(--forest-deep); color: var(--on-forest); }
+    .get-card { display: grid; gap: 28px; align-items: center; }
+    @media (min-width: 860px) { .get-card { grid-template-columns: 1.3fr 0.7fr; } }
+    .get h2 { color: #FFFFFF; }
+    .get p { color: var(--on-forest-muted); margin: 0 0 24px; font-size: 18px; max-width: 52ch; }
+    .get-mark { justify-self: center; width: 160px; height: 160px; border-radius: 40px; background: var(--forest); display: flex; align-items: center; justify-content: center; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.3); }
+    .get-mark img { width: 120px; height: 120px; }
+
+    footer { background: var(--forest-deep); color: var(--on-forest-muted); border-top: 1px solid rgba(255, 255, 255, 0.1); padding: 28px 0 36px; font-size: 14px; }
+    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+    footer a { color: #FFFFFF; }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <nav class="wrap nav" aria-label="Main">
+      <a class="brand" href="#top">
+        <img src="assets/hulam-glyph-white.svg" alt="" width="34" height="34">
+        <span>HULAM</span>
+      </a>
+      <ul>
+        <li><a href="#how">How it works</a></li>
+        <li><a href="#trust">Safety</a></li>
+        <li><a href="#about">About us</a></li>
+        <li><a href="#get">Get the app</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main id="main">
+    <div class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div>
+          <p class="eyebrow">Barangay 10 · Malaybalay City, Bukidnon</p>
+          <h1>Borrow the drill. Skip the hardware store.</h1>
+          <p class="lede">HULAM lets neighbors lend, borrow, and rent tools and equipment from each other. Every account is verified as a Barangay 10 resident, and no item can be booked twice for the same day.</p>
+          <div class="ctas">
+            <a class="btn btn-light" href="#get">Get HULAM for Android</a>
+            <a class="btn btn-ghost" href="#how">See how it works</a>
+          </div>
+          <p class="hero-note">Free to borrow. Rentals are paid per day in pesos.</p>
+        </div>
+
+        <div>
+          <div class="phone">
+            <img src="assets/app-explore.webp" width="640" height="1391" fetchpriority="high" alt="The HULAM app's Explore screen filtered to daily rentals, showing verified listings in Barangay 10: a 3x3m pop-up canopy tent at ₱350 a day and a 16 ft aluminum extension ladder at ₱150 a day.">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <section id="how">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">How it works</p>
+          <h2>Three steps from “may I borrow?” to handover</h2>
+          <p>Each step happens in the app, so nobody has to keep track in a notebook or a group chat.</p>
+        </div>
+        <ol class="steps">
+          <li>
+            <h3>List what you own</h3>
+            <p>Add photos, set it as free to borrow or a daily rental, and block the days you need it yourself. A barangay admin reviews each listing before it goes live.</p>
+          </li>
+          <li>
+            <h3>Request the dates</h3>
+            <p>Search by category and date. Days that are already booked are hidden, and the owner approves or declines each request.</p>
+          </li>
+          <li>
+            <h3>Hand over and return</h3>
+            <p>The Handover Pass tracks deposit, pickup, and return. Items are due by 11:59 PM on the last booked day, Manila time.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <section class="trust" id="trust">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Built for trust</p>
+          <h2>Lend to people you can actually find</h2>
+          <p>HULAM is only for Barangay 10 residents. The rules are enforced by the database, not just the app screens.</p>
+        </div>
+        <div class="rules">
+          <div class="rule">
+            <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M15 10h3M15 14h3M6 16c.6-1.2 1.7-2 3-2s2.4.8 3 2"/></svg></div>
+            <div><h3>Barangay ID verification</h3><p>New residents can browse right away. Borrowing and listing unlock after an admin checks their Barangay 10 ID.</p></div>
+          </div>
+          <div class="rule">
+            <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M9 15l2 2 4-4"/></svg></div>
+            <div><h3>No double bookings</h3><p>Once an owner approves a request, those days are reserved. A second overlapping approval is refused.</p></div>
+          </div>
+          <div class="rule">
+            <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg></div>
+            <div><h3>Refundable GCash deposits</h3><p>Borrowers pay a refundable deposit through GCash before pickup, so owners can lend with confidence.</p></div>
+          </div>
+          <div class="rule">
+            <div class="ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/></svg></div>
+            <div><h3>Trust Points and levels</h3><p>On-time returns earn EXP. Paid rentals unlock at Level 2, after a resident has shown they return what they borrow.</p></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="fees">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">What it costs</p>
+          <h2>Clear fees, shown before you book</h2>
+        </div>
+        <div class="fees">
+          <div class="fee"><p class="big num">₱0</p><h3>Free borrows</h3><p>Lending to a neighbor for free costs nothing on HULAM.</p></div>
+          <div class="fee"><p class="big num">5%</p><h3>Service fee on rentals</h3><p>A minimum of ₱10 per paid rental keeps the platform running.</p></div>
+          <div class="fee"><p class="big num">1:1</p><h3>Disputes, in person</h3><p>Refunds and damage disputes are settled face to face through Barangay 10.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="about" id="about">
+      <div class="wrap">
+        <div class="about-intro">
+          <div>
+            <p class="eyebrow" style="color: var(--success-fg);">About us</p>
+            <h2>The people behind HULAM</h2>
+          </div>
+          <p><em>Hulam</em> means “to borrow.” We are a student team that built HULAM as our database systems final project, so that a neighbor's ladder or grass cutter can do more than sit in storage.</p>
+        </div>
+
+        <ul class="team">
+          <li>
+            <article class="member">
+              <figure><img src="assets/team/bryan.webp" alt="Bryan Flores, professional headshot" width="640" height="640" loading="lazy"></figure>
+              <div class="body">
+                <p class="role">Project lead · Developer</p>
+                <h3>Bryan Flores</h3>
+                <p class="desc">Built the Flutter mobile app, the booking and handover workflows, and the admin dashboard.</p>
+              </div>
+            </article>
+          </li>
+          <li>
+            <article class="member">
+              <figure><img src="assets/team/greco.webp" alt="Greco Nonan, graduation portrait" width="640" height="640" loading="lazy"></figure>
+              <div class="body">
+                <p class="role">Database design</p>
+                <h3>Greco Nonan</h3>
+                <p class="desc">Planned the database and ERD, and worked on account sign-in mapping and resident access rules.</p>
+              </div>
+            </article>
+          </li>
+          <li>
+            <article class="member">
+              <figure><img src="assets/team/basti.webp" alt="Kurt Vhasti “Basti” Rapsing, headshot" width="640" height="640" loading="lazy"></figure>
+              <div class="body">
+                <p class="role">System design</p>
+                <h3>Kurt Vhasti “Basti” Rapsing</h3>
+                <p class="desc">Drew the HULAM system flowchart that maps how residents, owners, and admins move through the app.</p>
+              </div>
+            </article>
+          </li>
+          <li>
+            <article class="member">
+              <figure><img src="assets/team/dave.webp" alt="Dave Karl Sioco, headshot" width="640" height="640" loading="lazy"></figure>
+              <div class="body">
+                <p class="role">Requirements</p>
+                <h3>Dave Karl Sioco</h3>
+                <p class="desc">Reviewed and corrected the HULAM requirements document.</p>
+              </div>
+            </article>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="get" id="get">
+      <div class="wrap get-card">
+        <div>
+          <h2>Get HULAM for Android</h2>
+          <p>HULAM is in testing with Barangay 10 residents. Ask the HULAM team for the Android app, sign up with your email, and upload your Barangay ID to start borrowing.</p>
+          <div class="ctas">
+            <a class="btn btn-light" href="https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM">View the project on GitHub</a>
+          </div>
+        </div>
+        <div class="get-mark" aria-hidden="true"><img src="assets/hulam-glyph-white.svg" alt="" width="120" height="120"></div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap foot">
+      <span>© 2026 HULAM · Barangay 10, Malaybalay City, Bukidnon</span>
+      <span>A DBMS final project</span>
+      <a href="privacy.html">Privacy Policy</a>
+      <a href="terms.html">Terms and Conditions</a>
+      <a href="delete-account.html">Delete your account</a>
+    </div>
+  </footer>
+</body>
+</html>

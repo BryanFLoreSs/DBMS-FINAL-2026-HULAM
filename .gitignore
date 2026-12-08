@@ -5,3 +5,17 @@
 .gradle/
 node_modules/
 build/
+
+# Supabase CLI local cache
+supabase/.temp/
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Local knowledge graph & Xcode SwiftPM workspace state
+graphify-out/
+mobile/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+mobile/ios/Runner.xcworkspace/xcshareddata/swiftpm/
+
+# Vite dependency cache
+.vite/

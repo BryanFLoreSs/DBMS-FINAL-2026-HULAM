@@ -1,0 +1,38 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Profile, Appearance Theme & Session Persistence Flow
+tags:
+  - profile
+  - theme
+  - persistence
+---
+- launchApp
+- assertVisible: "Tools & equipment in Barangay 10"
+
+# Open Profile tab and verify wallet, journey, and account sections
+- tapOn: "Profile.*"
+- assertVisible: "Wallet & Rewards"
+- assertVisible: "Neighbor Journey"
+
+# Scroll to Community & Account and toggle Dark mode
+- scrollUntilVisible:
+    element: "Community & Account"
+    direction: DOWN
+- assertVisible: "Appearance.*"
+- tapOn: "Appearance.*"
+- tapOn: ".*Dark.*"
+- assertVisible: "Appearance\nDark mode"
+
+# Verify Explore renders in Dark mode, then restore Match device
+- tapOn: "Explore.*"
+- assertVisible: "Tools & equipment in Barangay 10"
+- tapOn: "Profile.*"
+- scrollUntilVisible:
+    element: "Appearance.*"
+    direction: DOWN
+- tapOn: "Appearance.*"
+- tapOn: ".*Match device.*"
+- assertVisible: "Appearance\nMatch device"
+
+# Verify session persists across app restart
+- launchApp
+- assertVisible: "Tools & equipment in Barangay 10"

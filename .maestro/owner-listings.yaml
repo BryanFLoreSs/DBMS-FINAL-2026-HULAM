@@ -1,0 +1,32 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Owner Listings & Add Listing Validation Flow
+tags:
+  - owner
+  - listings
+---
+- launchApp
+- assertVisible: "Tools & equipment in Barangay 10"
+
+# Switch to Lending mode and open My listings tab
+- tapOn: "Lending mode.*"
+- tapOn: "My listings.*"
+- assertVisible: "[\\s\\S]*Your listings[\\s\\S]*"
+- assertVisible: "Add listing"
+
+# Open Add listing form and test empty-form validation (non-destructive)
+- tapOn: "Add listing"
+- assertVisible: "Equipment name"
+- assertVisible: "Description"
+- scrollUntilVisible:
+    element: "Create listing"
+    direction: DOWN
+- tapOn: "Create listing"
+- scrollUntilVisible:
+    element: ".*(Add at least one photo|This field is required|Enter|required).*"
+    direction: UP
+- assertVisible: ".*(Add at least one photo|This field is required|Enter|required).*"
+
+# Cancel back to My listings without creating data
+- tapOn: "Back"
+- assertVisible: "[\\s\\S]*Your listings[\\s\\S]*"
+- tapOn: "Borrowing mode.*"

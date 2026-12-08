@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Phase 3 Round 1 — Compare 3 Directions</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f4f5f3;
+      color: #16211c;
+      padding: 28px 20px 48px;
+    }
+    header {
+      max-width: 1320px;
+      margin: 0 auto 24px;
+    }
+    header h1 { font-size: 24px; font-weight: 800; color: #193e31; }
+    header p { margin-top: 6px; color: #4d5b54; font-size: 14.5px; }
+    .grid {
+      max-width: 1320px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 24px;
+    }
+    .col {
+      background: #fff;
+      border: 1px solid #dce3de;
+      border-radius: 18px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .col-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .col-head h2 { font-size: 16px; font-weight: 800; color: #193e31; }
+    .col-head a { font-size: 13px; color: #193e31; font-weight: 600; }
+    .col p { font-size: 13px; color: #526059; line-height: 1.45; }
+    iframe {
+      width: 100%;
+      height: 870px;
+      border: 0;
+      border-radius: 12px;
+      background: #ecefe9;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>HULAM · Phase 3 · Round 1 Directions (Hero Screen: Handover Pass)</h1>
+    <p>Compare all three distinct directions side by side. Same content priority, same primary action (Confirm deposit received), different layout, visual language, and signature.</p>
+  </header>
+
+  <section class="grid">
+    <article class="col">
+      <div class="col-head">
+        <h2>A · Warm Barangay Ledger</h2>
+        <a href="a-barangay-ledger.html" target="_blank">Open full ↗</a>
+      </div>
+      <p>Warm paper canvas, dashed receipt strip for dates/₱ fee, connected 4-step vertical rail, and pinned bottom CTA.</p>
+      <iframe src="a-barangay-ledger.html" title="Direction A — Warm Barangay Ledger"></iframe>
+    </article>
+
+    <article class="col">
+      <div class="col-head">
+        <h2>B · High-Contrast Field Pass</h2>
+        <a href="b-field-pass.html" target="_blank">Open full ↗</a>
+      </div>
+      <p>Sunlight-ready deep forest green hero header, oversized thumb-friendly tiles, and an expanded Active Step Card holding the CTA right in context.</p>
+      <iframe src="b-field-pass.html" title="Direction B — High-Contrast Field Pass"></iframe>
+    </article>
+
+    <article class="col">
+      <div class="col-head">
+        <h2>C · Calm Split-Focus Sheet</h2>
+        <a href="c-calm-studio.html" target="_blank">Open full ↗</a>
+      </div>
+      <p>Airy white + soft sage canvas, horizontal 4-step progress bar, and one calm "Right now" focus card to minimize cognitive load.</p>
+      <iframe src="c-calm-studio.html" title="Direction C — Calm Split-Focus Sheet"></iframe>
+    </article>
+  </section>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "HULAM Administration",
+  "short_name": "HULAM Admin",
+  "description": "Secure Barangay 10 HULAM administration dashboard for phones and desktop.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f7f4",
+  "theme_color": "#193e31",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

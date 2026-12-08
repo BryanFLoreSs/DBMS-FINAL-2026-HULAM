@@ -1,0 +1,39 @@
+{
+  "name": "HULAM Releases",
+  "subtitle": "Official HULAM resident app releases",
+  "description": "AltStore source for the HULAM barangay equipment lending app.",
+  "website": "https://github.com/BryanFLoreSs/hulam-altstore",
+  "tintColor": "#193E31",
+  "apps": [
+    {
+      "name": "HULAM",
+      "bundleIdentifier": "com.hulam.local.p7v2rf29ds",
+      "developerName": "Bryan Flores",
+      "subtitle": "Barangay equipment lending for residents",
+      "localizedDescription": "Browse, book, and lend community equipment in your barangay with HULAM.",
+      "iconURL": "https://raw.githubusercontent.com/BryanFLoreSs/hulam-altstore/main/icon.png",
+      "tintColor": "#193E31",
+      "category": "utilities",
+      "versions": [
+        {
+          "version": "0.2.0",
+          "buildVersion": "2",
+          "date": "2026-12-07",
+          "localizedDescription": "Initial release.",
+          "downloadURL": "https://github.com/BryanFLoreSs/hulam-altstore/releases/download/v0.2.0/HULAM-0.2.0.ipa",
+          "size": 14927487,
+          "minOSVersion": "15.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSCameraUsageDescription": "HULAM uses the camera so you can take photos of equipment you list or verify your Barangay ID.",
+          "NSPhotoLibraryUsageDescription": "HULAM uses your photo library so you can upload equipment photos for your listings.",
+          "NSLocationWhenInUseUsageDescription": "HULAM uses your location to pin pickup spots on the map and show live GPS directions to pickup."
+        }
+      }
+    }
+  ],
+  "news": []
+}
