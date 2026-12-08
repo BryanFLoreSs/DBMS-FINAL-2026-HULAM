@@ -129,6 +129,14 @@ void main() {
         ),
       ))!;
       addTearDown(() => tester.runAsync(client.dispose));
+      // Fake image bytes never finish decoding here, so photos stay in their
+      // loading skeleton. Reduced motion keeps that shimmer still so the
+      // tree can settle.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(
+        tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
 
       await HttpOverrides.runZoned(() async {
         await tester.pumpWidget(

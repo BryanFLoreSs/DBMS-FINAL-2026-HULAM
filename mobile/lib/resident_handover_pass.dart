@@ -78,6 +78,7 @@ class HandoverPassData {
         'approved' => 'Approved',
         'declined' => 'Declined',
         'cancelled' => 'Cancelled',
+        'expired' => 'Expired',
         _ => 'Pending',
       },
     };
@@ -210,8 +211,12 @@ class HandoverPassData {
   String get roleLabel => isOwner ? 'Lending' : 'Borrowing';
   bool get isDeclined => statusLabel == 'Declined';
   bool get isCancelled => statusLabel == 'Cancelled';
+  bool get isExpired => statusLabel == 'Expired';
   bool get isReturned => statusLabel == 'Returned';
-  bool get isHistory => isDeclined || isCancelled || isReturned;
+
+  /// Declined, cancelled or expired: the request never became a handover.
+  bool get isClosed => isDeclined || isCancelled || isExpired;
+  bool get isHistory => isClosed || isReturned;
 
   num get effectiveDeposit => depositAmount ?? 100;
 
@@ -265,7 +270,7 @@ class HandoverPassData {
   /// Current handover step (1..4). 5 means completed (all 4 notches done).
   int get currentStep {
     if (isReturned) return 5;
-    if (isDeclined || isCancelled) return 1;
+    if (isClosed) return 1;
     if (transactionStatus == 'released') return 4;
     if (transactionStatus == 'awaiting_release') {
       return depositConfirmedAt == null ? 2 : 3;
@@ -291,7 +296,7 @@ class HandoverPassData {
           ? 'Returned · Tap to rate borrower'
           : 'View booking summary';
     }
-    if (isDeclined || isCancelled) return 'View booking summary';
+    if (isClosed) return 'View booking summary';
     if (isAwaitingDeposit) {
       return isOwner
           ? 'Waiting for borrower’s GCash deposit'
@@ -341,7 +346,7 @@ class HandoverPassData {
 
   HulamTone get statusTone {
     if (isOverdue || isDeclined) return HulamTone.danger;
-    if (isCancelled) return HulamTone.neutral;
+    if (isCancelled || isExpired) return HulamTone.neutral;
     if (isReturned) return HulamTone.success;
     if (isYourTurn) return HulamTone.attention;
     return HulamTone.info;
@@ -352,6 +357,7 @@ class HandoverPassData {
     if (isReturned) return 'Completed · Returned';
     if (isDeclined) return 'Closed · Request declined';
     if (isCancelled) return 'Closed · Request cancelled';
+    if (isExpired) return 'Closed · Request expired';
     if (isAwaitingDeposit) {
       return isOwner
           ? 'Waiting on borrower · Step 2 of 4'
@@ -368,6 +374,7 @@ class HandoverPassData {
     if (isReturned) return 'Handover completed';
     if (isDeclined) return 'Request declined';
     if (isCancelled) return 'Request cancelled';
+    if (isExpired) return 'Request expired';
     return switch (currentStep) {
       1 =>
         isOwner ? 'Approve or decline request' : 'Waiting for owner approval',
@@ -397,6 +404,9 @@ class HandoverPassData {
     }
     if (isCancelled) {
       return 'This request was cancelled before approval. You can submit a new request anytime.';
+    }
+    if (isExpired) {
+      return 'The owner didn’t respond before the start date, so this request expired. You can request new dates anytime.';
     }
     return switch (currentStep) {
       1 =>
@@ -1182,9 +1192,9 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
     final topBg = status.background[tone]!;
     final topFg = status.foreground[tone]!;
     final completedSteps = <(String, String)>[
-      if (!data.isDeclined && !data.isCancelled && data.currentStep > 1)
+      if (!data.isClosed && data.currentStep > 1)
         ('1. Request approved', 'Approved'),
-      if (!data.isDeclined && !data.isCancelled && data.currentStep > 2)
+      if (!data.isClosed && data.currentStep > 2)
         (
           data.paymentStatus == 'paid'
               ? switch (data.paymentMethod) {
@@ -1199,7 +1209,7 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
               ? _formatTimestamp(context, data.depositConfirmedAt!)
               : 'Confirmed',
         ),
-      if (!data.isDeclined && !data.isCancelled && data.currentStep > 3)
+      if (!data.isClosed && data.currentStep > 3)
         (
           '3. Item released',
           data.releasedAt != null
@@ -1460,8 +1470,7 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                             ),
                             const SizedBox(height: HulamSpace.md),
                             if (data.pickupCoordinates case final coords?
-                                when !data.isDeclined &&
-                                    !data.isCancelled &&
+                                when !data.isClosed &&
                                     (data.isOwner ||
                                         (data.requestStatus == 'approved' &&
                                             !data.isReturned))) ...[
@@ -2303,7 +2312,7 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                             ],
 
                             // Upcoming steps below the active card
-                            if (!data.isDeclined && !data.isCancelled) ...[
+                            if (!data.isClosed) ...[
                               if (data.currentStep < 2) ...[
                                 const SizedBox(height: HulamSpace.md),
                                 _UpcomingStepTile(

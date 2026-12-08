@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'listing_photos.dart';
 import 'resident_theme.dart';
+import 'hulam_skeleton.dart';
 
 const String kReturnProofsBucket = 'return-proofs';
 
@@ -110,6 +111,12 @@ class _ReturnProofPhotoCardState extends State<ReturnProofPhotoCard> {
                 child: Image.network(
                   url,
                   fit: BoxFit.contain,
+                  loadingBuilder: (context, child, progress) => progress == null
+                      ? child
+                      : const SizedBox(
+                          height: 280,
+                          child: HulamSkeletonImage(),
+                        ),
                   errorBuilder: (_, _, _) => const Padding(
                     padding: EdgeInsets.all(HulamSpace.xl),
                     child: Center(child: Text('Could not load proof photo.')),
@@ -148,10 +155,16 @@ class _ReturnProofPhotoCardState extends State<ReturnProofPhotoCard> {
                   child: SizedBox(
                     width: 48,
                     height: 48,
-                    child: url != null
+                    child: snapshot.connectionState != ConnectionState.done
+                        ? const HulamSkeletonImage()
+                        : url != null
                         ? Image.network(
                             url,
                             fit: BoxFit.cover,
+                            loadingBuilder: (context, child, progress) =>
+                                progress == null
+                                ? child
+                                : const HulamSkeletonImage(),
                             errorBuilder: (_, _, _) => Icon(
                               Icons.photo_outlined,
                               color: colors.onSurfaceVariant,

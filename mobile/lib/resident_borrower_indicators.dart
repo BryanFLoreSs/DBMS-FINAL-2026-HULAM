@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'listing_photos.dart';
 import 'resident_theme.dart';
+import 'hulam_skeleton.dart';
 
 const String kProfileAvatarsBucket = 'profile-avatars';
 
@@ -394,6 +395,8 @@ class _BorrowerAvatarState extends State<BorrowerAvatar> {
                 width: widget.size,
                 height: widget.size,
                 fit: BoxFit.cover,
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : const HulamSkeletonImage(),
                 errorBuilder: (_, _, _) => fallback(),
               )
             : fallback(),

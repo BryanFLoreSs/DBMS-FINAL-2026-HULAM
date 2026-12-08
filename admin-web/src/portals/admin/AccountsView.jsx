@@ -10,6 +10,7 @@ import {
 import { downloadCsvFile, manila } from '../../lib/formatters.js';
 import { reportWebError } from '../../lib/telemetry.js';
 import { Badge, PaginationBar, SearchBar } from '../../components/SharedUi.jsx';
+import { DeletionRequestsPanel } from './DeletionRequestsPanel.jsx';
 
 const PAGE_SIZE = 25;
 
@@ -128,6 +129,15 @@ export function AccountsView({
           </button>
         )}
       </div>
+
+      <DeletionRequestsPanel
+        client={client}
+        refreshKey={refreshKey}
+        busy={busy}
+        onRunAction={onRunAction}
+        onConfirm={onConfirm}
+        onError={onError}
+      />
 
       <div className="row">
         <div className="segmented" role="group" aria-label="Filter accounts">

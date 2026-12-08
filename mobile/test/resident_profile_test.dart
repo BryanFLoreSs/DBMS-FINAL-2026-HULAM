@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:hulam/legal/legal_content.dart';
+import 'package:hulam/legal/legal_document_screen.dart';
 import 'package:hulam/resident_borrower_indicators.dart';
 import 'package:hulam/resident_profile.dart';
 import 'package:hulam/resident_theme.dart';
@@ -107,6 +109,52 @@ void main() {
       expect(find.text('Display name updated.'), findsOneWidget);
     },
   );
+
+  testWidgets('Profile opens the Privacy Policy and Terms readers', (
+    tester,
+  ) async {
+    final client = (await tester.runAsync(
+      () async => SupabaseClient(
+        'https://hulam.example.invalid',
+        'sb_publishable_test',
+        httpClient: MockClient((request) async => _jsonResponse(request, [])),
+      ),
+    ))!;
+    addTearDown(client.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: residentTheme(),
+        home: ResidentProfileTab(
+          client: client,
+          authUserId: 'auth-42',
+          verificationStatus: 'verified',
+          hasIdDocument: true,
+          signingOut: false,
+          onSignOut: () {},
+          onNavigateTab: (_) {},
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final document in [privacyPolicy, termsAndConditions]) {
+      final entry = find.widgetWithText(ListTile, document.title);
+      await tester.scrollUntilVisible(
+        entry,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+
+      expect(find.byType(LegalDocumentScreen), findsOneWidget);
+      expect(find.text(document.sections.first.heading), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+    }
+  });
 
   testWidgets(
     'ResidentProfileTab preserves avatar_path across reload and fallback errors',

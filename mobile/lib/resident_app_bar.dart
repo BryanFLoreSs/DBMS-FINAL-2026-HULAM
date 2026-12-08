@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'resident_theme.dart';
+import 'resident_ui.dart';
 
 class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
   const ResidentAppBar({
@@ -33,6 +34,95 @@ class ResidentAppBar extends StatelessWidget implements PreferredSizeWidget {
         ),
     actions: actions,
   );
+}
+
+/// Shared top bar for the Borrowing and Lending heroes: brand, role switch,
+/// guide button, then any extra actions. Both modes use this so the header
+/// keeps the same layout when the resident switches roles.
+class HulamHeroTopBar extends StatelessWidget {
+  const HulamHeroTopBar({
+    super.key,
+    required this.mode,
+    this.onModeChanged,
+    this.borrowingBadgeCount = 0,
+    this.lendingBadgeCount = 0,
+    this.modeSwitchKey,
+    this.onShowGuide,
+    this.actions,
+  });
+
+  final HulamRoleMode mode;
+  final ValueChanged<HulamRoleMode>? onModeChanged;
+  final int borrowingBadgeCount;
+  final int lendingBadgeCount;
+  final Key? modeSwitchKey;
+  final VoidCallback? onShowGuide;
+  final List<Widget>? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      children: [
+        const ResidentBrandMark(size: 30),
+        const SizedBox(width: HulamSpace.sm + 2),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'HULAM',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
+              Text(
+                'Barangay 10',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (onModeChanged case final onChanged?)
+          Flexible(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: HulamRoleModeSwitch(
+                  key: modeSwitchKey,
+                  mode: mode,
+                  onChanged: onChanged,
+                  borrowingBadgeCount: borrowingBadgeCount,
+                  lendingBadgeCount: lendingBadgeCount,
+                  compact: true,
+                ),
+              ),
+            ),
+          ),
+        if (onShowGuide case final showGuide?)
+          IconButton(
+            onPressed: showGuide,
+            tooltip: 'App guide',
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            icon: const Icon(Icons.help_outline_rounded),
+          ),
+        ...?actions,
+      ],
+    );
+  }
 }
 
 /// The HULAM "H" mark, matching the launcher icon.

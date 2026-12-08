@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 const int kMaxListingPhotoBytes = 5 * 1024 * 1024;
 const int kTargetListingPhotoBytes = 250 * 1024;
@@ -220,6 +221,7 @@ class HulamListingThumbnail extends StatefulWidget {
 class _HulamListingThumbnailState extends State<HulamListingThumbnail> {
   static final Map<int, _CoverUrlCacheEntry> _cache = {};
   String? _url;
+  bool _resolved = false;
 
   @override
   void initState() {
@@ -232,6 +234,7 @@ class _HulamListingThumbnailState extends State<HulamListingThumbnail> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.listingId != widget.listingId) {
       _url = null;
+      _resolved = false;
       _resolve();
     }
   }
@@ -241,7 +244,12 @@ class _HulamListingThumbnailState extends State<HulamListingThumbnail> {
     if (id == null) return;
     final cached = _cache[id];
     if (cached != null && DateTime.now().isBefore(cached.expiresAt)) {
-      if (mounted) setState(() => _url = cached.url);
+      if (mounted) {
+        setState(() {
+          _url = cached.url;
+          _resolved = true;
+        });
+      }
       return;
     }
     final url = await loadListingCoverPhotoUrl(widget.client, id);
@@ -250,7 +258,10 @@ class _HulamListingThumbnailState extends State<HulamListingThumbnail> {
       DateTime.now().add(const Duration(minutes: 45)),
     );
     if (mounted && widget.listingId == id) {
-      setState(() => _url = url);
+      setState(() {
+        _url = url;
+        _resolved = true;
+      });
     }
   }
 
@@ -286,8 +297,20 @@ class _HulamListingThumbnailState extends State<HulamListingThumbnail> {
           width: widget.size,
           height: widget.size,
           fit: BoxFit.cover,
+          loadingBuilder: (context, child, progress) => progress == null
+              ? child
+              : SizedBox.square(
+                  dimension: widget.size,
+                  child: const HulamSkeletonImage(),
+                ),
           errorBuilder: (_, _, _) => placeholder(),
         ),
+      );
+    }
+    if (widget.listingId != null && !_resolved) {
+      return SizedBox.square(
+        dimension: widget.size,
+        child: const HulamSkeletonImage(radius: HulamRadius.md),
       );
     }
     return placeholder();
@@ -544,7 +567,10 @@ class _ListingPhotosState extends State<ListingPhotos> {
               )
             else if (!snapshot.hasData)
               widget.editable
-                  ? const LinearProgressIndicator()
+                  ? const SizedBox(
+                      height: 112,
+                      child: HulamSkeletonImage(radius: HulamRadius.md),
+                    )
                   : const SizedBox.shrink()
             else if (photos!.isEmpty ||
                 (!widget.editable && photos.length <= 1))
@@ -610,6 +636,14 @@ class _ListingPhotosState extends State<ListingPhotos> {
                               height: 112,
                               fit: BoxFit.cover,
                               semanticLabel: 'Equipment photo ${index + 1}',
+                              loadingBuilder: (context, child, progress) =>
+                                  progress == null
+                                  ? child
+                                  : const SizedBox(
+                                      width: 140,
+                                      height: 112,
+                                      child: HulamSkeletonImage(),
+                                    ),
                               errorBuilder: (_, error, stack) => Container(
                                 width: 140,
                                 height: 112,

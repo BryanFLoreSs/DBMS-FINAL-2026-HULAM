@@ -11,12 +11,14 @@ import 'pickup_map.dart';
 import 'resident_booking_chat.dart';
 import 'resident_borrower_indicators.dart';
 import 'resident_borrowing.dart';
+import 'resident_date_offer.dart';
 import 'resident_listing_schedule.dart';
 import 'resident_notifications.dart';
 import 'resident_profile.dart';
 import 'resident_request_history.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 enum _OwnerListingFilter { all, live, pending, hidden, rejected }
 
@@ -424,7 +426,21 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       case 'open_profile':
         _selectTab(4, forceRefresh: true);
       case 'open_explore':
+      case 'request_new_dates':
         _selectTab(0);
+      case 'respond_date_offer':
+        final offerId = item.offerId;
+        if (offerId == null) {
+          _selectTab(1, forceRefresh: true);
+          return;
+        }
+        final accepted = await showDateOfferSheet(
+          context,
+          client: widget.client,
+          offerId: offerId,
+        );
+        if (!mounted) return;
+        if (accepted != null) _selectTab(1, forceRefresh: true);
       case 'open_verification':
         if (widget.onOpenVerification case final openVerification?) {
           openVerification();
@@ -900,6 +916,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     onRoleModeChanged: _setRoleMode,
                     borrowingBadgeCount: borrowerBadgeCount,
                     onAddListing: widget.signingOut ? null : _addListing,
+                    onShowGuide: _startOnboardingTour,
                     onActionCountChanged: (count) =>
                         setState(() => _inboxActionCount = count),
                   )
@@ -1290,9 +1307,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
         if (snapshot.connectionState != ConnectionState.done) {
           return below(
-            const Padding(
-              padding: EdgeInsets.all(HulamSpace.xxl),
-              child: Center(child: CircularProgressIndicator()),
+            const HulamSkeletonList(
+              label: 'Loading your listings',
+              count: 3,
+              scrollable: false,
             ),
           );
         }
@@ -1786,7 +1804,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   future: _blockedDates,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
+                      return const HulamSkeletonList(
+                        style: HulamSkeletonStyle.row,
+                        count: 2,
+                        label: 'Loading blocked dates',
+                        padding: EdgeInsets.zero,
+                        scrollable: false,
+                      );
                     }
                     if (snapshot.hasError) {
                       return Column(
