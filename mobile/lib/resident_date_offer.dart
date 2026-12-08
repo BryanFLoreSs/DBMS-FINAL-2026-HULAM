@@ -191,7 +191,10 @@ class _OfferBody extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final busy = busyAction != null;
-    final deadline = TimeOfDay.fromDateTime(offer.expiresAt).format(context);
+    final expires = offer.expiresAt;
+    final deadline = expires.hour == 0 && expires.minute == 0
+        ? 'midnight tonight'
+        : TimeOfDay.fromDateTime(expires).format(context);
 
     return Column(
       mainAxisSize: MainAxisSize.min,

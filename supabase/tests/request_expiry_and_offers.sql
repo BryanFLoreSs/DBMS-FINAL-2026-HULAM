@@ -572,4 +572,64 @@ SELECT public.request_equipment_listing(
     (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date, 'borrow');
 RESET ROLE;
 
+-- ---------------------------------------------------------------------------
+-- 5. Review fixes: stuck/retryable emails and the deadline wording.
+-- ---------------------------------------------------------------------------
+DO $$
+DECLARE
+    b1 bigint;
+    stuck_id bigint;
+    retry_id bigint;
+    claimed integer;
+BEGIN
+    SELECT user_id INTO STRICT b1 FROM public.user_accounts WHERE email = 'exp-b1@example.invalid';
+
+    -- 5a. A row left in 'sending' for over 15 minutes is claimed again.
+    PERFORM public.enqueue_notification(b1, 'user', 'schedule', 'Stuck title', 'Stuck body',
+        NULL, NULL, '{}'::jsonb, NULL, true);
+    SELECT notification_id INTO STRICT stuck_id FROM public.notifications WHERE title = 'Stuck title';
+    PERFORM public.claim_queued_emails(200);
+    UPDATE public.notifications SET email_claimed_at = now() - interval '20 minutes'
+    WHERE notification_id = stuck_id;
+    SELECT count(*) INTO claimed FROM public.claim_queued_emails(200) c WHERE c.notification_id = stuck_id;
+    IF claimed <> 1 THEN
+        RAISE EXCEPTION '5a: stale sending row was not re-claimed';
+    END IF;
+    -- A fresh 'sending' row is not re-claimed.
+    SELECT count(*) INTO claimed FROM public.claim_queued_emails(200) c WHERE c.notification_id = stuck_id;
+    IF claimed <> 0 THEN
+        RAISE EXCEPTION '5b: fresh sending row was re-claimed';
+    END IF;
+
+    -- 5c. Retryable failures go back to the queue, then fail after 5 attempts.
+    PERFORM public.enqueue_notification(b1, 'user', 'schedule', 'Retry title', 'Retry body',
+        NULL, NULL, '{}'::jsonb, NULL, true);
+    SELECT notification_id INTO STRICT retry_id FROM public.notifications WHERE title = 'Retry title';
+    FOR i IN 1..4 LOOP
+        PERFORM public.claim_queued_emails(200);
+        PERFORM public.release_email_for_retry(retry_id, 'Resend 429: slow down');
+        IF (SELECT email_status FROM public.notifications WHERE notification_id = retry_id) <> 'queued' THEN
+            RAISE EXCEPTION '5c: attempt % was not requeued', i;
+        END IF;
+    END LOOP;
+    PERFORM public.claim_queued_emails(200);
+    PERFORM public.release_email_for_retry(retry_id, 'Resend 429: slow down');
+    IF (SELECT email_status FROM public.notifications WHERE notification_id = retry_id) <> 'failed'
+        OR (SELECT email_error FROM public.notifications WHERE notification_id = retry_id) <> 'Resend 429: slow down' THEN
+        RAISE EXCEPTION '5d: fifth retryable failure did not end as failed';
+    END IF;
+    IF has_function_privilege('authenticated', 'public.release_email_for_retry(bigint, text)', 'EXECUTE') THEN
+        RAISE EXCEPTION '5e: authenticated can execute release_email_for_retry';
+    END IF;
+
+    -- 5f. Deadline wording: midnight in Manila reads "midnight", not "12:00 AM today".
+    IF public.format_offer_deadline('2026-12-09 00:00:00+08'::timestamptz) <> 'midnight tonight' THEN
+        RAISE EXCEPTION '5f: got %', public.format_offer_deadline('2026-12-09 00:00:00+08'::timestamptz);
+    END IF;
+    IF public.format_offer_deadline('2026-12-08 17:30:00+08'::timestamptz) <> '5:30 PM today' THEN
+        RAISE EXCEPTION '5g: got %', public.format_offer_deadline('2026-12-08 17:30:00+08'::timestamptz);
+    END IF;
+END;
+$$;
+
 ROLLBACK;

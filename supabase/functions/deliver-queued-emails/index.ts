@@ -16,6 +16,15 @@ import {
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 const BATCH_SIZE = 50;
+// Stay under Resend's per-second rate limit.
+const SEND_SPACING_MS = 300;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+// Rate limits and server errors are worth another try on the next run.
+function isRetryable(status?: number): boolean {
+  return status === undefined || status === 429 || status >= 500;
+}
 
 interface ClaimedEmail {
   notification_id: number;
@@ -76,6 +85,8 @@ Deno.serve(async (req: Request) => {
   let sent = 0;
   let failed = 0;
   let skipped = 0;
+  let retried = 0;
+  let first = true;
 
   for (const row of (data ?? []) as ClaimedEmail[]) {
     let status: 'sent' | 'failed' | 'skipped';
@@ -85,8 +96,21 @@ Deno.serve(async (req: Request) => {
       status = 'skipped';
       emailError = row.email ? 'Reserved test address' : 'Recipient has no email address';
     } else {
+      if (!first) await sleep(SEND_SPACING_MS);
+      first = false;
       const html = buildBrandedHtml(row.title, row.body, row.full_name ?? '', row.category);
       const result = await sendResendEmail(resendKey, fromEmail, row.email, `[HULAM] ${row.title}`, html);
+      if (!result.ok && isRetryable(result.status)) {
+        const { error: retryError } = await admin.rpc('release_email_for_retry', {
+          p_notification_id: row.notification_id,
+          p_error: (result.error ?? 'Unknown error').slice(0, 500),
+        });
+        if (retryError) {
+          console.error('Could not requeue email', row.notification_id, retryError.message);
+        }
+        retried += 1;
+        continue;
+      }
       status = result.ok ? 'sent' : 'failed';
       emailError = result.ok ? null : (result.error ?? 'Unknown error').slice(0, 500);
     }
@@ -104,5 +128,5 @@ Deno.serve(async (req: Request) => {
     else skipped += 1;
   }
 
-  return json(200, { sent, failed, skipped });
+  return json(200, { sent, failed, skipped, retried });
 });

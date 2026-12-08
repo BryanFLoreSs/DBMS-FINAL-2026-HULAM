@@ -73,7 +73,7 @@ export async function sendResendEmail(
   to: string,
   subject: string,
   html: string,
-): Promise<{ ok: boolean; error?: string }> {
+): Promise<{ ok: boolean; status?: number; error?: string }> {
   try {
     const res = await fetch(RESEND_API_URL, {
       method: 'POST',
@@ -85,7 +85,7 @@ export async function sendResendEmail(
     });
     if (!res.ok) {
       const text = await res.text();
-      return { ok: false, error: `Resend ${res.status}: ${text.slice(0, 240)}` };
+      return { ok: false, status: res.status, error: `Resend ${res.status}: ${text.slice(0, 240)}` };
     }
     return { ok: true };
   } catch (err) {

@@ -197,6 +197,26 @@ void main() {
     expect(results, [false]);
   });
 
+  testWidgets('offer capped at midnight says "midnight tonight"', (
+    tester,
+  ) async {
+    final client = await _client(tester, (request) async {
+      if (request.url.path == '/rest/v1/rpc/get_my_date_offer') {
+        return _json(request, [
+          {
+            ..._offerRow(),
+            'expires_at': DateTime(2026, 12, 9).toUtc().toIso8601String(),
+          },
+        ]);
+      }
+      return _json(request, null);
+    });
+    await _pumpSheetHost(tester, client);
+
+    expect(find.textContaining('Reply by midnight tonight.'), findsOneWidget);
+    expect(find.textContaining('12:00 AM'), findsNothing);
+  });
+
   testWidgets('closed offer says so and has no buttons', (tester) async {
     final client = await _client(tester, (request) async {
       if (request.url.path == '/rest/v1/rpc/get_my_date_offer') {
