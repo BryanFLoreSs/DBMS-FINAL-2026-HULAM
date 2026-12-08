@@ -64,6 +64,8 @@ const VALID_ACTION_TYPES = new Set([
   'open_profile',
   'open_explore',
   'open_verification',
+  'request_new_dates',
+  'respond_date_offer',
 ]);
 
 function defaultActionTypeForCategory(category: string): string | null {
