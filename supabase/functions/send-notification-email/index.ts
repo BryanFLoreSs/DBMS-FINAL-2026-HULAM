@@ -5,6 +5,9 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
+// Stay under Resend's per-second rate limit during broadcasts.
+const SEND_SPACING_MS = 300;
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -337,12 +340,15 @@ Deno.serve(async (req: Request) => {
   let lastError: string | null = null;
 
   if (sendEmail && resendKey && recipients.length > 0) {
+    let first = true;
     for (const rec of recipients) {
       if (!rec.email) continue;
       if (isReservedTestAddress(rec.email)) {
         emailsSkipped += 1;
         continue;
       }
+      if (!first) await sleep(SEND_SPACING_MS);
+      first = false;
       const html = buildBrandedHtml(title, body, rec.full_name, category);
       const result = await sendResendEmail(resendKey, fromEmail, rec.email, `[HULAM] ${title}`, html);
       if (result.ok) {
@@ -371,7 +377,7 @@ Deno.serve(async (req: Request) => {
 
   if (audience === 'overdue_borrowers') {
     if (recipients.length > 0) {
-      await adminClient.from('notifications').insert(
+      const { error: insertError } = await adminClient.from('notifications').insert(
         recipients.map(rec => ({
           recipient_user_id: rec.user_id,
           audience: 'user',
@@ -386,9 +392,16 @@ Deno.serve(async (req: Request) => {
           created_by: caller.user_id,
         })),
       );
+      if (insertError) {
+        console.error('Failed to record overdue notifications:', insertError.message);
+        return new Response(JSON.stringify({ error: 'Failed to save notification records' }), {
+          status: 500,
+          headers: CORS_HEADERS,
+        });
+      }
     }
   } else {
-    await adminClient.from('notifications').insert({
+    const { error: insertError } = await adminClient.from('notifications').insert({
       recipient_user_id: storedAudience === 'user' ? recipients[0]?.user_id : null,
       audience: storedAudience,
       category,
@@ -401,6 +414,13 @@ Deno.serve(async (req: Request) => {
       email_error: emailNote,
       created_by: caller.user_id,
     });
+    if (insertError) {
+      console.error('Failed to record notification:', insertError.message);
+      return new Response(JSON.stringify({ error: 'Failed to save notification record' }), {
+        status: 500,
+        headers: CORS_HEADERS,
+      });
+    }
   }
 
   return new Response(

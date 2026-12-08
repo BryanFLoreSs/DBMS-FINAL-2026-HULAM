@@ -4,7 +4,14 @@
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
-async function verifyPaymongoSignature(rawBody: string, header: string, secret: string): Promise<boolean> {
+const WEBHOOK_TOLERANCE_SECONDS = 300;
+
+async function verifyPaymongoSignature(
+  rawBody: string,
+  header: string,
+  secret: string,
+  requireLive: boolean,
+): Promise<boolean> {
   const parts = Object.fromEntries(
     header.split(',').map(part => {
       const [k, ...v] = part.trim().split('=');
@@ -12,8 +19,13 @@ async function verifyPaymongoSignature(rawBody: string, header: string, secret: 
     }),
   );
   const timestamp = parts.t;
-  const expected = parts.li || parts.te;
+  const expected = requireLive ? parts.li : (parts.li || parts.te);
   if (!timestamp || !expected) return false;
+
+  const tsSeconds = Number(timestamp);
+  if (!Number.isInteger(tsSeconds) || tsSeconds <= 0) return false;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSeconds - tsSeconds) > WEBHOOK_TOLERANCE_SECONDS) return false;
 
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -48,9 +60,10 @@ Deno.serve(async (req: Request) => {
     return new Response('Webhook not configured', { status: 500 });
   }
 
+  const requireLive = Deno.env.get('PAYMONGO_LIVE_MODE') === 'true';
   const rawBody = await req.text();
   const sigHeader = req.headers.get('Paymongo-Signature') || '';
-  const valid = await verifyPaymongoSignature(rawBody, sigHeader, webhookSecret);
+  const valid = await verifyPaymongoSignature(rawBody, sigHeader, webhookSecret, requireLive);
   if (!valid) {
     return new Response('Invalid signature', { status: 401 });
   }
@@ -74,7 +87,11 @@ Deno.serve(async (req: Request) => {
 
   const admin = createClient(supabaseUrl, serviceKey);
 
-  const amountCentavos = Number(resource?.attributes?.payments?.[0]?.attributes?.amount || 0);
+  const payments = Array.isArray(resource?.attributes?.payments) ? resource.attributes.payments : [];
+  const amountCentavos = payments.reduce(
+    (sum: number, p: Record<string, any>) => sum + Number(p?.attributes?.amount || 0),
+    0,
+  );
   const { data: webhookRows, error: webhookError } = await admin.rpc(
     'record_paymongo_payment_webhook',
     {

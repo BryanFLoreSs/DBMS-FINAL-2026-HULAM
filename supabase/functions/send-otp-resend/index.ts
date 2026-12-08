@@ -1,11 +1,83 @@
 // Supabase Auth "Send Email" Hook (Resend OTP delivery).
 // Configure in Supabase Dashboard -> Authentication -> Hooks -> Send Email Hook,
 // and set secrets:
-//   supabase secrets set RESEND_API_KEY=re_... RESEND_FROM_EMAIL="HULAM <noreply@yourdomain.com>"
+//   supabase secrets set SEND_EMAIL_HOOK_SECRET="v1,whsec_..." RESEND_API_KEY=re_... RESEND_FROM_EMAIL="HULAM <noreply@yourdomain.com>"
 
 const RESEND_API_URL = 'https://api.resend.com/emails';
 const RESEND_COOLDOWN_MS = 60_000;
+const WEBHOOK_TOLERANCE_SECONDS = 300;
 const recentEmailSends = new Map<string, number>();
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+// Verifies Supabase Auth Send Email Hook signatures (Standard Webhooks v1).
+async function verifyAuthHookSignature(
+  rawBody: string,
+  headers: Headers,
+  rawSecret: string,
+): Promise<boolean> {
+  const msgId = headers.get('webhook-id') || '';
+  const msgTimestamp = headers.get('webhook-timestamp') || '';
+  const msgSignature = headers.get('webhook-signature') || '';
+  if (!msgId || !msgTimestamp || !msgSignature) return false;
+
+  const tsSeconds = Number(msgTimestamp);
+  if (!Number.isFinite(tsSeconds)) return false;
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (Math.abs(nowSeconds - tsSeconds) > WEBHOOK_TOLERANCE_SECONDS) return false;
+
+  const secretBase64 = rawSecret.replace(/^v1,/, '').replace(/^whsec_/, '').trim();
+  if (!secretBase64) return false;
+
+  let keyBytes: Uint8Array;
+  try {
+    keyBytes = base64ToBytes(secretBase64);
+  } catch {
+    return false;
+  }
+
+  const key = await crypto.subtle.importKey(
+    'raw',
+    keyBytes,
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const signedPayload = new TextEncoder().encode(`${msgId}.${msgTimestamp}.${rawBody}`);
+  const expectedMac = new Uint8Array(await crypto.subtle.sign('HMAC', key, signedPayload));
+
+  for (const part of msgSignature.split(/\s+/)) {
+    const [version, sigB64] = part.split(',', 2);
+    if (version !== 'v1' || !sigB64) continue;
+    try {
+      const providedMac = base64ToBytes(sigB64);
+      if (timingSafeEqual(expectedMac, providedMac)) return true;
+    } catch {
+      continue;
+    }
+  }
+  return false;
+}
+
+function pruneRecentSends(now: number) {
+  for (const [key, sentAt] of recentEmailSends) {
+    if (now - sentAt >= RESEND_COOLDOWN_MS) {
+      recentEmailSends.delete(key);
+    }
+  }
+}
 
 interface AuthEmailHookPayload {
   user?: {
@@ -69,8 +141,15 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const hookSecret = Deno.env.get('SEND_EMAIL_HOOK_SECRET');
   const apiKey = Deno.env.get('RESEND_API_KEY');
   const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') || 'HULAM <onboarding@resend.dev>';
+  if (!hookSecret) {
+    return new Response(JSON.stringify({ error: 'SEND_EMAIL_HOOK_SECRET is not configured' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
   if (!apiKey) {
     return new Response(JSON.stringify({ error: 'RESEND_API_KEY is not configured' }), {
       status: 500,
@@ -78,9 +157,18 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const rawBody = await req.text();
+  const signatureValid = await verifyAuthHookSignature(rawBody, req.headers, hookSecret);
+  if (!signatureValid) {
+    return new Response(JSON.stringify({ error: 'Invalid webhook signature' }), {
+      status: 401,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  }
+
   let payload: AuthEmailHookPayload;
   try {
-    payload = await req.json();
+    payload = JSON.parse(rawBody);
   } catch {
     return new Response(JSON.stringify({ error: 'Invalid JSON payload' }), {
       status: 400,
@@ -99,6 +187,7 @@ Deno.serve(async (req: Request) => {
 
   const recipientKey = recipient.toLowerCase();
   const now = Date.now();
+  pruneRecentSends(now);
   const lastSentAt = recentEmailSends.get(recipientKey);
   if (lastSentAt !== undefined && now - lastSentAt < RESEND_COOLDOWN_MS) {
     const retryAfterSeconds = Math.max(

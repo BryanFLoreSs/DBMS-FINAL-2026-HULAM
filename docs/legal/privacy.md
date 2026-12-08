@@ -28,7 +28,7 @@ By creating an account you confirm that you have read this policy.
 - Payment records: deposit and fee amounts, payment status, and reference numbers from PayMongo. HULAM never sees or stores your GCash PIN, one-time codes, or card numbers.
 - On-app balance, EXP, levels, and Trust Points, and the history of how they changed.
 - Your phone's location, only when you tap the button to use your current location on the pickup map. HULAM does not track your location in the background.
-- Notifications sent to you and whether the matching emails were delivered.
+- Notifications sent to you, your device push notification token (when you allow system notifications), and whether the matching emails were delivered.
 - App diagnostics: error messages, screen load times, and request times, linked to your account so we can fix problems you run into.
 - Settings saved on your phone, such as light or dark mode and whether you finished the app guide.
 
@@ -61,6 +61,7 @@ These companies process data for HULAM only to provide their service:
 - Supabase: hosts the database, file storage, and sign-in.
 - PayMongo: processes GCash deposits and payments.
 - Resend: sends sign-in codes and notification emails.
+- Firebase Cloud Messaging (Google): delivers system push notifications to your phone when you allow notifications.
 - OpenFreeMap: provides map images. Your phone requests map tiles directly, which shares your IP address with them.
 - Vercel: hosts the moderator and administrator website.
 

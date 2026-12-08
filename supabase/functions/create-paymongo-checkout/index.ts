@@ -205,8 +205,9 @@ Deno.serve(async (req: Request) => {
 
   if (!paymongoRes.ok) {
     const detail = await paymongoRes.text();
+    console.error(`PayMongo checkout creation failed (${paymongoRes.status}): ${detail.slice(0, 500)}`);
     await admin.rpc('release_paymongo_checkout_claim', { p_transaction_id: txId });
-    return json(502, { error: 'PayMongo checkout creation failed', detail });
+    return json(502, { error: 'PayMongo checkout creation failed. Please try again.' });
   }
 
   const paymongoJson = await paymongoRes.json();
