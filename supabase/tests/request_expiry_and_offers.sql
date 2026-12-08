@@ -63,4 +63,115 @@ BEGIN
 END;
 $$;
 
+-- Shared fixture: the owner creates listings and the moderator approves them.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000002', true);
+SELECT public.create_borrow_listing('Expiry Ladder', 'Ladder for expiry tests');
+SELECT public.create_borrow_listing('Offer Drill', 'Drill for offer tests');
+SELECT public.create_borrow_listing('Edge Saw', 'Saw for edge-case offer tests');
+SELECT public.create_borrow_listing('Blocked Mixer', 'Mixer for blocked accept tests');
+RESET ROLE;
+
+INSERT INTO public.listing_reviews (listing_id, administrator_id, review_outcome)
+SELECT l.listing_id, ua.user_id, 'approved'
+FROM public.equipment_listings l
+CROSS JOIN public.user_accounts ua
+WHERE l.item_name IN ('Expiry Ladder', 'Offer Drill', 'Edge Saw', 'Blocked Mixer')
+  AND ua.email = 'exp-mod@example.invalid';
+
+-- ---------------------------------------------------------------------------
+-- 2. Request expiry.
+-- ---------------------------------------------------------------------------
+DO $$
+DECLARE
+    today date := (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date;
+    ladder bigint;
+    b1 bigint;
+    past_req bigint;
+    today_req bigint;
+    future_req bigint;
+    expired_count integer;
+BEGIN
+    SELECT listing_id INTO STRICT ladder FROM public.equipment_listings WHERE item_name = 'Expiry Ladder';
+    SELECT user_id INTO STRICT b1 FROM public.user_accounts WHERE email = 'exp-b1@example.invalid';
+
+    INSERT INTO public.equipment_requests (listing_id, requester_id, request_type, requested_start_date, requested_end_date, submitted_at)
+    VALUES (ladder, b1, 'borrow', today - 2, today + 1, now() - interval '3 days')
+    RETURNING request_id INTO past_req;
+    INSERT INTO public.equipment_requests (listing_id, requester_id, request_type, requested_start_date, requested_end_date)
+    VALUES (ladder, b1, 'borrow', today, today + 1)
+    RETURNING request_id INTO today_req;
+    INSERT INTO public.equipment_requests (listing_id, requester_id, request_type, requested_start_date, requested_end_date)
+    VALUES (ladder, b1, 'borrow', today + 4, today + 5)
+    RETURNING request_id INTO future_req;
+
+    expired_count := public.expire_stale_requests();
+    IF expired_count <> 1 THEN
+        RAISE EXCEPTION '2a: expected 1 expired request, got %', expired_count;
+    END IF;
+    IF (SELECT request_status FROM public.equipment_requests WHERE request_id = past_req) <> 'expired'
+        OR (SELECT decided_at FROM public.equipment_requests WHERE request_id = past_req) IS NULL THEN
+        RAISE EXCEPTION '2b: past-start request not expired with decided_at';
+    END IF;
+    IF (SELECT count(*) FROM public.equipment_requests
+        WHERE request_id IN (today_req, future_req) AND request_status = 'pending') <> 2 THEN
+        RAISE EXCEPTION '2c: today/future requests should stay pending';
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM public.notifications
+        WHERE recipient_user_id = b1
+          AND title = 'Request expired: Expiry Ladder'
+          AND action_type = 'request_new_dates'
+          AND (action_payload ->> 'listing_id')::bigint = ladder
+          AND (action_payload ->> 'request_id')::bigint = past_req
+          AND email_status = 'queued'
+    ) THEN
+        RAISE EXCEPTION '2d: borrower did not get a queued expiry notification';
+    END IF;
+
+    IF has_function_privilege('authenticated', 'public.expire_stale_requests()', 'EXECUTE') THEN
+        RAISE EXCEPTION '2e: authenticated can execute expire_stale_requests';
+    END IF;
+
+    PERFORM set_config('hulam.test_expired_req', past_req::text, false);
+END;
+$$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000002', true);
+DO $$
+BEGIN
+    BEGIN
+        PERFORM public.advance_equipment_request(current_setting('hulam.test_expired_req')::bigint, 'approve');
+        RAISE EXCEPTION '2f: expired request was approved';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM <> 'This request cannot be approved' THEN
+            RAISE EXCEPTION '2f: unexpected approve error: %', SQLERRM;
+        END IF;
+    END;
+    BEGIN
+        PERFORM public.owner_reschedule_booking(current_setting('hulam.test_expired_req')::bigint,
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 10,
+            (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 11);
+        RAISE EXCEPTION '2g: expired request was rescheduled';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM LIKE '2g:%' THEN RAISE; END IF;
+    END;
+END;
+$$;
+
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000003', true);
+DO $$
+BEGIN
+    BEGIN
+        PERFORM public.cancel_equipment_request(current_setting('hulam.test_expired_req')::bigint);
+        RAISE EXCEPTION '2h: expired request was cancelled';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM LIKE '2h:%' THEN RAISE; END IF;
+    END;
+END;
+$$;
+RESET ROLE;
+
 ROLLBACK;
