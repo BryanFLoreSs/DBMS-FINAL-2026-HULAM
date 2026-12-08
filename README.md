@@ -2,6 +2,16 @@
 
 HULAM is a web and mobile tool and equipment rental and borrowing system for Barangay 10, Malaybalay City, Bukidnon. Residents use the mobile app to list equipment, request available dates, and track returns. An authorized administrator uses the web dashboard to manage accounts, review listings, and monitor transactions.
 
+## Course
+
+HULAM is a San Isidro College final project for three subjects:
+
+| Subject | Instructor |
+| --- | --- |
+| Database Management Systems (DBMS) | EJ Loudale Cañete |
+| System Integration | EJ Loudale Cañete |
+| App Development | James Paul Pandan |
+
 ## Getting started
 
 - [Run HULAM on your Android phone or emulator](#run-the-android-app).
