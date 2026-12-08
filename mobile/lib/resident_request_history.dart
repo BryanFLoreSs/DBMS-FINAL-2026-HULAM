@@ -35,6 +35,7 @@ class ResidentRequestHistory extends StatefulWidget {
     this.borrowingBadgeCount = 0,
     this.onAddListing,
     this.onActiveCountChanged,
+    this.onShowGuide,
   });
 
   final SupabaseClient client;
@@ -56,6 +57,7 @@ class ResidentRequestHistory extends StatefulWidget {
   final int borrowingBadgeCount;
   final VoidCallback? onAddListing;
   final ValueChanged<int>? onActiveCountChanged;
+  final VoidCallback? onShowGuide;
 
   @override
   State<ResidentRequestHistory> createState() => _ResidentRequestHistoryState();
@@ -397,7 +399,6 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final isOwner = _isOwnerView;
     final useLendingHero =
         widget.allIncoming &&
@@ -429,50 +430,12 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               icon: const Icon(Icons.add_rounded, size: 16),
               label: const Text('List equipment'),
             ),
-      topBar: Row(
-        children: [
-          const ResidentBrandMark(size: 30),
-          const SizedBox(width: HulamSpace.sm + 2),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'HULAM',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-                Text(
-                  'Barangay 10',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Flexible(
-            flex: 2,
-            child: Align(
-              alignment: Alignment.centerRight,
-              child: HulamRoleModeSwitch(
-                mode: widget.roleMode,
-                onChanged: widget.onRoleModeChanged!,
-                borrowingBadgeCount: widget.borrowingBadgeCount,
-                compact: true,
-              ),
-            ),
-          ),
-          ...?widget.appBarActions,
-        ],
+      topBar: HulamHeroTopBar(
+        mode: widget.roleMode,
+        onModeChanged: widget.onRoleModeChanged,
+        borrowingBadgeCount: widget.borrowingBadgeCount,
+        onShowGuide: widget.onShowGuide,
+        actions: widget.appBarActions,
       ),
       searchBar: HulamSearchBar(
         controller: _search,

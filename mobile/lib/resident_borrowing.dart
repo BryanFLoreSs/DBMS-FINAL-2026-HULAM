@@ -1273,68 +1273,13 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                       ? MediaQuery.paddingOf(context).top
                       : 0,
                   topBar: widget.showBrandHeader
-                      ? Row(
-                          children: [
-                            const ResidentBrandMark(size: 30),
-                            const SizedBox(width: HulamSpace.sm + 2),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'HULAM',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w800,
-                                          height: 1.1,
-                                        ),
-                                  ),
-                                  Text(
-                                    'Barangay 10',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: colors.onSurfaceVariant,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            if (widget.onRoleModeChanged
-                                case final onModeChanged?)
-                              Flexible(
-                                flex: 2,
-                                child: Align(
-                                  alignment: Alignment.centerRight,
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    alignment: Alignment.centerRight,
-                                    child: HulamRoleModeSwitch(
-                                      key: widget.roleModeSwitchKey,
-                                      mode: widget.roleMode,
-                                      onChanged: onModeChanged,
-                                      lendingBadgeCount:
-                                          widget.lendingBadgeCount,
-                                      compact: true,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            IconButton(
-                              onPressed: widget.onShowGuide ?? _showHowItWorks,
-                              tooltip: 'App guide',
-                              constraints: const BoxConstraints(
-                                minWidth: 48,
-                                minHeight: 48,
-                              ),
-                              icon: const Icon(Icons.help_outline_rounded),
-                            ),
-                            ...?widget.appBarActions,
-                          ],
+                      ? HulamHeroTopBar(
+                          mode: widget.roleMode,
+                          onModeChanged: widget.onRoleModeChanged,
+                          lendingBadgeCount: widget.lendingBadgeCount,
+                          modeSwitchKey: widget.roleModeSwitchKey,
+                          onShowGuide: widget.onShowGuide ?? _showHowItWorks,
+                          actions: widget.appBarActions,
                         )
                       : null,
                   searchBar: HulamFloatingSearchBar(

@@ -900,6 +900,7 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     onRoleModeChanged: _setRoleMode,
                     borrowingBadgeCount: borrowerBadgeCount,
                     onAddListing: widget.signingOut ? null : _addListing,
+                    onShowGuide: _startOnboardingTour,
                     onActionCountChanged: (count) =>
                         setState(() => _inboxActionCount = count),
                   )
