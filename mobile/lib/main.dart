@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'app_telemetry.dart';
+import 'hulam_push.dart';
 import 'hulam_splash.dart';
 import 'hulam_theme_reveal.dart';
 import 'resident_auth.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
     await Supabase.initialize(url: url, publishableKey: key);
     client = Supabase.instance.client;
     AppTelemetry.install(client);
+    await HulamPush.instance.initialize();
   }
   runApp(
     HulamApp(

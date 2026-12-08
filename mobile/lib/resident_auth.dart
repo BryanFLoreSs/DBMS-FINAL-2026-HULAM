@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'hulam_push.dart';
 import 'legal/legal_content.dart';
 import 'legal/legal_document_screen.dart';
 import 'resident_app_bar.dart';
@@ -751,6 +752,10 @@ class _AuthScreenState extends State<AuthScreen> {
         );
         if (mounted) setState(() => _celebrate = false);
       } else {
+        final pushClient = widget.listingsClient;
+        if (pushClient != null) {
+          await HulamPush.instance.unregister(pushClient);
+        }
         await auth.signOut(scope: SignOutScope.local);
         if (mounted) {
           _email.clear();

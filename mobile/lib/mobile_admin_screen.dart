@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'hulam_push.dart';
 import 'listing_photos.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
@@ -246,6 +249,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
   void initState() {
     super.initState();
     _load();
+    unawaited(HulamPush.instance.registerForSignedInUser(widget.client));
   }
 
   Future<void> _load() async {

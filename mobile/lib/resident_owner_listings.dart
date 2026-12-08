@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'resident_app_bar.dart';
 import 'hulam_floating_nav_bar.dart';
 import 'hulam_onboarding_tour.dart';
+import 'hulam_push.dart';
 import 'listing_photos.dart';
 import 'pickup_map.dart';
 import 'resident_booking_chat.dart';
@@ -102,6 +103,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   int _tourCheckGeneration = 0;
   int _unreadNotificationsCount = 0;
   Timer? _notificationsPollTimer;
+  StreamSubscription<Map<String, dynamic>>? _pushTapSub;
+  StreamSubscription<void>? _pushReceivedSub;
 
   _OwnerListingFilter _listingBucket(Map<String, dynamic> row) {
     final active = row['listing_status'] != 'inactive';
@@ -122,6 +125,41 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       const Duration(seconds: 45),
       (_) => _refreshUnreadNotifications(),
     );
+    _listenForPush();
+  }
+
+  void _listenForPush() {
+    final push = HulamPush.instance;
+    unawaited(push.registerForSignedInUser(widget.client));
+    _pushReceivedSub = push.received.listen(
+      (_) => _refreshUnreadNotifications(),
+    );
+    _pushTapSub = push.taps.listen(_handlePushTap);
+    final pending = push.takePendingTap();
+    if (pending != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _handlePushTap(pending);
+      });
+    }
+  }
+
+  /// Opens the screen a tapped system notification points to, or the
+  /// notification center when it carries no quick action.
+  Future<void> _handlePushTap(Map<String, dynamic> data) async {
+    final item = residentNotificationFromPushData(data);
+    final actionType = item?.actionType;
+    if (item == null || actionType == null || actionType.isEmpty) {
+      await _openNotifications();
+      return;
+    }
+    unawaited(
+      markResidentNotificationRead(
+        widget.client,
+        notificationId: item.notificationId,
+      ).catchError((Object _) {}),
+    );
+    await _handleNotificationAction(item, actionType);
+    if (mounted) _refreshUnreadNotifications();
   }
 
   @override
@@ -752,6 +790,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   @override
   void dispose() {
     _notificationsPollTimer?.cancel();
+    _pushTapSub?.cancel();
+    _pushReceivedSub?.cancel();
     _exploreScrollController.dispose();
     _pickupLocationController.dispose();
     super.dispose();
