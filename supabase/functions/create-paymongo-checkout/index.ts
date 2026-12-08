@@ -2,8 +2,8 @@
 // Secrets required:
 //   supabase secrets set PAYMONGO_SECRET_KEY=sk_test_... SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=...
 // Optional:
-//   supabase secrets set PAYMONGO_SUCCESS_URL=https://hulam-admin.vercel.app/?payment=success
-//   supabase secrets set PAYMONGO_CANCEL_URL=https://hulam-admin.vercel.app/?payment=cancelled
+//   supabase secrets set PAYMONGO_SUCCESS_URL=https://dbms-final-2026-hulam.vercel.app/?payment=success
+//   supabase secrets set PAYMONGO_CANCEL_URL=https://dbms-final-2026-hulam.vercel.app/?payment=cancelled
 
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.1';
 
