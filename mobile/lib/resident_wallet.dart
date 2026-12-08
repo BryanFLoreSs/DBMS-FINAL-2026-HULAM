@@ -139,10 +139,18 @@ Future<List<WalletActivityEntry>> fetchResidentWalletActivity(
 
 /// Displays the resident's On-App Balance, spendable Trust Points, and tier discount.
 class HulamWalletCard extends StatelessWidget {
-  const HulamWalletCard({super.key, required this.summary, this.onViewHistory});
+  const HulamWalletCard({
+    super.key,
+    required this.summary,
+    this.onViewHistory,
+    this.onWithdraw,
+  });
 
   final ResidentWalletSummary summary;
   final VoidCallback? onViewHistory;
+
+  /// Opens the cash-out flow. Hidden when `null`.
+  final VoidCallback? onWithdraw;
 
   @override
   Widget build(BuildContext context) {
@@ -296,15 +304,26 @@ class HulamWalletCard extends StatelessWidget {
               ),
             ),
           ],
-          if (onViewHistory != null) ...[
+          if (onViewHistory != null || onWithdraw != null) ...[
             const SizedBox(height: HulamSpace.xs),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                onPressed: onViewHistory,
-                icon: const Icon(Icons.history_rounded, size: 18),
-                label: const Text('View balance & points history'),
-              ),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: HulamSpace.sm,
+              children: [
+                if (onViewHistory != null)
+                  TextButton.icon(
+                    onPressed: onViewHistory,
+                    icon: const Icon(Icons.history_rounded, size: 18),
+                    label: const Text('View balance & points history'),
+                  ),
+                if (onWithdraw != null)
+                  FilledButton.tonalIcon(
+                    onPressed: onWithdraw,
+                    icon: const Icon(Icons.payments_outlined, size: 18),
+                    label: const Text('Withdraw'),
+                  ),
+              ],
             ),
           ],
         ],

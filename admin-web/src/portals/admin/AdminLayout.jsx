@@ -278,6 +278,8 @@ export default function AdminLayout({
               client={client}
               refreshKey={refreshKey}
               busy={busy}
+              onRunAction={runAction}
+              onConfirm={setConfirmDialog}
               onNotice={handleNotice}
               onError={handleError}
             />
