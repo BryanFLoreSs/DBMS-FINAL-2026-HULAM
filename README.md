@@ -155,11 +155,11 @@ database transaction.
 | [Day 26](day-26/DBMS_Day26_Photo_Upload_Pickup_Map_and_Locking.md) | Dec 6 | WebP photo upload, MapLibre pickup pin and GPS directions, pessimistic locking (PR #123) |
 | [Day 27](day-27/DBMS_Day27_Borrowing_Lending_Mode_and_Neighbor_Journey.md) | Dec 7 | Borrowing/Lending mode, FIFO queue, auto-deposit, Neighbor Journey (PR #124) |
 | [Day 28](day-28/DBMS_Day28_Portals_Wallet_Expiry_Offers_and_Push.md) | Dec 8 | Admin/Moderator portals, Trust Points wallet, request expiry and offers, push, account deletion (PR #125) |
-| [Day 29](day-29/DBMS_Day29_Release_Build_Landing_and_Withdrawals.md) | Dec 9 | Release 1.0.0+3, landing Vercel config, wallet withdrawals in progress, Day 26–29 logs |
+| [Day 29](day-29/DBMS_Day29_Release_Build_Landing_and_Withdrawals.md) | Dec 9 | Release 1.0.0+3, landing Vercel config, GCash/Maya wallet withdrawals, Day 26–29 logs |
 
 ## Project status
 
-As of December 9, 2026 (`development` at `df28a5e`), **28 of 28 GitHub issues are closed (100%)**. The last full local verification ran on December 8 at `51c8cf0`: Flutter (129 tests), admin web (23 tests + build), and PostgreSQL (45 migrations, 15 SQL suites + concurrency test). The 10 migrations and 2 Edge Functions added after that run have not been re-verified together yet. See the full [project completion checklist](docs/project-completion-checklist.md) for detailed verification notes.
+As of December 9, 2026 (`development` at `f7a40e3`), **28 of 28 GitHub issues are closed (100%)**. Flutter (150 tests), admin web (23 tests + build), and PostgreSQL (56 migrations, 21 SQL suites + concurrency test) were all re-verified locally on December 9. See the full [project completion checklist](docs/project-completion-checklist.md) for detailed verification notes.
 
 ```mermaid
 pie showData
@@ -172,19 +172,19 @@ pie showData
 | --- | --- |
 | Android app (`mobile/`) | Field Pass UI (`Explore`, `Requests`, `Inbox`, `My listings`, `Profile`), choreographed opening animation, 3-step Create Account wizard (live email availability, 1-minute OTP cooldown, low-MB camera ID upload), Barangay ID verification gate, pickup location & participant-only booking chat with direct `+` item switcher, Handover Pass with mandatory PayMongo GCash refundable deposits & 5% (min ₱10) service fee display, and refactored Mobile Admin mode. Also includes post-return borrower ratings, Borrowing/Lending mode, Trust Points / EXP wallet with a Level 2 gate for paid rentals, early returns, notifications, an onboarding tour, and Maestro E2E flows. |
 | Admin dashboard (`admin-web/`) | React + Vite PWA deployed on Vercel with System Admin (`administrator`) vs Web Admin (`web_admin`) RBAC, Barangay ID preview & verification, resident email/activity counts & safe System Admin account delete, listing photo review, search/filters, maintainer service fee ledger KPIs, and formula-safe CSV export. Also includes separate Admin and Moderator portals with business analytics and telemetry, and a 2-step email OTP password reset. |
-| Supabase (`supabase/`) | **55** versioned SQL migrations, 6 Edge Functions (`send-otp-resend`, `create-paymongo-checkout`, `paymongo-webhook`, `send-notification-email`, `deliver-queued-emails`, `send-push`), request expiry and freed-date offers, push device tokens, account deletion requests, RLS & private Storage policies, and PostgreSQL 17 CI (`verify_postgres.sh` with 15 SQL suites + concurrency test). Encrypted backup restore drill passed in an isolated environment. |
+| Supabase (`supabase/`) | **56** versioned SQL migrations, 6 Edge Functions (`send-otp-resend`, `create-paymongo-checkout`, `paymongo-webhook`, `send-notification-email`, `deliver-queued-emails`, `send-push`), request expiry and freed-date offers, push device tokens, account deletion requests, GCash/Maya wallet withdrawals, RLS & private Storage policies, and PostgreSQL 17 CI (`verify_postgres.sh` with 21 SQL suites + concurrency test). Encrypted backup restore drill passed in an isolated environment. |
 | Wireframes & policy sign-off | Completed in [workflow-wireframes.md](docs/workflow-wireframes.md) with finalized Barangay 10 policies. [#41](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/41) and [#46](https://github.com/BryanFLoreSs/DBMS-FINAL-2026-HULAM/issues/46) are closed. |
 
-Remaining live pre-demo checks: re-run Flutter, admin-web, and database verification on `df28a5e` and on the uncommitted wallet withdrawal work before committing it, confirm live Resend Email OTP / password-reset inbox delivery, run a hosted Android PayMongo sandbox checkout + webhook round-trip, and smoke-test `administrator` vs `web_admin` on the latest Vercel deployment.
+Remaining live pre-demo checks: apply the wallet withdrawal migration to the hosted project and test a real payout, confirm live Resend Email OTP / password-reset inbox delivery, run a hosted Android PayMongo sandbox checkout + webhook round-trip, and smoke-test `administrator` vs `web_admin` on the latest Vercel deployment.
 
 ## Group members and contributions
 
-This chart counts the 196 non-merge commits in `development` at commit `df28a5e`. Work completed outside Git is recorded separately when confirmed.
+This chart counts the 199 non-merge commits in `development` at commit `f7a40e3`. Work completed outside Git is recorded separately when confirmed.
 
 ```mermaid
 pie showData
     title Recorded non-merge commits
-    "Bryan Flores" : 182
+    "Bryan Flores" : 185
     "Greco Nonan" : 13
     "Dave Karl Sioco" : 1
 ```
