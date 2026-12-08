@@ -71,13 +71,16 @@ SELECT public.create_borrow_listing('Offer Drill', 'Drill for offer tests');
 SELECT public.create_borrow_listing('Edge Saw', 'Saw for edge-case offer tests');
 SELECT public.create_borrow_listing('Blocked Mixer', 'Mixer for blocked accept tests');
 SELECT public.create_borrow_listing('Lonely Pump', 'Pump with no next booking');
+SELECT public.create_borrow_listing('Decline Kit', 'Kit for decline tests');
+SELECT public.create_borrow_listing('Timeout Kit', 'Kit for timeout tests');
+SELECT public.create_borrow_listing('Void Kit', 'Kit for void tests');
 RESET ROLE;
 
 INSERT INTO public.listing_reviews (listing_id, administrator_id, review_outcome)
 SELECT l.listing_id, ua.user_id, 'approved'
 FROM public.equipment_listings l
 CROSS JOIN public.user_accounts ua
-WHERE l.item_name IN ('Expiry Ladder', 'Offer Drill', 'Edge Saw', 'Blocked Mixer', 'Lonely Pump')
+WHERE l.item_name IN ('Expiry Ladder', 'Offer Drill', 'Edge Saw', 'Blocked Mixer', 'Lonely Pump', 'Decline Kit', 'Timeout Kit', 'Void Kit')
   AND ua.email = 'exp-mod@example.invalid';
 
 -- ---------------------------------------------------------------------------
@@ -393,5 +396,180 @@ BEGIN
     END IF;
 END;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 4. Accept, decline, timeout, void.
+-- ---------------------------------------------------------------------------
+-- Fresh offers: each kit has B1's released booking and a later pending one by B2.
+SELECT set_config('hulam.t4_dec_src', pg_temp.make_booking('Decline Kit', 'exp-b1@example.invalid', -1, 1, 'released')::text, false);
+SELECT set_config('hulam.t4_dec_tgt', pg_temp.make_booking('Decline Kit', 'exp-b2@example.invalid', 3, 3, 'pending')::text, false);
+SELECT set_config('hulam.t4_to_src', pg_temp.make_booking('Timeout Kit', 'exp-b1@example.invalid', -1, 1, 'released')::text, false);
+SELECT set_config('hulam.t4_to_tgt', pg_temp.make_booking('Timeout Kit', 'exp-b2@example.invalid', 3, 3, 'pending')::text, false);
+SELECT set_config('hulam.t4_void_src', pg_temp.make_booking('Void Kit', 'exp-b1@example.invalid', -1, 1, 'released')::text, false);
+SELECT set_config('hulam.t4_void_tgt', pg_temp.make_booking('Void Kit', 'exp-b2@example.invalid', 3, 3, 'pending')::text, false);
+SELECT set_config('hulam.t4_mix_src', pg_temp.make_booking('Blocked Mixer', 'exp-b1@example.invalid', -1, 0, 'released')::text, false);
+SELECT set_config('hulam.t4_mix_tgt', pg_temp.make_booking('Blocked Mixer', 'exp-b2@example.invalid', 5, 10, 'pending')::text, false);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000002', true);
+SELECT public.add_equipment_block(
+    (SELECT listing_id FROM public.equipment_listings WHERE item_name = 'Blocked Mixer'),
+    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 4,
+    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date + 4);
+SELECT public.confirm_equipment_return(current_setting('hulam.t4_dec_src')::bigint);
+SELECT public.confirm_equipment_return(current_setting('hulam.t4_to_src')::bigint);
+SELECT public.confirm_equipment_return(current_setting('hulam.t4_void_src')::bigint);
+SELECT public.confirm_equipment_return(current_setting('hulam.t4_mix_src')::bigint);
+RESET ROLE;
+
+SELECT set_config('hulam.t4_dec_offer', (SELECT offer_id::text FROM public.date_offers WHERE source_request_id = current_setting('hulam.t4_dec_src')::bigint), false);
+SELECT set_config('hulam.t4_to_offer', (SELECT offer_id::text FROM public.date_offers WHERE source_request_id = current_setting('hulam.t4_to_src')::bigint), false);
+SELECT set_config('hulam.t4_void_offer', (SELECT offer_id::text FROM public.date_offers WHERE source_request_id = current_setting('hulam.t4_void_src')::bigint), false);
+SELECT set_config('hulam.t4_mix_offer', (SELECT offer_id::text FROM public.date_offers WHERE source_request_id = current_setting('hulam.t4_mix_src')::bigint), false);
+UPDATE public.date_offers SET expires_at = now() - interval '1 minute'
+WHERE offer_id = current_setting('hulam.t4_to_offer')::bigint;
+
+SET LOCAL ROLE authenticated;
+-- 4a. Only the recipient may accept.
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000005', true);
+DO $$
+BEGIN
+    BEGIN
+        PERFORM public.accept_date_offer(current_setting('hulam.t3_offer')::bigint);
+        RAISE EXCEPTION '4a: non-recipient accepted';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM LIKE '4a:%' THEN RAISE; END IF;
+    END;
+END;
+$$;
+
+-- 4b. Recipient accepts the Offer Drill offer (approved, awaiting release).
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000004', true);
+SELECT public.accept_date_offer(current_setting('hulam.t3_offer')::bigint);
+DO $$
+BEGIN
+    BEGIN
+        PERFORM public.accept_date_offer(current_setting('hulam.t3_offer')::bigint);
+        RAISE EXCEPTION '4c: offer accepted twice';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM LIKE '4c:%' THEN RAISE; END IF;
+    END;
+    -- 4d. Decline.
+    PERFORM public.decline_date_offer(current_setting('hulam.t4_dec_offer')::bigint);
+    -- 4e. Expired offer cannot be accepted.
+    BEGIN
+        PERFORM public.accept_date_offer(current_setting('hulam.t4_to_offer')::bigint);
+        RAISE EXCEPTION '4e: expired offer accepted';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM <> 'This offer has expired' THEN
+            RAISE EXCEPTION '4e: unexpected error: %', SQLERRM;
+        END IF;
+    END;
+    -- 4f. Accept blocked by an owner block inside the new range.
+    BEGIN
+        PERFORM public.accept_date_offer(current_setting('hulam.t4_mix_offer')::bigint);
+        RAISE EXCEPTION '4f: accept ignored an owner block';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM <> 'Selected dates overlap an existing booking or blocked date' THEN
+            RAISE EXCEPTION '4f: unexpected error: %', SQLERRM;
+        END IF;
+    END;
+    -- 4g. Target cancels its own pending request -> offer void.
+    PERFORM public.cancel_equipment_request(current_setting('hulam.t4_void_tgt')::bigint);
+END;
+$$;
+RESET ROLE;
+
+DO $$
+DECLARE
+    today date := (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date;
+    b2 bigint;
+    owner_id bigint;
+    req public.equipment_requests%ROWTYPE;
+    expired_count integer;
+BEGIN
+    SELECT user_id INTO STRICT b2 FROM public.user_accounts WHERE email = 'exp-b2@example.invalid';
+    SELECT user_id INTO STRICT owner_id FROM public.user_accounts WHERE email = 'exp-owner@example.invalid';
+
+    -- Accepted.
+    IF (SELECT offer_status FROM public.date_offers WHERE offer_id = current_setting('hulam.t3_offer')::bigint) <> 'accepted'
+        OR (SELECT responded_at FROM public.date_offers WHERE offer_id = current_setting('hulam.t3_offer')::bigint) IS NULL THEN
+        RAISE EXCEPTION '4h: offer not marked accepted';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.equipment_calendar WHERE offer_id = current_setting('hulam.t3_offer')::bigint) THEN
+        RAISE EXCEPTION '4i: hold not removed after accept';
+    END IF;
+    SELECT * INTO STRICT req FROM public.equipment_requests WHERE request_id = current_setting('hulam.t3_b2')::bigint;
+    IF req.requested_start_date <> today OR req.requested_end_date <> today + 2 THEN
+        RAISE EXCEPTION '4j: booking not moved, got % - %', req.requested_start_date, req.requested_end_date;
+    END IF;
+    IF (SELECT occupied_dates FROM public.equipment_calendar WHERE request_id = req.request_id)
+        <> daterange(today, today + 2, '[]') THEN
+        RAISE EXCEPTION '4k: calendar not moved with booking';
+    END IF;
+    IF (SELECT return_due_at FROM public.equipment_transactions WHERE request_id = req.request_id)
+        <> ((today + 2) + time '23:59') AT TIME ZONE 'Asia/Manila' THEN
+        RAISE EXCEPTION '4l: return_due_at not updated';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.notifications
+        WHERE recipient_user_id = owner_id AND title = 'Exp Borrower Two moved their booking'
+          AND email_status = 'queued') THEN
+        RAISE EXCEPTION '4m: owner accept notification missing';
+    END IF;
+    IF EXISTS (SELECT 1 FROM public.notifications
+        WHERE recipient_user_id = b2 AND title = 'Dates arranged: Offer Drill') THEN
+        RAISE EXCEPTION '4n: borrower got a misleading Dates arranged notice';
+    END IF;
+
+    -- Declined.
+    IF (SELECT offer_status FROM public.date_offers WHERE offer_id = current_setting('hulam.t4_dec_offer')::bigint) <> 'declined'
+        OR EXISTS (SELECT 1 FROM public.equipment_calendar WHERE offer_id = current_setting('hulam.t4_dec_offer')::bigint) THEN
+        RAISE EXCEPTION '4o: decline did not release the hold';
+    END IF;
+    IF (SELECT requested_start_date FROM public.equipment_requests WHERE request_id = current_setting('hulam.t4_dec_tgt')::bigint) <> today + 3 THEN
+        RAISE EXCEPTION '4p: decline changed the booking';
+    END IF;
+
+    -- Blocked accept left everything as it was.
+    IF (SELECT offer_status FROM public.date_offers WHERE offer_id = current_setting('hulam.t4_mix_offer')::bigint) <> 'open'
+        OR NOT EXISTS (SELECT 1 FROM public.equipment_calendar WHERE offer_id = current_setting('hulam.t4_mix_offer')::bigint)
+        OR (SELECT requested_start_date FROM public.equipment_requests WHERE request_id = current_setting('hulam.t4_mix_tgt')::bigint) <> today + 5 THEN
+        RAISE EXCEPTION '4q: failed accept changed state';
+    END IF;
+
+    -- Void.
+    IF (SELECT offer_status FROM public.date_offers WHERE offer_id = current_setting('hulam.t4_void_offer')::bigint) <> 'void'
+        OR EXISTS (SELECT 1 FROM public.equipment_calendar WHERE offer_id = current_setting('hulam.t4_void_offer')::bigint) THEN
+        RAISE EXCEPTION '4r: cancelled target did not void the offer';
+    END IF;
+
+    -- Timeout.
+    expired_count := public.expire_date_offers();
+    IF expired_count <> 1 THEN
+        RAISE EXCEPTION '4s: expected 1 timed-out offer, got %', expired_count;
+    END IF;
+    IF (SELECT offer_status FROM public.date_offers WHERE offer_id = current_setting('hulam.t4_to_offer')::bigint) <> 'expired'
+        OR EXISTS (SELECT 1 FROM public.equipment_calendar WHERE offer_id = current_setting('hulam.t4_to_offer')::bigint) THEN
+        RAISE EXCEPTION '4t: timeout did not release the hold';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM public.notifications
+        WHERE recipient_user_id = b2 AND title = 'Offer expired: Timeout Kit' AND email_status = 'not_requested') THEN
+        RAISE EXCEPTION '4u: timeout notice missing';
+    END IF;
+    IF has_function_privilege('authenticated', 'public.expire_date_offers()', 'EXECUTE') THEN
+        RAISE EXCEPTION '4v: authenticated can execute expire_date_offers';
+    END IF;
+END;
+$$;
+
+-- 4w. After decline, others can book the freed day.
+SELECT set_config('hulam.t4_dec_listing', (SELECT listing_id::text FROM public.equipment_listings WHERE item_name = 'Decline Kit'), false);
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', '92000000-0000-4000-8000-000000000005', true);
+SELECT public.request_equipment_listing(
+    current_setting('hulam.t4_dec_listing')::bigint,
+    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date,
+    (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Manila')::date, 'borrow');
+RESET ROLE;
 
 ROLLBACK;
