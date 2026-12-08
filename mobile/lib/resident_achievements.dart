@@ -165,7 +165,14 @@ class NeighborProgress {
     final bonusXp = (listingsCount * 20) + (completedCount * 40);
     final computedXp = questXp + bonusXp;
     final totalXp = persistedXp ?? computedXp;
-    final resolvedTrustPoints = trustPoints ?? totalXp;
+    final computedTrustPoints =
+        (isVerified ? 5 : 0) +
+        (requestsCount > 0 ? 5 : 0) +
+        (listingsCount > 0 ? 10 : 0) +
+        (completedCount > 0 ? 15 : 0) +
+        (listingsCount * 2) +
+        (completedCount * 5);
+    final resolvedTrustPoints = trustPoints ?? computedTrustPoints;
 
     final tier = tierForXp(totalXp);
 

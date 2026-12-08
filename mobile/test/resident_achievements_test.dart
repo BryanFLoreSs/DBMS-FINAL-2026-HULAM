@@ -40,7 +40,17 @@ void main() {
       );
       expect(lvl1.level, 1);
       expect(lvl1.discountPercent, 0);
+      expect(lvl1.trustPoints, 5);
       expect(lvl1.canPublishPaidRentals, isFalse);
+
+      final rebalancedFallback = NeighborProgress.compute(
+        isVerified: true,
+        listingsCount: 3,
+        requestsCount: 9,
+        completedCount: 0,
+      );
+      expect(rebalancedFallback.xp, 310);
+      expect(rebalancedFallback.trustPoints, 26);
 
       final lvl2 = NeighborProgress.compute(
         isVerified: true,

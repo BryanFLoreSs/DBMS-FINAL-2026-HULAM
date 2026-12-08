@@ -28,7 +28,7 @@ class ResidentWalletSummary {
     return ResidentWalletSummary(
       userId: (row['user_id'] as num?)?.toInt() ?? 0,
       xp: xp,
-      trustPoints: (row['trust_points'] as num?)?.toInt() ?? xp,
+      trustPoints: (row['trust_points'] as num?)?.toInt() ?? 0,
       balancePhp: (row['balance_php'] as num?) ?? 0,
       level: level,
       levelTitle: (row['level_title'] as String?) ?? tier.levelTitle,
