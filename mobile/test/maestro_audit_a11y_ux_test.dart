@@ -109,6 +109,37 @@ void main() {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 16),
+                      HulamSegmentedNav<String>(
+                        selected: 'all',
+                        onChanged: (_) {},
+                        segments: const [
+                          HulamNavSegment(
+                            value: 'all',
+                            label: 'All',
+                            count: 4,
+                            semanticLabel: 'All (4)',
+                          ),
+                          HulamNavSegment(
+                            value: 'action',
+                            label: 'Action',
+                            count: 0,
+                            semanticLabel: 'Action needed (0)',
+                          ),
+                          HulamNavSegment(
+                            value: 'waiting',
+                            label: 'Waiting',
+                            count: 3,
+                            semanticLabel: 'Waiting (3)',
+                          ),
+                          HulamNavSegment(
+                            value: 'history',
+                            label: 'History',
+                            count: 1,
+                            semanticLabel: 'History (1)',
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

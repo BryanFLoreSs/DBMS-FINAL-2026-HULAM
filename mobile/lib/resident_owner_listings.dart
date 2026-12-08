@@ -967,48 +967,53 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
           ),
         ),
         if (listings != null && listings.isNotEmpty) ...[
-          HulamFilterBar(
-            children: [
-              HulamFilterChip(
-                label: 'All (${listings.length})',
-                selected: _listingFilter == _OwnerListingFilter.all,
-                onTap: () =>
-                    setState(() => _listingFilter = _OwnerListingFilter.all),
+          HulamSegmentedNav<_OwnerListingFilter>(
+            selected: _listingFilter,
+            onChanged: (next) => setState(() => _listingFilter = next),
+            segments: [
+              HulamNavSegment(
+                value: _OwnerListingFilter.all,
+                label: 'All',
+                count: listings.length,
+                semanticLabel: 'All (${listings.length})',
               ),
-              HulamFilterChip(
-                label: 'Live ($liveCount)',
-                selected: _listingFilter == _OwnerListingFilter.live,
-                isEmpty: liveCount == 0,
-                onTap: () =>
-                    setState(() => _listingFilter = _OwnerListingFilter.live),
+              HulamNavSegment(
+                value: _OwnerListingFilter.live,
+                label: 'Live',
+                count: liveCount,
+                semanticLabel: 'Live ($liveCount)',
               ),
-              HulamFilterChip(
-                label: 'In review ($pendingCount)',
-                selected: _listingFilter == _OwnerListingFilter.pending,
-                isEmpty: pendingCount == 0,
-                onTap: () => setState(
-                  () => _listingFilter = _OwnerListingFilter.pending,
-                ),
+              HulamNavSegment(
+                value: _OwnerListingFilter.pending,
+                label: 'Review',
+                count: pendingCount,
+                semanticLabel: 'In review ($pendingCount)',
               ),
-              HulamFilterChip(
-                label: 'Hidden ($hiddenCount)',
-                selected: _listingFilter == _OwnerListingFilter.hidden,
-                isEmpty: hiddenCount == 0,
-                onTap: () =>
-                    setState(() => _listingFilter = _OwnerListingFilter.hidden),
+              HulamNavSegment(
+                value: _OwnerListingFilter.hidden,
+                label: 'Hidden',
+                count: hiddenCount,
+                semanticLabel: 'Hidden ($hiddenCount)',
               ),
-              if (rejectedCount > 0 ||
-                  _listingFilter == _OwnerListingFilter.rejected)
+            ],
+          ),
+          if (rejectedCount > 0 ||
+              _listingFilter == _OwnerListingFilter.rejected) ...[
+            const SizedBox(height: HulamSpace.xs),
+            HulamFilterBar(
+              children: [
                 HulamFilterChip(
                   label: 'Rejected ($rejectedCount)',
+                  icon: Icons.error_outline,
                   selected: _listingFilter == _OwnerListingFilter.rejected,
                   isEmpty: rejectedCount == 0,
                   onTap: () => setState(
                     () => _listingFilter = _OwnerListingFilter.rejected,
                   ),
                 ),
-            ],
-          ),
+              ],
+            ),
+          ],
           const SizedBox(height: HulamSpace.sm),
         ],
       ],

@@ -1497,3 +1497,177 @@ class HulamFilterChip extends StatelessWidget {
     );
   }
 }
+
+/// One tab item inside [HulamSegmentedNav].
+@immutable
+class HulamNavSegment<T> {
+  const HulamNavSegment({
+    required this.value,
+    required this.label,
+    this.count,
+    this.semanticLabel,
+  });
+
+  final T value;
+  final String label;
+  final int? count;
+  final String? semanticLabel;
+}
+
+/// Full-width segmented navigation bar with compact count badges.
+///
+/// Keeps up to 4 tabs on a single equal-width row at standard phone widths,
+/// and falls back to horizontal scrolling for 5+ tabs, narrow widths, or
+/// enlarged accessibility text scales.
+class HulamSegmentedNav<T> extends StatelessWidget {
+  const HulamSegmentedNav({
+    super.key,
+    required this.segments,
+    required this.selected,
+    required this.onChanged,
+    this.padding = EdgeInsets.zero,
+  });
+
+  final List<HulamNavSegment<T>> segments;
+  final T selected;
+  final ValueChanged<T> onChanged;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final duration = HulamMotion.of(context, HulamMotion.quick);
+    final textScale = MediaQuery.textScalerOf(context).scale(1);
+
+    final trackBg = isDark
+        ? colors.surfaceContainerHigh
+        : colors.surfaceContainer;
+    final trackBorder = colors.outlineVariant.withValues(alpha: 0.9);
+
+    final control = LayoutBuilder(
+      builder: (context, constraints) {
+        final canFitEqual =
+            segments.length <= 4 &&
+            textScale <= 1.2 &&
+            constraints.maxWidth >= segments.length * 76.0;
+
+        Widget buildSegment(HulamNavSegment<T> segment) {
+          final isSelected = segment.value == selected;
+          final fg = isSelected ? colors.onPrimary : colors.onSurfaceVariant;
+          final badgeBg = isSelected
+              ? colors.onPrimary.withValues(alpha: 0.16)
+              : colors.surface;
+          final effectiveSemantics =
+              segment.semanticLabel ??
+              (segment.count != null
+                  ? '${segment.label} (${segment.count})'
+                  : segment.label);
+
+          final content = AnimatedContainer(
+            duration: duration,
+            curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+            alignment: Alignment.center,
+            padding: EdgeInsets.symmetric(
+              horizontal: canFitEqual ? 4 : 12,
+              vertical: 6,
+            ),
+            decoration: BoxDecoration(
+              color: isSelected ? colors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(HulamRadius.md),
+            ),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: segment.label,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: fg,
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                    ),
+                  ),
+                  if (segment.count != null)
+                    WidgetSpan(
+                      alignment: PlaceholderAlignment.middle,
+                      child: Container(
+                        margin: const EdgeInsets.only(left: 5),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: badgeBg,
+                          borderRadius: BorderRadius.circular(HulamRadius.pill),
+                        ),
+                        child: Text(
+                          '${segment.count}',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: fg,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+          );
+
+          final interactive = Semantics(
+            button: true,
+            selected: isSelected,
+            label: effectiveSemantics,
+            excludeSemantics: true,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(HulamRadius.md),
+                onTap: () {
+                  if (!isSelected) {
+                    HapticFeedback.selectionClick();
+                    onChanged(segment.value);
+                  }
+                },
+                child: content,
+              ),
+            ),
+          );
+
+          return canFitEqual ? Expanded(child: interactive) : interactive;
+        }
+
+        final row = Row(
+          mainAxisSize: canFitEqual ? MainAxisSize.max : MainAxisSize.min,
+          children: [for (final segment in segments) buildSegment(segment)],
+        );
+
+        return Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            color: trackBg,
+            borderRadius: BorderRadius.circular(HulamRadius.lg),
+            border: Border.all(color: trackBorder),
+          ),
+          child: canFitEqual
+              ? row
+              : SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: row,
+                ),
+        );
+      },
+    );
+
+    if (padding == EdgeInsets.zero) return control;
+    return Padding(padding: padding, child: control);
+  }
+}

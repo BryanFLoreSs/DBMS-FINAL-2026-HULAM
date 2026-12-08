@@ -297,7 +297,7 @@ void main() {
       expect(find.text('Folding Table'), findsNothing);
 
       // Switching to All listings reveals approved items and existing review note.
-      await tester.tap(find.text('All listings (2)'));
+      await tester.tap(find.bySemanticsLabel('All listings (2)'));
       await tester.pumpAndSettle();
       expect(find.text('Folding Table'), findsOneWidget);
       expect(find.text('Approved'), findsOneWidget);
@@ -323,12 +323,16 @@ void main() {
       expect(find.text('Overdue'), findsOneWidget);
       expect(find.textContaining('Paid (PayMongo)'), findsOneWidget);
 
-      await tester.tap(find.text('Completed (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Completed (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Completed (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Step Ladder'), findsOneWidget);
       expect(find.text('Pressure Washer'), findsNothing);
 
-      await tester.tap(find.text('Needs attention (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Needs attention (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Needs attention (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Pressure Washer'), findsOneWidget);
       expect(find.text('Step Ladder'), findsNothing);
@@ -364,14 +368,18 @@ void main() {
       expect(find.text('Carlos Mendoza'), findsOneWidget);
 
       // Filter to Inactive shows only Rosa Villanueva and her rejection note.
-      await tester.tap(find.text('Inactive (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Inactive (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Inactive (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Rosa Villanueva'), findsOneWidget);
       expect(find.text('Note: Blurry ID photo'), findsOneWidget);
       expect(find.text('Carlos Mendoza'), findsNothing);
 
       // Filter to ID Pending shows Carlos Mendoza and Reject ID validates blank input.
-      await tester.tap(find.text('ID Pending (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('ID Pending (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('ID Pending (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Carlos Mendoza'), findsOneWidget);
 
@@ -485,7 +493,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Listings tab supports searching by #id and displays result count.
-      await tester.tap(find.text('All listings (2)'));
+      await tester.tap(find.bySemanticsLabel('All listings (2)'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), '#2');
       await tester.pumpAndSettle();
@@ -499,19 +507,25 @@ void main() {
       await tester.tap(find.text('Transactions'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Overdue (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Overdue (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Overdue (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Pressure Washer'), findsOneWidget);
       expect(find.text('Circular Saw'), findsNothing);
       expect(find.text('Step Ladder'), findsNothing);
 
-      await tester.tap(find.text('Unpaid (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Unpaid (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Unpaid (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Circular Saw'), findsOneWidget);
       expect(find.text('Pressure Washer'), findsNothing);
       expect(find.text('Step Ladder'), findsNothing);
 
-      await tester.tap(find.text('All (3)'));
+      await tester.ensureVisible(find.bySemanticsLabel('All (3)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('All (3)'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'overdue');
       await tester.pumpAndSettle();
@@ -808,7 +822,9 @@ void main() {
       expect(find.text('Paid rental volume'), findsOneWidget);
       expect(find.text('₱300'), findsOneWidget);
       expect(find.text('Paid via PayMongo'), findsOneWidget);
-      await tester.tap(find.text('Overdue (1)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Overdue (1)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.bySemanticsLabel('Overdue (1)'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Copy CSV (1)'));

@@ -182,15 +182,15 @@ void main() {
       );
       expect(find.text('Pressure Washer'), findsOneWidget);
       await tester.scrollUntilVisible(
-        find.text('Waiting (0)'),
+        find.bySemanticsLabel('Waiting (0)'),
         -200,
         scrollable: listScrollable,
       );
-      expect(find.text('Waiting (0)'), findsOneWidget);
+      expect(find.bySemanticsLabel('Waiting (0)'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('Waiting (0)'));
+      await tester.ensureVisible(find.bySemanticsLabel('Waiting (0)'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Waiting (0)'));
+      await tester.tap(find.bySemanticsLabel('Waiting (0)'));
       await tester.pumpAndSettle();
 
       expect(find.text('No matching requests'), findsOneWidget);
@@ -329,9 +329,9 @@ void main() {
       expect(find.text('Grass Cutter'), findsNothing);
 
       // Search filters and recovers cleanly via Clear search and filters.
-      await tester.ensureVisible(find.text('All (2)'));
+      await tester.ensureVisible(find.bySemanticsLabel('All (2)'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('All (2)'));
+      await tester.tap(find.bySemanticsLabel('All (2)'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(
         find.byType(TextField),
@@ -518,16 +518,21 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final centersY = <double>[];
       for (final label in [
         'All (3)',
         'Action needed (0)',
         'Waiting (2)',
         'History (1)',
       ]) {
-        final chip = find.text(label);
-        expect(chip, findsOneWidget);
-        expect(tester.getBottomRight(chip).dx, lessThanOrEqualTo(360.0));
-        expect(tester.getTopLeft(chip).dx, greaterThanOrEqualTo(0.0));
+        final tab = find.bySemanticsLabel(label);
+        expect(tab, findsOneWidget);
+        expect(tester.getBottomRight(tab).dx, lessThanOrEqualTo(360.0));
+        expect(tester.getTopLeft(tab).dx, greaterThanOrEqualTo(0.0));
+        centersY.add(tester.getCenter(tab).dy);
+      }
+      for (final y in centersY.skip(1)) {
+        expect(y, closeTo(centersY.first, 1.0));
       }
       expect(tester.takeException(), isNull);
     },

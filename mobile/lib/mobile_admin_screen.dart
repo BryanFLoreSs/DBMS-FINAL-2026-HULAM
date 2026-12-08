@@ -1024,20 +1024,22 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                           final pendingCount = _rows
                               .where((r) => _reviewOutcomeOf(r) == 'pending')
                               .length;
-                          return HulamFilterBar(
-                            children: [
-                              HulamFilterChip(
-                                label: 'Needs review ($pendingCount)',
-                                selected: _listingFilter == 'pending',
-                                isEmpty: pendingCount == 0,
-                                onTap: () =>
-                                    setState(() => _listingFilter = 'pending'),
+                          return HulamSegmentedNav<String>(
+                            selected: _listingFilter,
+                            onChanged: (next) =>
+                                setState(() => _listingFilter = next),
+                            segments: [
+                              HulamNavSegment(
+                                value: 'pending',
+                                label: 'Needs review',
+                                count: pendingCount,
+                                semanticLabel: 'Needs review ($pendingCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'All listings (${_rows.length})',
-                                selected: _listingFilter == 'all',
-                                onTap: () =>
-                                    setState(() => _listingFilter = 'all'),
+                              HulamNavSegment(
+                                value: 'all',
+                                label: 'All listings',
+                                count: _rows.length,
+                                semanticLabel: 'All listings (${_rows.length})',
                               ),
                             ],
                           );
@@ -1064,40 +1066,41 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                                 (r) => r['transaction_status'] == 'returned',
                               )
                               .length;
-                          return HulamFilterBar(
-                            children: [
-                              HulamFilterChip(
-                                label: 'All (${_rows.length})',
-                                selected: _txFilter == 'all',
-                                onTap: () => setState(() => _txFilter = 'all'),
+                          return HulamSegmentedNav<String>(
+                            selected: _txFilter,
+                            onChanged: (next) =>
+                                setState(() => _txFilter = next),
+                            segments: [
+                              HulamNavSegment(
+                                value: 'all',
+                                label: 'All',
+                                count: _rows.length,
+                                semanticLabel: 'All (${_rows.length})',
                               ),
-                              HulamFilterChip(
-                                label: 'Needs attention ($attentionCount)',
-                                selected: _txFilter == 'attention',
-                                isEmpty: attentionCount == 0,
-                                onTap: () =>
-                                    setState(() => _txFilter = 'attention'),
+                              HulamNavSegment(
+                                value: 'attention',
+                                label: 'Attention',
+                                count: attentionCount,
+                                semanticLabel:
+                                    'Needs attention ($attentionCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'Overdue ($overdueCount)',
-                                selected: _txFilter == 'overdue',
-                                isEmpty: overdueCount == 0,
-                                onTap: () =>
-                                    setState(() => _txFilter = 'overdue'),
+                              HulamNavSegment(
+                                value: 'overdue',
+                                label: 'Overdue',
+                                count: overdueCount,
+                                semanticLabel: 'Overdue ($overdueCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'Unpaid ($unpaidCount)',
-                                selected: _txFilter == 'unpaid',
-                                isEmpty: unpaidCount == 0,
-                                onTap: () =>
-                                    setState(() => _txFilter = 'unpaid'),
+                              HulamNavSegment(
+                                value: 'unpaid',
+                                label: 'Unpaid',
+                                count: unpaidCount,
+                                semanticLabel: 'Unpaid ($unpaidCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'Completed ($completedCount)',
-                                selected: _txFilter == 'completed',
-                                isEmpty: completedCount == 0,
-                                onTap: () =>
-                                    setState(() => _txFilter = 'completed'),
+                              HulamNavSegment(
+                                value: 'completed',
+                                label: 'Done',
+                                count: completedCount,
+                                semanticLabel: 'Completed ($completedCount)',
                               ),
                             ],
                           );
@@ -1142,43 +1145,40 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                           final inactiveCount = _rows
                               .where((r) => r['account_status'] != 'active')
                               .length;
-                          return HulamFilterBar(
-                            children: [
-                              HulamFilterChip(
-                                label: 'All (${_rows.length})',
-                                selected: _accountFilter == 'all',
-                                onTap: () =>
-                                    setState(() => _accountFilter = 'all'),
+                          return HulamSegmentedNav<String>(
+                            selected: _accountFilter,
+                            onChanged: (next) =>
+                                setState(() => _accountFilter = next),
+                            segments: [
+                              HulamNavSegment(
+                                value: 'all',
+                                label: 'All',
+                                count: _rows.length,
+                                semanticLabel: 'All (${_rows.length})',
                               ),
-                              HulamFilterChip(
-                                label: 'ID Pending ($pendingIdCount)',
-                                selected: _accountFilter == 'pending_id',
-                                isEmpty: pendingIdCount == 0,
-                                onTap: () => setState(
-                                  () => _accountFilter = 'pending_id',
-                                ),
+                              HulamNavSegment(
+                                value: 'pending_id',
+                                label: 'ID Pending',
+                                count: pendingIdCount,
+                                semanticLabel: 'ID Pending ($pendingIdCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'Web Admins ($webAdminCount)',
-                                selected: _accountFilter == 'web_admin',
-                                isEmpty: webAdminCount == 0,
-                                onTap: () => setState(
-                                  () => _accountFilter = 'web_admin',
-                                ),
+                              HulamNavSegment(
+                                value: 'web_admin',
+                                label: 'Web Admins',
+                                count: webAdminCount,
+                                semanticLabel: 'Web Admins ($webAdminCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'Active ($activeCount)',
-                                selected: _accountFilter == 'active',
-                                isEmpty: activeCount == 0,
-                                onTap: () =>
-                                    setState(() => _accountFilter = 'active'),
+                              HulamNavSegment(
+                                value: 'active',
+                                label: 'Active',
+                                count: activeCount,
+                                semanticLabel: 'Active ($activeCount)',
                               ),
-                              HulamFilterChip(
-                                label: 'Inactive ($inactiveCount)',
-                                selected: _accountFilter == 'inactive',
-                                isEmpty: inactiveCount == 0,
-                                onTap: () =>
-                                    setState(() => _accountFilter = 'inactive'),
+                              HulamNavSegment(
+                                value: 'inactive',
+                                label: 'Inactive',
+                                count: inactiveCount,
+                                semanticLabel: 'Inactive ($inactiveCount)',
                               ),
                             ],
                           );

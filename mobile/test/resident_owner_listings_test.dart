@@ -226,13 +226,31 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Pending review'), 200);
+      final listScrollable = find
+          .descendant(
+            of: find.byType(RefreshIndicator),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        find.text('Pending review'),
+        200,
+        scrollable: listScrollable,
+      );
       expect(find.text('Pending review'), findsOneWidget);
-      await tester.scrollUntilVisible(find.text('Incoming requests'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Incoming requests'),
+        200,
+        scrollable: listScrollable,
+      );
       expect(find.text('Incoming requests'), findsOneWidget);
 
       approvedOnRefresh = true;
-      await tester.scrollUntilVisible(find.text('Live now'), -500);
+      await tester.scrollUntilVisible(
+        find.text('Live now'),
+        -500,
+        scrollable: listScrollable,
+      );
       await tester.drag(find.byType(RefreshIndicator), const Offset(0, 800));
       await tester.pumpAndSettle();
       await tester.drag(find.byType(RefreshIndicator), const Offset(0, 300));
@@ -241,7 +259,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(statusFetches, 2);
-      await tester.scrollUntilVisible(find.text('Live'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Live'),
+        200,
+        scrollable: listScrollable,
+      );
       expect(find.text('Live'), findsOneWidget);
     },
   );
@@ -433,7 +455,16 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(find.text('Edit'), 200);
+      await tester.scrollUntilVisible(
+        find.text('Edit'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(RefreshIndicator),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.drag(find.byType(ListView), const Offset(0, -160));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit'));
@@ -730,19 +761,29 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('All (3)'), findsOneWidget);
-      expect(find.text('Live (1)'), findsOneWidget);
-      expect(find.text('In review (1)'), findsOneWidget);
-      expect(find.text('Hidden (0)'), findsOneWidget);
+      final tabYs = <double>[];
+      for (final label in [
+        'All (3)',
+        'Live (1)',
+        'In review (1)',
+        'Hidden (0)',
+      ]) {
+        final tab = find.bySemanticsLabel(label);
+        expect(tab, findsOneWidget);
+        tabYs.add(tester.getCenter(tab).dy);
+      }
+      for (final y in tabYs.skip(1)) {
+        expect(y, closeTo(tabYs.first, 1.0));
+      }
       expect(find.text('Rejected (1)'), findsOneWidget);
 
-      await tester.tap(find.text('Live (1)'));
+      await tester.tap(find.bySemanticsLabel('Live (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Live Grass Cutter'), findsOneWidget);
       expect(find.text('Pending Folding Table'), findsNothing);
       expect(find.text('Rejected Impact Drill'), findsNothing);
 
-      await tester.tap(find.text('Hidden (0)'));
+      await tester.tap(find.bySemanticsLabel('Hidden (0)'));
       await tester.pumpAndSettle();
       expect(find.text('No matching listings'), findsOneWidget);
       expect(find.text('Show all'), findsOneWidget);

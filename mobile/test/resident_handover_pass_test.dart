@@ -148,10 +148,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Action needed (1)'), findsOneWidget);
-    expect(find.text('History (1)'), findsOneWidget);
+    expect(find.bySemanticsLabel('Action needed (1)'), findsOneWidget);
+    expect(find.bySemanticsLabel('History (1)'), findsOneWidget);
 
-    await tester.tap(find.text('Action needed (1)'));
+    await tester.tap(find.bySemanticsLabel('Action needed (1)'));
     await tester.pumpAndSettle();
     expect(find.text('Garden rake'), findsOneWidget);
     expect(find.text('Step ladder'), findsNothing);

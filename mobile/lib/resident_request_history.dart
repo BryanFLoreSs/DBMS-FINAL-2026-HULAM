@@ -1342,39 +1342,67 @@ class _QueueFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget chip(_ActivityQueueTab tab, String label, {bool isEmpty = false}) {
-      return HulamFilterChip(
-        label: label,
-        selected: selected == tab,
-        isEmpty: isEmpty,
-        onTap: () => onChanged(tab),
-      );
-    }
+    final showOverdue =
+        overdueCount > 0 || selected == _ActivityQueueTab.overdue;
+    final showPayDue =
+        (showUnpaid && unpaidCount > 0) || selected == _ActivityQueueTab.unpaid;
 
-    return HulamFilterBar(
-      padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        chip(_ActivityQueueTab.all, 'All ($allCount)'),
-        chip(
-          _ActivityQueueTab.yourTurn,
-          'Action needed ($yourTurnCount)',
-          isEmpty: yourTurnCount == 0,
+        HulamSegmentedNav<_ActivityQueueTab>(
+          padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+          selected: selected,
+          onChanged: onChanged,
+          segments: [
+            HulamNavSegment(
+              value: _ActivityQueueTab.all,
+              label: 'All',
+              count: allCount,
+              semanticLabel: 'All ($allCount)',
+            ),
+            HulamNavSegment(
+              value: _ActivityQueueTab.yourTurn,
+              label: 'Action',
+              count: yourTurnCount,
+              semanticLabel: 'Action needed ($yourTurnCount)',
+            ),
+            HulamNavSegment(
+              value: _ActivityQueueTab.waiting,
+              label: 'Waiting',
+              count: waitingCount,
+              semanticLabel: 'Waiting ($waitingCount)',
+            ),
+            HulamNavSegment(
+              value: _ActivityQueueTab.history,
+              label: 'History',
+              count: historyCount,
+              semanticLabel: 'History ($historyCount)',
+            ),
+          ],
         ),
-        chip(
-          _ActivityQueueTab.waiting,
-          'Waiting ($waitingCount)',
-          isEmpty: waitingCount == 0,
-        ),
-        if (overdueCount > 0 || selected == _ActivityQueueTab.overdue)
-          chip(_ActivityQueueTab.overdue, 'Overdue ($overdueCount)'),
-        if ((showUnpaid && unpaidCount > 0) ||
-            selected == _ActivityQueueTab.unpaid)
-          chip(_ActivityQueueTab.unpaid, 'Pay due ($unpaidCount)'),
-        chip(
-          _ActivityQueueTab.history,
-          'History ($historyCount)',
-          isEmpty: historyCount == 0,
-        ),
+        if (showOverdue || showPayDue) ...[
+          const SizedBox(height: HulamSpace.xs),
+          HulamFilterBar(
+            padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
+            children: [
+              if (showOverdue)
+                HulamFilterChip(
+                  label: 'Overdue ($overdueCount)',
+                  icon: Icons.warning_amber_rounded,
+                  selected: selected == _ActivityQueueTab.overdue,
+                  onTap: () => onChanged(_ActivityQueueTab.overdue),
+                ),
+              if (showPayDue)
+                HulamFilterChip(
+                  label: 'Pay due ($unpaidCount)',
+                  icon: Icons.payments_outlined,
+                  selected: selected == _ActivityQueueTab.unpaid,
+                  onTap: () => onChanged(_ActivityQueueTab.unpaid),
+                ),
+            ],
+          ),
+        ],
       ],
     );
   }
