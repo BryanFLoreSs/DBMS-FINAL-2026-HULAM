@@ -11,6 +11,7 @@ import 'pickup_map.dart';
 import 'resident_booking_chat.dart';
 import 'resident_borrower_indicators.dart';
 import 'resident_borrowing.dart';
+import 'resident_date_offer.dart';
 import 'resident_listing_schedule.dart';
 import 'resident_notifications.dart';
 import 'resident_profile.dart';
@@ -425,7 +426,21 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
       case 'open_profile':
         _selectTab(4, forceRefresh: true);
       case 'open_explore':
+      case 'request_new_dates':
         _selectTab(0);
+      case 'respond_date_offer':
+        final offerId = item.offerId;
+        if (offerId == null) {
+          _selectTab(1, forceRefresh: true);
+          return;
+        }
+        final accepted = await showDateOfferSheet(
+          context,
+          client: widget.client,
+          offerId: offerId,
+        );
+        if (!mounted) return;
+        if (accepted != null) _selectTab(1, forceRefresh: true);
       case 'open_verification':
         if (widget.onOpenVerification case final openVerification?) {
           openVerification();

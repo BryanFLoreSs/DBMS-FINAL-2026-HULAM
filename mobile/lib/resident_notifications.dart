@@ -66,6 +66,7 @@ class ResidentNotificationItem {
 
   int? get listingId => (actionPayload['listing_id'] as num?)?.toInt();
   int? get requestId => (actionPayload['request_id'] as num?)?.toInt();
+  int? get offerId => (actionPayload['offer_id'] as num?)?.toInt();
   String? get listingName {
     final raw = (actionPayload['listing_name'] as String?)?.trim();
     return (raw != null && raw.isNotEmpty) ? raw : null;
@@ -148,6 +149,8 @@ class ResidentNotificationItem {
     'open_profile' => 'View perks & level',
     'open_explore' => 'Browse Explore',
     'open_verification' => 'Check ID status',
+    'respond_date_offer' => 'Review offer',
+    'request_new_dates' => 'Pick new dates',
     _ => null,
   };
 
@@ -161,6 +164,8 @@ class ResidentNotificationItem {
     'open_profile' => Icons.workspace_premium_outlined,
     'open_explore' => Icons.explore_outlined,
     'open_verification' => Icons.badge_outlined,
+    'respond_date_offer' => Icons.event_available_outlined,
+    'request_new_dates' => Icons.edit_calendar_outlined,
     _ => Icons.arrow_forward_rounded,
   };
 

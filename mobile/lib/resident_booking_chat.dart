@@ -242,6 +242,7 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
         'approved' => 'Approved',
         'declined' => 'Declined',
         'cancelled' => 'Cancelled',
+        'expired' => 'Expired',
         _ => 'Pending',
       },
     };
