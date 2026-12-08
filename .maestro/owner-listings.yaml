@@ -5,11 +5,12 @@ tags:
   - listings
 ---
 - launchApp
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"
 
-# Open My listings tab
+# Switch to Lending mode and open My listings tab
+- tapOn: "Lending mode.*"
 - tapOn: "My listings.*"
-- assertVisible: ".*Your listings.*"
+- assertVisible: "[\\s\\S]*Your listings[\\s\\S]*"
 - assertVisible: "Add listing"
 
 # Open Add listing form and test empty-form validation (non-destructive)
@@ -27,4 +28,5 @@ tags:
 
 # Cancel back to My listings without creating data
 - tapOn: "Back"
-- assertVisible: ".*Your listings.*"
+- assertVisible: "[\\s\\S]*Your listings[\\s\\S]*"
+- tapOn: "Borrowing mode.*"

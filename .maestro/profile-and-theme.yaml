@@ -6,16 +6,17 @@ tags:
   - persistence
 ---
 - launchApp
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"
 
-# Open Profile tab and verify account & trust sections
+# Open Profile tab and verify wallet, journey, and account sections
 - tapOn: "Profile.*"
-- assertVisible: "Identity & Trust"
-- assertVisible: "Your Activity"
+- assertVisible: "Wallet & Rewards"
+- assertVisible: "Neighbor Journey"
 
 # Scroll to Community & Account and toggle Dark mode
-- scroll
-- assertVisible: "Community & Account"
+- scrollUntilVisible:
+    element: "Community & Account"
+    direction: DOWN
 - assertVisible: "Appearance.*"
 - tapOn: "Appearance.*"
 - tapOn: ".*Dark.*"
@@ -23,13 +24,15 @@ tags:
 
 # Verify Explore renders in Dark mode, then restore Match device
 - tapOn: "Explore.*"
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"
 - tapOn: "Profile.*"
-- scroll
+- scrollUntilVisible:
+    element: "Appearance.*"
+    direction: DOWN
 - tapOn: "Appearance.*"
 - tapOn: ".*Match device.*"
 - assertVisible: "Appearance\nMatch device"
 
 # Verify session persists across app restart
 - launchApp
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"

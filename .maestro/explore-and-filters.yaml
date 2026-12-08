@@ -6,25 +6,27 @@ tags:
   - smoke
 ---
 - launchApp
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"
 - assertVisible: "Available equipment"
 
 # Toggle Rent filter and verify rental catalog updates
-- tapOn: "Rent.*"
+- tapOn: "Rent"
 - assertVisible: "Daily equipment rentals"
 
 # Search for a non-existent query and verify empty state + Clear filters
 - tapOn: "Search equipment"
 - inputText: "zzzznonexistent"
-- tapOn:
-    id: "Search"
-- assertVisible: "No matching equipment.*"
+- pressKey: Enter
+- assertVisible: "No matching equipment[\\s\\S]*"
 - tapOn: "Clear filters"
 - assertVisible: "Available equipment"
 
 # Open a listing detail screen and navigate back
-- tapOn: ".*View details.*"
+- tapOn: "[\\s\\S]*View details[\\s\\S]*"
+- scrollUntilVisible:
+    element: "How handover works"
+    direction: DOWN
 - assertVisible: "How handover works"
-- assertVisible: "Request.*"
-- tapOn: "Back.*"
-- assertVisible: "Tools near you"
+- assertVisible: "Request[\\s\\S]*"
+- tapOn: "Back"
+- assertVisible: "Tools & equipment in Barangay 10"

@@ -8,10 +8,11 @@ tags:
 ---
 - launchApp
 - extendedWaitUntil:
-    visible: "Tools near you"
+    visible: "Tools & equipment in Barangay 10"
     timeout: 15000
 
-# Open My listings and Add listing
+# Switch to Lending mode, open My listings and Add listing
+- tapOn: "Lending mode.*"
 - tapOn: "My listings.*"
 - extendedWaitUntil:
     visible: "Add listing"
@@ -49,5 +50,6 @@ tags:
 # Return cleanly without creating stray test listings
 - tapOn: "Back"
 - extendedWaitUntil:
-    visible: ".*Your listings.*"
+    visible: "[\\s\\S]*Your listings[\\s\\S]*"
     timeout: 10000
+- tapOn: "Borrowing mode.*"

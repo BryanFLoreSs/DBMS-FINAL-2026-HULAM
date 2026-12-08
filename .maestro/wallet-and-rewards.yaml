@@ -1,0 +1,31 @@
+appId: com.hulam.local.p7v2rf29ds
+name: HULAM Wallet, Trust Points, Tier Discounts & Add Listing Offer Type Flow
+tags:
+  - wallet
+  - points
+  - rewards
+---
+- launchApp
+- assertVisible: "Tools & equipment in Barangay 10"
+
+# Verify Wallet & Rewards card and ledger history on Profile
+- tapOn: "Profile.*"
+- assertVisible: "Wallet & Rewards"
+- assertVisible: "[\\s\\S]*Balance & Trust Points[\\s\\S]*On-App Balance[\\s\\S]*Trust Points[\\s\\S]*"
+- assertVisible: "Neighbor Journey"
+- tapOn: "View balance & points history"
+- assertVisible: "Balance & Trust Points History"
+- tapOn: "Scrim"
+- assertVisible: "Wallet & Rewards"
+
+# Switch to Lending mode and verify Add listing Offer type section
+- tapOn: "Explore.*"
+- tapOn: "Lending mode.*"
+- tapOn: "My listings.*"
+- tapOn: "Add listing"
+- scrollUntilVisible:
+    element: "Offer type.*"
+    direction: DOWN
+- assertVisible: "Offer type.*"
+- tapOn: "Back"
+- tapOn: "Borrowing mode.*"

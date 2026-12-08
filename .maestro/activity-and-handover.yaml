@@ -6,16 +6,16 @@ tags:
   - chat
 ---
 - launchApp
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"
 
 # Open Requests tab and verify dashboard & filter chips
 - tapOn: "Requests.*"
-- assertVisible: "Borrow & rental dashboard.*"
+- assertVisible: "Borrow & rental dashboard[\\s\\S]*"
 - tapOn: "Action needed.*"
 - tapOn: "All \\(.*"
 
 # Open first request into Handover Pass
-- tapOn: ".*Step [1-4] of 4.*"
+- tapOn: "[\\s\\S]*Step [1-4] of 4[\\s\\S]*"
 - assertVisible: "Booked dates"
 - assertVisible: "Message owner"
 
@@ -26,8 +26,10 @@ tags:
 - tapOn: "Back"
 - assertVisible: "Booked dates"
 - tapOn: "Back"
-- assertVisible: "Borrow & rental dashboard.*"
+- assertVisible: "Borrow & rental dashboard[\\s\\S]*"
 
-# Open Owner Inbox tab
-- tapOn: ".*Inbox.*"
-- assertVisible: "Lending dashboard.*"
+# Switch to Lending mode and open Owner Inbox tab
+- tapOn: "Lending mode.*"
+- tapOn: "Inbox.*"
+- assertVisible: "Lending dashboard[\\s\\S]*"
+- tapOn: "Borrowing mode.*"

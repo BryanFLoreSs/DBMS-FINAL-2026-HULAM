@@ -1,18 +1,16 @@
 appId: com.hulam.local.p7v2rf29ds
-name: HULAM Resident Onboarding Walkthrough
+name: HULAM Borrowing Rules & Onboarding Walkthrough
 tags:
   - onboarding
   - smoke
 ---
 - launchApp
-- assertVisible: "Tools near you"
-- tapOn: "How HULAM works"
-- assertVisible: "How HULAM works"
-- assertVisible: "Borrow or rent tools from Barangay 10 neighbors in 4 simple steps."
-- assertVisible: "Pick & request"
-- assertVisible: "Pay GCash deposit"
-- assertVisible: "Chat & pick up"
-- assertVisible: "Return & build trust"
-- tapOn: "Got it"
-- assertNotVisible: "Return & build trust"
-- assertVisible: "Tools near you"
+- assertVisible: "Tools & equipment in Barangay 10"
+- tapOn: "Profile.*"
+- scrollUntilVisible:
+    element: "Barangay 10 borrowing rules[\\s\\S]*"
+    direction: DOWN
+- tapOn: "Barangay 10 borrowing rules[\\s\\S]*"
+- assertVisible: "Barangay 10 Borrowing Rules"
+- tapOn: "Scrim"
+- assertVisible: "Community & Account"
