@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -10,6 +11,8 @@ import 'resident_borrower_indicators.dart';
 import 'resident_borrower_rating_card.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'resident_wallet.dart';
+import 'return_proof_photos.dart';
 
 /// Parsed view model for a HULAM booking handover, derived purely from the
 /// existing `equipment_requests` and `equipment_transactions` rows.
@@ -39,10 +42,20 @@ class HandoverPassData {
     this.depositAmount,
     this.serviceFee,
     this.paymentStatus,
+    this.paymentMethod,
     this.paymongoCheckoutUrl,
     this.borrowerAvgRating,
     this.borrowerRatingCount = 0,
     this.bookingRating,
+    this.earlyReturnRequestedAt,
+    this.earlyReturnNote,
+    this.borrowerReturnPhotoPath,
+    this.lenderReturnPhotoPath,
+    this.discountPercent = 0,
+    this.originalDepositAmount,
+    this.originalRentalFee,
+    this.trustPointsUsed = 0,
+    this.depositIsRefundable = true,
   });
 
   factory HandoverPassData.fromRow(
@@ -121,10 +134,25 @@ class HandoverPassData {
       depositAmount: transaction?['deposit_amount'] as num?,
       serviceFee: transaction?['service_fee'] as num?,
       paymentStatus: transaction?['payment_status'] as String?,
+      paymentMethod: transaction?['payment_method'] as String?,
       paymongoCheckoutUrl: transaction?['paymongo_checkout_url'] as String?,
       borrowerAvgRating: request['borrower_avg_rating'] as num?,
       borrowerRatingCount: (request['borrower_rating_count'] as int?) ?? 0,
       bookingRating: request['booking_rating'] as int?,
+      earlyReturnRequestedAt:
+          transaction?['early_return_requested_at'] as String?,
+      earlyReturnNote: (transaction?['early_return_note'] as String?)?.trim(),
+      borrowerReturnPhotoPath:
+          (transaction?['borrower_return_photo_path'] as String?)?.trim(),
+      lenderReturnPhotoPath:
+          (transaction?['lender_return_photo_path'] as String?)?.trim(),
+      discountPercent: (transaction?['discount_percent'] as num?)?.toInt() ?? 0,
+      originalDepositAmount: transaction?['original_deposit_amount'] as num?,
+      originalRentalFee: transaction?['original_rental_fee'] as num?,
+      trustPointsUsed:
+          (transaction?['trust_points_used'] as num?)?.toInt() ?? 0,
+      depositIsRefundable:
+          (transaction?['deposit_is_refundable'] as bool?) ?? true,
     );
   }
 
@@ -157,10 +185,20 @@ class HandoverPassData {
   final num? depositAmount;
   final num? serviceFee;
   final String? paymentStatus;
+  final String? paymentMethod;
   final String? paymongoCheckoutUrl;
   final num? borrowerAvgRating;
   final int borrowerRatingCount;
   final int? bookingRating;
+  final String? earlyReturnRequestedAt;
+  final String? earlyReturnNote;
+  final String? borrowerReturnPhotoPath;
+  final String? lenderReturnPhotoPath;
+  final int discountPercent;
+  final num? originalDepositAmount;
+  final num? originalRentalFee;
+  final int trustPointsUsed;
+  final bool depositIsRefundable;
 
   String? get formattedBorrowerRating {
     final avg = borrowerAvgRating;
@@ -265,6 +303,11 @@ class HandoverPassData {
           : 'Deposit paid · Ready for pickup';
     }
     if (transactionStatus == 'released') {
+      if (earlyReturnRequestedAt != null) {
+        return isOwner
+            ? 'Early return requested · Tap to confirm return'
+            : 'Early return requested · Waiting for owner';
+      }
       return isOwner
           ? 'Borrowed · Tap when returned'
           : 'In your care · View return details';
@@ -291,7 +334,7 @@ class HandoverPassData {
       'Pending' || 'Approved' => ('Approve request', 'approve'),
       'Awaiting pickup' =>
         depositConfirmedAt == null ? null : ('Release item now', 'release'),
-      'Released' => ('Mark item returned', 'return'),
+      'Released' => ('Confirm item returned', 'return'),
       _ => null,
     };
   }
@@ -344,7 +387,10 @@ class HandoverPassData {
           : 'Past the 11:59 PM deadline. Return the item to the owner as soon as possible so they can close this booking.';
     }
     if (isReturned) {
-      return 'This equipment has been returned and any remaining dates are free again. The refundable deposit ($formattedDeposit) is cleared for return settlement upon item inspection.';
+      if (!depositIsRefundable && trustPointsUsed > 0) {
+        return 'This equipment has been returned and any remaining dates are free again. The deposit was covered using $trustPointsUsed Trust Points (non-refundable).';
+      }
+      return 'This equipment has been returned and any remaining dates are free again. The refundable deposit ($formattedDeposit) is cleared for return settlement to your On-App Balance.';
     }
     if (isDeclined) {
       return 'This request was declined. You can browse other available Barangay 10 listings anytime.';
@@ -406,6 +452,7 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
   final _ratingCommentController = TextEditingController();
   bool _submittingRating = false;
   String? _ratingError;
+  ResidentWalletSummary? _wallet;
 
   bool get _busy => _activeAction != null;
 
@@ -414,9 +461,16 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _submittedRating = _data.bookingRating;
+    _loadWallet();
     if (_data.isReturned) {
       _loadExistingRating();
     }
+  }
+
+  Future<void> _loadWallet() async {
+    final wallet = await fetchResidentWalletSummary(widget.client);
+    if (!mounted) return;
+    setState(() => _wallet = wallet);
   }
 
   @override
@@ -526,6 +580,7 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
     });
     try {
       final refreshed = await _fetchPassData();
+      await _loadWallet();
       if (!mounted) return;
       setState(() {
         _data = refreshed;
@@ -617,6 +672,417 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
       if (!mounted) return;
       setState(() {
         _errorMessage = 'Could not complete that step. Check your connection, dates, and deposit status, then try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _activeAction = null);
+    }
+  }
+
+  Future<void> _settleWithWalletOrPoints({
+    bool useTrustPoints = false,
+    bool useWalletBalance = false,
+  }) async {
+    if (_busy) return;
+    setState(() {
+      _activeAction = 'settle';
+      _errorMessage = null;
+    });
+    try {
+      await widget.client.rpc(
+        'settle_booking_payment',
+        params: {
+          'target_request_id': _data.requestId,
+          'use_trust_points_for_deposit': useTrustPoints,
+          'use_wallet_balance': useWalletBalance,
+        },
+      );
+      _changed = true;
+      final refreshed = await _fetchPassData();
+      await _loadWallet();
+      if (!mounted) return;
+      setState(() {
+        _data = refreshed;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            useTrustPoints && !useWalletBalance
+                ? 'Trust Points applied to non-refundable deposit.'
+                : 'Booking payment settled.',
+          ),
+        ),
+      );
+    } on PostgrestException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.message.isNotEmpty
+            ? e.message
+            : 'Could not settle payment. Please try again.';
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Could not settle payment. Please try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _activeAction = null);
+    }
+  }
+
+  Future<void> _showEarlyReturnSheet() async {
+    if (_busy) return;
+    String noteText = _data.earlyReturnNote ?? '';
+    String? uploadedPhotoPath = _data.borrowerReturnPhotoPath;
+    bool uploadingPhoto = false;
+    String? sheetError;
+
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final theme = Theme.of(sheetContext);
+          final colors = theme.colorScheme;
+          Future<void> pickPhoto(ImageSource source) async {
+            if (uploadingPhoto) return;
+            setSheetState(() {
+              uploadingPhoto = true;
+              sheetError = null;
+            });
+            try {
+              final path = await pickAndUploadReturnProofPhoto(
+                client: widget.client,
+                requestId: _data.requestId,
+                isOwner: false,
+                source: source,
+              );
+              if (sheetContext.mounted) {
+                setSheetState(() {
+                  if (path != null) uploadedPhotoPath = path;
+                  uploadingPhoto = false;
+                });
+              }
+            } catch (_) {
+              if (sheetContext.mounted) {
+                setSheetState(() {
+                  uploadingPhoto = false;
+                  sheetError = 'Could not upload proof photo. Try again.';
+                });
+              }
+            }
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                HulamSpace.lg,
+                0,
+                HulamSpace.lg,
+                MediaQuery.viewInsetsOf(sheetContext).bottom + HulamSpace.lg,
+              ),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      'Request early return',
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: HulamSpace.xs),
+                    Text(
+                      'Let the lender know you are ready to return the item early. Only the lender can confirm the return.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: HulamSpace.md),
+                    TextFormField(
+                      initialValue: noteText,
+                      maxLength: 300,
+                      minLines: 2,
+                      maxLines: 4,
+                      onChanged: (value) => noteText = value,
+                      decoration: const InputDecoration(
+                        labelText: 'Return note (optional)',
+                        hintText: 'e.g. Ready to drop off at Purok 3 today',
+                      ),
+                    ),
+                    const SizedBox(height: HulamSpace.sm),
+                    Text(
+                      'Proof photo (optional)',
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: HulamSpace.xs),
+                    Wrap(
+                      spacing: HulamSpace.sm,
+                      runSpacing: HulamSpace.xs,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: uploadingPhoto
+                              ? null
+                              : () => pickPhoto(ImageSource.camera),
+                          icon: const Icon(
+                            Icons.photo_camera_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Take photo'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: uploadingPhoto
+                              ? null
+                              : () => pickPhoto(ImageSource.gallery),
+                          icon: const Icon(
+                            Icons.photo_library_outlined,
+                            size: 18,
+                          ),
+                          label: const Text('Gallery'),
+                        ),
+                      ],
+                    ),
+                    if (uploadedPhotoPath != null &&
+                        uploadedPhotoPath!.isNotEmpty) ...[
+                      const SizedBox(height: HulamSpace.xs),
+                      Text(
+                        'Proof photo attached.',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                    if (sheetError != null) ...[
+                      const SizedBox(height: HulamSpace.xs),
+                      Text(
+                        sheetError!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: colors.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: HulamSpace.md),
+                    FilledButton(
+                      onPressed: uploadingPhoto
+                          ? null
+                          : () => Navigator.pop(sheetContext, true),
+                      child: Text(
+                        uploadingPhoto
+                            ? 'Uploading photo…'
+                            : 'Send early return request',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    final trimmedNote = noteText.trim();
+    if (!mounted || submitted != true) return;
+
+    setState(() {
+      _activeAction = 'early_return';
+      _errorMessage = null;
+    });
+    try {
+      await widget.client.rpc(
+        'request_early_return',
+        params: {
+          'target_request_id': _data.requestId,
+          if (trimmedNote.isNotEmpty) 'note': trimmedNote,
+          if (uploadedPhotoPath != null && uploadedPhotoPath!.isNotEmpty)
+            'proof_photo_path': uploadedPhotoPath,
+        },
+      );
+      _changed = true;
+      final refreshed = await _fetchPassData();
+      if (!mounted) return;
+      setState(() => _data = refreshed);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Early return request sent to lender.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = 'Could not send early return request. Try again.';
+      });
+    } finally {
+      if (mounted) setState(() => _activeAction = null);
+    }
+  }
+
+  Future<void> _showConfirmReturnSheet() async {
+    if (_busy) return;
+    String? uploadedPhotoPath = _data.lenderReturnPhotoPath;
+    bool uploadingPhoto = false;
+    String? sheetError;
+
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final theme = Theme.of(sheetContext);
+          final colors = theme.colorScheme;
+          Future<void> pickPhoto(ImageSource source) async {
+            if (uploadingPhoto) return;
+            setSheetState(() {
+              uploadingPhoto = true;
+              sheetError = null;
+            });
+            try {
+              final path = await pickAndUploadReturnProofPhoto(
+                client: widget.client,
+                requestId: _data.requestId,
+                isOwner: true,
+                source: source,
+              );
+              if (sheetContext.mounted) {
+                setSheetState(() {
+                  if (path != null) uploadedPhotoPath = path;
+                  uploadingPhoto = false;
+                });
+              }
+            } catch (_) {
+              if (sheetContext.mounted) {
+                setSheetState(() {
+                  uploadingPhoto = false;
+                  sheetError = 'Could not upload proof photo. Try again.';
+                });
+              }
+            }
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                HulamSpace.lg,
+                0,
+                HulamSpace.lg,
+                HulamSpace.lg,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Confirm item returned',
+                    style: theme.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: HulamSpace.xs),
+                  Text(
+                    'Confirm you received the item in good condition. Remaining booked dates will be freed immediately.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: HulamSpace.md),
+                  Text(
+                    'Return proof photo (optional)',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: HulamSpace.xs),
+                  Wrap(
+                    spacing: HulamSpace.sm,
+                    runSpacing: HulamSpace.xs,
+                    children: [
+                      OutlinedButton.icon(
+                        onPressed: uploadingPhoto
+                            ? null
+                            : () => pickPhoto(ImageSource.camera),
+                        icon: const Icon(Icons.photo_camera_outlined, size: 18),
+                        label: const Text('Take photo'),
+                      ),
+                      OutlinedButton.icon(
+                        onPressed: uploadingPhoto
+                            ? null
+                            : () => pickPhoto(ImageSource.gallery),
+                        icon: const Icon(
+                          Icons.photo_library_outlined,
+                          size: 18,
+                        ),
+                        label: const Text('Gallery'),
+                      ),
+                    ],
+                  ),
+                  if (uploadedPhotoPath != null &&
+                      uploadedPhotoPath!.isNotEmpty) ...[
+                    const SizedBox(height: HulamSpace.xs),
+                    Text(
+                      'Proof photo attached.',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                  if (sheetError != null) ...[
+                    const SizedBox(height: HulamSpace.xs),
+                    Text(
+                      sheetError!,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: colors.error,
+                      ),
+                    ),
+                  ],
+                  const SizedBox(height: HulamSpace.md),
+                  FilledButton(
+                    onPressed: uploadingPhoto
+                        ? null
+                        : () => Navigator.pop(sheetContext, true),
+                    child: Text(
+                      uploadingPhoto
+                          ? 'Uploading photo…'
+                          : 'Confirm item returned',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (!mounted || confirmed != true) return;
+    setState(() {
+      _activeAction = 'advance';
+      _errorMessage = null;
+    });
+    try {
+      await widget.client.rpc(
+        'confirm_equipment_return',
+        params: {
+          'target_request_id': _data.requestId,
+          if (uploadedPhotoPath != null && uploadedPhotoPath!.isNotEmpty)
+            'proof_photo_path': uploadedPhotoPath,
+        },
+      );
+      _changed = true;
+      final refreshed = await _fetchPassData();
+      await _loadWallet();
+      if (!mounted) return;
+      setState(() => _data = refreshed);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Return confirmed.')));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage =
+            'Could not confirm return. Check your connection and try again.';
       });
     } finally {
       if (mounted) setState(() => _activeAction = null);
@@ -1280,7 +1746,9 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                           data.agreedRentalFee !=
                                                               null
                                                       ? 'Deposit ${data.formattedDeposit} · Rental ${data.formattedAgreedFee!} · Platform fee ${data.formattedServiceFee} (5%, min ₱10)'
-                                                      : 'Refundable deposit ${data.formattedDeposit} · Free borrow',
+                                                      : data.depositIsRefundable
+                                                      ? 'Refundable deposit ${data.formattedDeposit} · Free borrow'
+                                                      : 'Deposit covered with ${data.trustPointsUsed} Trust Points (non-refundable) · Free borrow',
                                                   style: theme
                                                       .textTheme
                                                       .bodySmall
@@ -1292,6 +1760,21 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                         ],
                                                       ),
                                                 ),
+                                                if (data.discountPercent >
+                                                    0) ...[
+                                                  const SizedBox(height: 4),
+                                                  Text(
+                                                    '${data.discountPercent}% tier discount applied to deposit & rental fee',
+                                                    style: theme
+                                                        .textTheme
+                                                        .labelSmall
+                                                        ?.copyWith(
+                                                          color: colors.primary,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                  ),
+                                                ],
                                                 const Divider(height: 12),
                                                 Row(
                                                   mainAxisAlignment:
@@ -1348,8 +1831,13 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                                   HulamStatusChip(
                                                     label: switch (data
                                                         .paymentStatus) {
-                                                      'paid' =>
-                                                        'GCash payment settled',
+                                                      'paid' => switch (data
+                                                          .paymentMethod) {
+                                                        'trust_points' => 'Trust Points deposit settled',
+                                                        'wallet' ||
+                                                        'trust_points_and_wallet' => 'On-App Balance payment settled',
+                                                        _ => 'GCash payment settled',
+                                                      },
                                                       'failed' => 'GCash payment failed — try again',
                                                       _ =>
                                                         'GCash payment pending',
@@ -1369,6 +1857,67 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                           ),
                                         ],
                                         if (data.canPayViaPaymongo) ...[
+                                          if (_wallet != null &&
+                                              data.effectiveDeposit > 0 &&
+                                              data.trustPointsUsed == 0 &&
+                                              _wallet!.trustPoints >=
+                                                  data.effectiveDeposit
+                                                      .ceil()) ...[
+                                            const SizedBox(
+                                              height: HulamSpace.md,
+                                            ),
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minWidth: double.infinity,
+                                                minHeight: 48,
+                                              ),
+                                              child: OutlinedButton.icon(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                          _settleWithWalletOrPoints(
+                                                            useTrustPoints:
+                                                                true,
+                                                          ),
+                                                icon: const Icon(
+                                                  Icons.stars_rounded,
+                                                ),
+                                                label: Text(
+                                                  'Use ${data.effectiveDeposit.ceil()} Trust Points for deposit (non-refundable)',
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                          if (_wallet != null &&
+                                              (data.totalPayable ?? 0) > 0 &&
+                                              _wallet!.balancePhp >=
+                                                  (data.totalPayable ?? 0)) ...[
+                                            const SizedBox(
+                                              height: HulamSpace.sm,
+                                            ),
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(
+                                                minWidth: double.infinity,
+                                                minHeight: 48,
+                                              ),
+                                              child: FilledButton.tonalIcon(
+                                                onPressed: _busy
+                                                    ? null
+                                                    : () =>
+                                                          _settleWithWalletOrPoints(
+                                                            useWalletBalance:
+                                                                true,
+                                                          ),
+                                                icon: const Icon(
+                                                  Icons
+                                                      .account_balance_wallet_outlined,
+                                                ),
+                                                label: Text(
+                                                  'Pay ${data.formattedTotalPayable ?? ''} via On-App Balance',
+                                                ),
+                                              ),
+                                            ),
+                                          ],
                                           const SizedBox(height: HulamSpace.md),
                                           ConstrainedBox(
                                             constraints: const BoxConstraints(
@@ -1390,6 +1939,156 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                             ),
                                           ),
                                         ],
+                                        if (data.transactionStatus ==
+                                                'released' &&
+                                            data.earlyReturnRequestedAt !=
+                                                null) ...[
+                                          const SizedBox(height: HulamSpace.md),
+                                          Container(
+                                            width: double.infinity,
+                                            padding: const EdgeInsets.all(
+                                              HulamSpace.md,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: status
+                                                  .background[HulamTone.info],
+                                              borderRadius:
+                                                  BorderRadius.circular(
+                                                    HulamRadius.md,
+                                                  ),
+                                            ),
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              children: [
+                                                Row(
+                                                  children: [
+                                                    Icon(
+                                                      Icons
+                                                          .assignment_return_outlined,
+                                                      size: 18,
+                                                      color:
+                                                          status
+                                                              .foreground[HulamTone
+                                                              .info],
+                                                    ),
+                                                    const SizedBox(width: 6),
+                                                    Text(
+                                                      'Early return requested',
+                                                      style: theme
+                                                          .textTheme
+                                                          .labelLarge
+                                                          ?.copyWith(
+                                                            color:
+                                                                status
+                                                                    .foreground[HulamTone
+                                                                    .info],
+                                                            fontWeight:
+                                                                FontWeight.w700,
+                                                          ),
+                                                    ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 4),
+                                                Text(
+                                                  _formatTimestamp(
+                                                    context,
+                                                    data.earlyReturnRequestedAt!,
+                                                  ),
+                                                  style: theme
+                                                      .textTheme
+                                                      .labelSmall
+                                                      ?.copyWith(
+                                                        color: colors
+                                                            .onSurfaceVariant,
+                                                      ),
+                                                ),
+                                                if (data.earlyReturnNote
+                                                    case final String note
+                                                    when note.isNotEmpty) ...[
+                                                  const SizedBox(height: 6),
+                                                  Text(
+                                                    note,
+                                                    style: theme
+                                                        .textTheme
+                                                        .bodySmall,
+                                                  ),
+                                                ],
+                                                if (data.borrowerReturnPhotoPath
+                                                    case final String photoPath
+                                                    when photoPath
+                                                        .isNotEmpty) ...[
+                                                  const SizedBox(
+                                                    height: HulamSpace.sm,
+                                                  ),
+                                                  ReturnProofPhotoCard(
+                                                    client: widget.client,
+                                                    objectPath: photoPath,
+                                                    label:
+                                                        'Borrower return proof',
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                        if (data.isReturned &&
+                                            ((data
+                                                        .borrowerReturnPhotoPath
+                                                        ?.isNotEmpty ??
+                                                    false) ||
+                                                (data
+                                                        .lenderReturnPhotoPath
+                                                        ?.isNotEmpty ??
+                                                    false))) ...[
+                                          const SizedBox(height: HulamSpace.md),
+                                          if (data.borrowerReturnPhotoPath
+                                              case final String bPhoto
+                                              when bPhoto.isNotEmpty) ...[
+                                            ReturnProofPhotoCard(
+                                              client: widget.client,
+                                              objectPath: bPhoto,
+                                              label: 'Borrower return proof',
+                                            ),
+                                            const SizedBox(
+                                              height: HulamSpace.xs,
+                                            ),
+                                          ],
+                                          if (data.lenderReturnPhotoPath
+                                              case final String lPhoto
+                                              when lPhoto.isNotEmpty)
+                                            ReturnProofPhotoCard(
+                                              client: widget.client,
+                                              objectPath: lPhoto,
+                                              label: 'Lender return proof',
+                                            ),
+                                        ],
+                                        if (data.transactionStatus ==
+                                                'released' &&
+                                            !data.isOwner) ...[
+                                          const SizedBox(height: HulamSpace.md),
+                                          ConstrainedBox(
+                                            constraints: const BoxConstraints(
+                                              minWidth: double.infinity,
+                                              minHeight: 48,
+                                            ),
+                                            child: FilledButton.tonalIcon(
+                                              onPressed: _busy
+                                                  ? null
+                                                  : _showEarlyReturnSheet,
+                                              icon: const Icon(
+                                                Icons
+                                                    .assignment_return_outlined,
+                                              ),
+                                              label: Text(
+                                                data.earlyReturnRequestedAt !=
+                                                        null
+                                                    ? 'Update early return request'
+                                                    : 'Request early return',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
                                         if (primaryAction case (
                                           final label,
                                           final action,
@@ -1403,7 +2102,9 @@ class _ResidentHandoverPassScreenState extends State<ResidentHandoverPassScreen>
                                             child: FilledButton(
                                               onPressed: _busy
                                                   ? null
-                                                  : () => _advance(action),
+                                                  : () => action == 'return'
+                                                        ? _showConfirmReturnSheet()
+                                                        : _advance(action),
                                               child: Text(
                                                 _activeAction == 'advance'
                                                     ? 'Saving…'

@@ -28,4 +28,54 @@ void main() {
     expect(maxed.progress, 1.0);
     expect(maxed.xpToNextLevel, 0);
   });
+
+  test(
+    'tier discount scales per level and spending trust points keeps level',
+    () {
+      final lvl1 = NeighborProgress.compute(
+        isVerified: true,
+        listingsCount: 0,
+        requestsCount: 0,
+        completedCount: 0,
+      );
+      expect(lvl1.level, 1);
+      expect(lvl1.discountPercent, 0);
+      expect(lvl1.canPublishPaidRentals, isFalse);
+
+      final lvl2 = NeighborProgress.compute(
+        isVerified: true,
+        listingsCount: 0,
+        requestsCount: 1,
+        completedCount: 0,
+        persistedXp: 150,
+        trustPoints: 40,
+      );
+      expect(lvl2.level, 2);
+      expect(lvl2.discountPercent, 5);
+      expect(lvl2.trustPoints, 40);
+      expect(lvl2.canPublishPaidRentals, isTrue);
+
+      final lvl3 = NeighborProgress.compute(
+        isVerified: true,
+        listingsCount: 0,
+        requestsCount: 1,
+        completedCount: 0,
+        persistedXp: 350,
+        trustPoints: 0,
+      );
+      expect(lvl3.level, 3);
+      expect(lvl3.discountPercent, 10);
+
+      final lvl4 = NeighborProgress.compute(
+        isVerified: true,
+        listingsCount: 0,
+        requestsCount: 1,
+        completedCount: 0,
+        persistedXp: 500,
+        trustPoints: 25,
+      );
+      expect(lvl4.level, 4);
+      expect(lvl4.discountPercent, 15);
+    },
+  );
 }

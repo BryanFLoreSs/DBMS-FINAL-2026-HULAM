@@ -13,5 +13,9 @@ const String kHandoverRequestSelect =
     'requested_start_date, requested_end_date, '
     'equipment_transactions(transaction_status, released_at, return_due_at, '
     'returned_at, deposit_confirmed_at, agreed_rental_fee, deposit_amount, '
-    'service_fee, payment_status, paymongo_checkout_url), '
+    'service_fee, payment_status, payment_method, paymongo_checkout_url, '
+    'early_return_requested_at, early_return_note, '
+    'borrower_return_photo_path, lender_return_photo_path, '
+    'discount_percent, original_deposit_amount, original_rental_fee, '
+    'trust_points_used, deposit_is_refundable), '
     'equipment_listings(item_name, pickup_location, pickup_lat, pickup_lng)';

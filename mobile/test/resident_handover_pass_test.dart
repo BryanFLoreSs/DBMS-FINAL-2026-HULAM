@@ -597,11 +597,245 @@ void main() {
       expect(find.text('Returned clean on time'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'borrower can request early return while released and cannot confirm return',
+    (tester) async {
+      Map<String, dynamic>? earlyReturnPayload;
+      var requested = false;
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, []);
+            }
+            if (request.url.path == '/rest/v1/rpc/request_early_return') {
+              earlyReturnPayload =
+                  jsonDecode(request.body) as Map<String, dynamic>;
+              requested = true;
+              return _jsonResponse(request, null);
+            }
+            if (request.url.path == '/rest/v1/equipment_requests') {
+              return _jsonResponse(request, {
+                'request_id': 120,
+                'request_type': 'borrow',
+                'request_status': 'approved',
+                'requested_start_date': '2026-12-08',
+                'requested_end_date': '2026-12-10',
+                'equipment_transactions': {
+                  'transaction_status': 'released',
+                  'deposit_confirmed_at': '2026-12-08T08:00:00Z',
+                  'released_at': '2026-12-08T09:00:00Z',
+                  'return_due_at': '2026-12-10T15:59:00Z',
+                  'deposit_amount': 100,
+                  'payment_status': 'paid',
+                  'early_return_requested_at': requested
+                      ? '2026-12-08T11:00:00Z'
+                      : null,
+                  'early_return_note': requested
+                      ? 'Done using early, ready for drop-off'
+                      : null,
+                },
+                'equipment_listings': {'item_name': 'Pressure Washer'},
+              });
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final releasedPass = HandoverPassData.fromRow({
+        'request_id': 120,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-10',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'released',
+            'deposit_confirmed_at': '2026-12-08T08:00:00Z',
+            'released_at': '2026-12-08T09:00:00Z',
+            'return_due_at': '2026-12-10T15:59:00Z',
+            'deposit_amount': 100,
+            'payment_status': 'paid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Pressure Washer'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: releasedPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Confirm item returned'), findsNothing);
+      expect(find.text('Mark item returned'), findsNothing);
+
+      await tester.scrollUntilVisible(find.text('Request early return'), 200);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Request early return'));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byType(TextField).last,
+        'Done using early, ready for drop-off',
+      );
+      await tester.tap(find.text('Send early return request'));
+      await tester.pumpAndSettle();
+
+      expect(earlyReturnPayload?['target_request_id'], 120);
+      expect(
+        earlyReturnPayload?['note'],
+        'Done using early, ready for drop-off',
+      );
+      expect(find.text('Early return requested'), findsOneWidget);
+      expect(
+        find.textContaining('Done using early, ready for drop-off'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'awaiting deposit shows tier discount, trust points, and wallet balance options',
+    (tester) async {
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, [
+                {
+                  'user_id': 7,
+                  'xp': 200,
+                  'trust_points': 150,
+                  'balance_php': 300,
+                  'level': 2,
+                  'level_title': 'Active Sharer',
+                  'discount_percent': 5,
+                  'floor_xp': 150,
+                  'next_level_xp': 350,
+                  'can_publish_paid_rentals': true,
+                },
+              ]);
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final awaitingPass = HandoverPassData.fromRow({
+        'request_id': 121,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-09',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'awaiting_release',
+            'return_due_at': '2026-12-09T15:59:00Z',
+            'deposit_amount': 95,
+            'original_deposit_amount': 100,
+            'discount_percent': 5,
+            'payment_status': 'unpaid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Cordless Drill'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: awaitingPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('5% tier discount'), findsOneWidget);
+      expect(
+        find.textContaining('Use 95 Trust Points for deposit (non-refundable)'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('Pay ₱95 via On-App Balance'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'returned booking with Trust Points deposit states deposit is non-refundable',
+    (tester) async {
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            if (request.url.path ==
+                '/rest/v1/rpc/get_booking_borrower_rating') {
+              return _jsonResponse(request, []);
+            }
+            if (request.url.path == '/rest/v1/rpc/get_my_wallet_summary') {
+              return _jsonResponse(request, []);
+            }
+            throw StateError('Unexpected path: ${request.url.path}');
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      final returnedPtsPass = HandoverPassData.fromRow({
+        'request_id': 122,
+        'request_type': 'borrow',
+        'request_status': 'approved',
+        'requested_start_date': '2026-12-08',
+        'requested_end_date': '2026-12-09',
+        'equipment_transactions': [
+          {
+            'transaction_status': 'returned',
+            'deposit_confirmed_at': '2026-12-08T08:00:00Z',
+            'released_at': '2026-12-08T09:00:00Z',
+            'returned_at': '2026-12-08T15:00:00Z',
+            'return_due_at': '2026-12-09T15:59:00Z',
+            'deposit_amount': 0,
+            'trust_points_used': 95,
+            'deposit_is_refundable': false,
+            'payment_status': 'paid',
+          },
+        ],
+        'equipment_listings': {'item_name': 'Cordless Drill'},
+      }, isOwner: false);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentHandoverPassScreen(
+            client: client,
+            initialData: returnedPtsPass,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('95 Trust Points (non-refundable)'),
+        findsWidgets,
+      );
+    },
+  );
 }
 
 http.Response _jsonResponse(
   http.Request request,
-  Object body, [
+  Object? body, [
   int statusCode = 200,
 ]) => http.Response(
   jsonEncode(body),

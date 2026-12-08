@@ -45,6 +45,8 @@ class NeighborProgress {
     required this.xp,
     required this.nextLevelXp,
     this.levelFloorXp = 0,
+    this.discountPercent = 0,
+    this.trustPoints = 0,
     required this.quests,
     required this.badges,
   });
@@ -57,9 +59,16 @@ class NeighborProgress {
   /// XP at which the current level started, so the bar shows progress
   /// within this level rather than lifetime XP.
   final int levelFloorXp;
+
+  /// Per-level percentage discount applied to deposits & rental fees.
+  final int discountPercent;
+
+  /// Spendable Trust Points (earned alongside EXP; spending never lowers EXP).
+  final int trustPoints;
   final List<NeighborQuest> quests;
   final List<NeighborBadge> badges;
 
+  bool get canPublishPaidRentals => level >= 2;
   int get completedQuests => quests.where((q) => q.completed).length;
   int get unlockedBadges => badges.where((b) => b.unlocked).length;
   int get xpToNextLevel => (nextLevelXp - xp).clamp(0, nextLevelXp);
@@ -69,12 +78,59 @@ class NeighborProgress {
     return ((xp - levelFloorXp) / span).clamp(0.0, 1.0);
   }
 
+  /// Canonical level, title, discount percentage, and XP bounds for a given EXP.
+  static ({
+    int level,
+    String levelTitle,
+    int discountPercent,
+    int floorXp,
+    int nextLevelXp,
+  })
+  tierForXp(int totalXp) {
+    if (totalXp >= 500) {
+      return (
+        level: 4,
+        levelTitle: 'Barangay Champion',
+        discountPercent: 15,
+        floorXp: 500,
+        nextLevelXp: 600,
+      );
+    }
+    if (totalXp >= 350) {
+      return (
+        level: 3,
+        levelTitle: 'Community Builder',
+        discountPercent: 10,
+        floorXp: 350,
+        nextLevelXp: 500,
+      );
+    }
+    if (totalXp >= 150) {
+      return (
+        level: 2,
+        levelTitle: 'Active Sharer',
+        discountPercent: 5,
+        floorXp: 150,
+        nextLevelXp: 350,
+      );
+    }
+    return (
+      level: 1,
+      levelTitle: 'New Neighbor',
+      discountPercent: 0,
+      floorXp: 0,
+      nextLevelXp: 150,
+    );
+  }
+
   factory NeighborProgress.compute({
     required bool isVerified,
     required int listingsCount,
     required int requestsCount,
     required int completedCount,
     double? averageRating,
+    int? persistedXp,
+    int? trustPoints,
   }) {
     final quests = [
       NeighborQuest(
@@ -107,15 +163,13 @@ class NeighborProgress {
         .where((q) => q.completed)
         .fold<int>(0, (sum, q) => sum + q.xp);
     final bonusXp = (listingsCount * 20) + (completedCount * 40);
-    final totalXp = questXp + bonusXp;
+    final computedXp = questXp + bonusXp;
+    final totalXp = persistedXp != null && persistedXp > computedXp
+        ? persistedXp
+        : (persistedXp ?? computedXp);
+    final resolvedTrustPoints = trustPoints ?? totalXp;
 
-    final (level, levelTitle, levelFloorXp, nextLevelXp) = totalXp >= 500
-        ? (4, 'Barangay Champion', 500, 600)
-        : totalXp >= 350
-        ? (3, 'Community Builder', 350, 500)
-        : totalXp >= 150
-        ? (2, 'Active Sharer', 150, 350)
-        : (1, 'New Neighbor', 0, 150);
+    final tier = tierForXp(totalXp);
 
     final allQuestsDone = quests.every((q) => q.completed);
     final goodBorrower =
@@ -167,11 +221,13 @@ class NeighborProgress {
     ];
 
     return NeighborProgress(
-      level: level,
-      levelTitle: levelTitle,
+      level: tier.level,
+      levelTitle: tier.levelTitle,
       xp: totalXp,
-      nextLevelXp: nextLevelXp,
-      levelFloorXp: levelFloorXp,
+      nextLevelXp: tier.nextLevelXp,
+      levelFloorXp: tier.floorXp,
+      discountPercent: tier.discountPercent,
+      trustPoints: resolvedTrustPoints,
       quests: quests,
       badges: badges,
     );
@@ -303,6 +359,47 @@ class HulamNeighborJourneyCard extends StatelessWidget {
                 valueColor: AlwaysStoppedAnimation<Color>(colors.primary),
               ),
             ),
+          ),
+          const SizedBox(height: HulamSpace.xs + 2),
+          Wrap(
+            spacing: HulamSpace.sm,
+            runSpacing: 4,
+            children: [
+              Text(
+                '${progress.discountPercent}% deposit & rental discount',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                '·',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+              Text(
+                '${progress.trustPoints} Trust Points',
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.secondary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              if (!progress.canPublishPaidRentals) ...[
+                Text(
+                  '·',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  'Level 2 unlocks paid rentals',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ],
           ),
           const SizedBox(height: HulamSpace.xs + 2),
           Text(

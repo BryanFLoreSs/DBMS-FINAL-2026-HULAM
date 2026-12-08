@@ -10,6 +10,7 @@ import 'resident_app_bar.dart';
 import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'resident_wallet.dart';
 
 Future<PostgrestList> loadActiveEquipmentCategories(
   SupabaseClient client,
@@ -91,13 +92,29 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
   bool _pickingPhoto = false;
   bool _saving = false;
   String _offer = 'borrow';
+  ResidentWalletSummary? _wallet;
   String? _photoError;
   String? _error;
+
+  bool get _paidRentalsLocked =>
+      _wallet != null && !_wallet!.canPublishPaidRentals;
 
   @override
   void initState() {
     super.initState();
     _loadCategories();
+    _loadWallet();
+  }
+
+  Future<void> _loadWallet() async {
+    final wallet = await fetchResidentWalletSummary(widget.client);
+    if (!mounted || wallet == null) return;
+    setState(() {
+      _wallet = wallet;
+      if (!wallet.canPublishPaidRentals) {
+        _offer = 'borrow';
+      }
+    });
   }
 
   Future<void> _loadCategories() async {
@@ -259,10 +276,14 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
       if (mounted) Navigator.pop(context, true);
     } on PostgrestException catch (error) {
       if (mounted) {
+        final isLevelGate =
+            error.message.contains('Level 2') || error.message.contains('EXP');
         setState(() {
           _saving = false;
           _error = error.code == '42501'
-              ? 'Verify your Barangay 10 ID before creating a listing.'
+              ? (isLevelGate
+                    ? error.message
+                    : 'Verify your Barangay 10 ID before creating a listing.')
               : 'Could not create the listing. Try again.';
         });
       }
@@ -617,29 +638,70 @@ class _CreateBorrowListingState extends State<CreateBorrowListing> {
                       ),
                       const SizedBox(height: HulamSpace.md),
                       DropdownButtonFormField<String>(
-                        initialValue: _offer,
+                        initialValue: _paidRentalsLocked ? 'borrow' : _offer,
                         isExpanded: true,
                         decoration: const InputDecoration(
                           labelText: 'Offer type',
                         ),
-                        items: const [
-                          DropdownMenuItem(
+                        items: [
+                          const DropdownMenuItem(
                             value: 'borrow',
                             child: Text('Borrowing'),
                           ),
                           DropdownMenuItem(
                             value: 'rent',
-                            child: Text('Rental'),
+                            enabled: !_paidRentalsLocked,
+                            child: Text(
+                              _paidRentalsLocked
+                                  ? 'Rental (Unlocks at Level 2)'
+                                  : 'Rental',
+                            ),
                           ),
                           DropdownMenuItem(
                             value: 'both',
-                            child: Text('Borrowing and rental'),
+                            enabled: !_paidRentalsLocked,
+                            child: Text(
+                              _paidRentalsLocked
+                                  ? 'Borrowing and rental (Unlocks at Level 2)'
+                                  : 'Borrowing and rental',
+                            ),
                           ),
                         ],
-                        onChanged: !detailsEnabled
+                        onChanged: !detailsEnabled || _paidRentalsLocked
                             ? null
                             : (value) => setState(() => _offer = value!),
                       ),
+                      if (_paidRentalsLocked) ...[
+                        const SizedBox(height: HulamSpace.sm),
+                        Container(
+                          padding: const EdgeInsets.all(HulamSpace.md),
+                          decoration: BoxDecoration(
+                            color: status.background[HulamTone.attention],
+                            borderRadius: BorderRadius.circular(HulamRadius.md),
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(
+                                Icons.lock_outline_rounded,
+                                size: 18,
+                                color: status.foreground[HulamTone.attention],
+                              ),
+                              const SizedBox(width: HulamSpace.sm),
+                              Expanded(
+                                child: Text(
+                                  'Reach Level 2 (150 EXP) to publish paid rentals — ${(150 - _wallet!.xp).clamp(0, 150)} more EXP to go. Free borrow listings are still covered by HULAM\'s deposit, deadline, and Barangay 10 mediation policy.',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color:
+                                        status.foreground[HulamTone.attention],
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       if (_offer != 'borrow') ...[
                         const SizedBox(height: HulamSpace.md),
                         TextFormField(

@@ -9,6 +9,7 @@ import 'resident_borrower_indicators.dart';
 import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'resident_wallet.dart';
 
 /// P2P trust-centric resident Profile tab inspired by Airbnb & Carousell:
 /// identity & verification badges, dual-role activity counts, quick shortcuts,
@@ -61,6 +62,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
   int _completedCount = 0;
   num? _borrowerAvgRating;
   int _borrowerRatingCount = 0;
+  ResidentWalletSummary? _walletSummary;
 
   @override
   void initState() {
@@ -141,6 +143,8 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
         } catch (_) {}
       }
 
+      final walletSummary = await fetchResidentWalletSummary(widget.client);
+
       if (!mounted) return;
       final authUser = widget.client.auth.currentUser;
       setState(() {
@@ -154,6 +158,7 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
         _completedCount = completedCount;
         _borrowerAvgRating = avgRating;
         _borrowerRatingCount = ratingCount;
+        _walletSummary = walletSummary;
         _loadError = null;
         _loading = false;
       });
@@ -667,17 +672,44 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                 ),
                 const SizedBox(height: HulamSpace.lg),
 
-                // Gamified Neighbor Journey & Achievement Badges
-                const _SectionLabel(label: 'Neighbor Journey'),
-                const SizedBox(height: HulamSpace.xs),
-                HulamNeighborJourneyCard(
-                  progress: NeighborProgress.compute(
-                    isVerified: isVerified,
-                    listingsCount: _listingsCount,
-                    requestsCount: _requestsCount,
-                    completedCount: _completedCount,
-                    averageRating: _borrowerAvgRating?.toDouble(),
-                  ),
+                // Gamified Neighbor Journey, Wallet & Achievement Badges
+                Builder(
+                  builder: (context) {
+                    final neighborProgress = NeighborProgress.compute(
+                      isVerified: isVerified,
+                      listingsCount: _listingsCount,
+                      requestsCount: _requestsCount,
+                      completedCount: _completedCount,
+                      averageRating: _borrowerAvgRating?.toDouble(),
+                      persistedXp: _walletSummary?.xp,
+                      trustPoints: _walletSummary?.trustPoints,
+                    );
+                    final effectiveWallet =
+                        _walletSummary ??
+                        ResidentWalletSummary.fallbackFromProgress(
+                          neighborProgress,
+                          userId: _userId ?? 0,
+                        );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const _SectionLabel(label: 'Wallet & Rewards'),
+                        const SizedBox(height: HulamSpace.xs),
+                        HulamWalletCard(
+                          summary: effectiveWallet,
+                          onViewHistory: () => showResidentWalletHistorySheet(
+                            context,
+                            widget.client,
+                            effectiveWallet,
+                          ),
+                        ),
+                        const SizedBox(height: HulamSpace.lg),
+                        const _SectionLabel(label: 'Neighbor Journey'),
+                        const SizedBox(height: HulamSpace.xs),
+                        HulamNeighborJourneyCard(progress: neighborProgress),
+                      ],
+                    );
+                  },
                 ),
                 const SizedBox(height: HulamSpace.lg),
 
