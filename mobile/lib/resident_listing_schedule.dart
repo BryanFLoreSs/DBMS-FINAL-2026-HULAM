@@ -5,6 +5,7 @@ import 'resident_app_bar.dart';
 import 'resident_borrower_indicators.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 /// A pending or approved borrower request shown on a listing's recent applicants
 /// strip and draggable schedule calendar.
@@ -1196,11 +1197,12 @@ class _ListingScheduleCalendarScreenState
                   ),
                   const SizedBox(height: HulamSpace.md),
                   if (_loading && _items.isEmpty)
-                    const Center(
-                      child: Padding(
-                        padding: EdgeInsets.all(HulamSpace.md),
-                        child: CircularProgressIndicator(),
-                      ),
+                    const HulamSkeletonList(
+                      style: HulamSkeletonStyle.row,
+                      count: 3,
+                      label: 'Loading borrower requests',
+                      padding: EdgeInsets.zero,
+                      scrollable: false,
                     )
                   else if (_items.isEmpty)
                     Text(

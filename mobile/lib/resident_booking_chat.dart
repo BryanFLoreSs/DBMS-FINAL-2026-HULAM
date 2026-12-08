@@ -8,6 +8,7 @@ import 'listing_photos.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 const _itemCardPrefix = '[[HULAM_ITEM:';
 const _itemCardSuffix = ']]';
@@ -344,7 +345,10 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
                   future: futureItems,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(child: CircularProgressIndicator());
+                      return const HulamSkeletonList(
+                        style: HulamSkeletonStyle.row,
+                        label: 'Loading items',
+                      );
                     }
                     final list = snapshot.data ?? const [];
                     if (list.isEmpty) {
@@ -594,7 +598,11 @@ class _BookingChatScreenState extends State<BookingChatScreen> {
               ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const HulamSkeletonList(
+                      style: HulamSkeletonStyle.chat,
+                      count: 6,
+                      label: 'Loading messages',
+                    )
                   : _messages.isEmpty
                   ? RefreshIndicator(
                       onRefresh: () => _load(initial: false, force: true),
@@ -1037,6 +1045,8 @@ class _ItemThumbnail extends StatelessWidget {
               return Image.network(
                 url,
                 fit: BoxFit.cover,
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : const HulamSkeletonImage(),
                 errorBuilder: (_, _, _) => Icon(
                   Icons.handyman_outlined,
                   size: size * 0.45,

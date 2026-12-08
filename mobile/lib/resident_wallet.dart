@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'hulam_formatters.dart';
 import 'resident_achievements.dart';
 import 'resident_theme.dart';
+import 'hulam_skeleton.dart';
 
 /// Persisted wallet, Trust Points, and level tier summary for the signed-in resident.
 @immutable
@@ -362,7 +363,11 @@ Future<void> showResidentWalletHistorySheet(
                     future: fetchResidentWalletActivity(client),
                     builder: (context, snapshot) {
                       if (snapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
+                        return const HulamSkeletonList(
+                          style: HulamSkeletonStyle.row,
+                          label: 'Loading history',
+                          padding: EdgeInsets.zero,
+                        );
                       }
                       final entries = snapshot.data ?? const [];
                       if (entries.isEmpty) {

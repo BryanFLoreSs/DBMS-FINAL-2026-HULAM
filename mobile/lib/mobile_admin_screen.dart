@@ -7,6 +7,7 @@ import 'listing_photos.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 /// Escapes a CSV cell and neutralizes spreadsheet formula prefixes.
 String escapeCsvField(Object? value) {
@@ -966,7 +967,7 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
       ),
       body: SafeArea(
         child: _loading
-            ? const Center(child: CircularProgressIndicator())
+            ? const HulamSkeletonList(label: 'Loading review queue')
             : _error != null
             ? HulamStateMessage(
                 icon: Icons.cloud_off,
@@ -2122,7 +2123,7 @@ class _BarangayIdPreviewDialog extends StatelessWidget {
                           if (progress == null) return child;
                           return const SizedBox(
                             height: 220,
-                            child: Center(child: CircularProgressIndicator()),
+                            child: HulamSkeletonImage(),
                           );
                         },
                         errorBuilder: (context, error, stackTrace) =>

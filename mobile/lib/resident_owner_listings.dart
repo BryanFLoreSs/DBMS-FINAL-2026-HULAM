@@ -17,6 +17,7 @@ import 'resident_profile.dart';
 import 'resident_request_history.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 enum _OwnerListingFilter { all, live, pending, hidden, rejected }
 
@@ -1291,9 +1292,10 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
 
         if (snapshot.connectionState != ConnectionState.done) {
           return below(
-            const Padding(
-              padding: EdgeInsets.all(HulamSpace.xxl),
-              child: Center(child: CircularProgressIndicator()),
+            const HulamSkeletonList(
+              label: 'Loading your listings',
+              count: 3,
+              scrollable: false,
             ),
           );
         }
@@ -1787,7 +1789,13 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   future: _blockedDates,
                   builder: (context, snapshot) {
                     if (snapshot.connectionState != ConnectionState.done) {
-                      return const LinearProgressIndicator();
+                      return const HulamSkeletonList(
+                        style: HulamSkeletonStyle.row,
+                        count: 2,
+                        label: 'Loading blocked dates',
+                        padding: EdgeInsets.zero,
+                        scrollable: false,
+                      );
                     }
                     if (snapshot.hasError) {
                       return Column(

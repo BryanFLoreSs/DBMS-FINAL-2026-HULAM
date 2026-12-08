@@ -11,6 +11,7 @@ import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 import 'resident_wallet.dart';
+import 'hulam_skeleton.dart';
 
 Future<PostgrestList> loadActiveEquipmentCategories(
   SupabaseClient client,
@@ -1474,7 +1475,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   if (snapshot.connectionState != ConnectionState.done &&
                       !snapshot.hasData) {
                     return const SliverToBoxAdapter(
-                      child: _GridSkeleton(key: ValueKey('loading')),
+                      child: HulamSkeletonGrid(key: ValueKey('loading')),
                     );
                   }
                   if (snapshot.hasError) {
@@ -1498,7 +1499,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   final items = snapshot.data;
                   if (items == null) {
                     return const SliverToBoxAdapter(
-                      child: _GridSkeleton(key: ValueKey('loading')),
+                      child: HulamSkeletonGrid(key: ValueKey('loading')),
                     );
                   }
                   if (items.isEmpty) {
@@ -1684,6 +1685,9 @@ class _ProductThumb extends StatelessWidget {
           : FutureBuilder<String?>(
               future: photoFuture,
               builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const HulamSkeletonImage();
+                }
                 final url = snapshot.data;
                 if (url == null || url.isEmpty) return placeholder;
                 return ExcludeSemantics(
@@ -1693,7 +1697,7 @@ class _ProductThumb extends StatelessWidget {
                     width: double.infinity,
                     height: double.infinity,
                     loadingBuilder: (context, child, progress) =>
-                        progress == null ? child : placeholder,
+                        progress == null ? child : const HulamSkeletonImage(),
                     errorBuilder: (context, error, stack) => placeholder,
                   ),
                 );
@@ -1890,40 +1894,6 @@ class _ProductCard extends StatelessWidget {
                 ),
               ],
             ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Grey placeholder cards that pulse while results load.
-class _GridSkeleton extends StatelessWidget {
-  const _GridSkeleton({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
-    final cardExtent =
-        264.0 + (textScale > 1.0 ? (textScale - 1.0) * 124.0 : 0.0);
-    return Semantics(
-      label: 'Loading equipment',
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(HulamSpace.lg),
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 240,
-          mainAxisSpacing: HulamSpace.md,
-          crossAxisSpacing: HulamSpace.md,
-          mainAxisExtent: cardExtent,
-        ),
-        itemCount: 4,
-        itemBuilder: (context, index) => DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(HulamRadius.lg),
           ),
         ),
       ),

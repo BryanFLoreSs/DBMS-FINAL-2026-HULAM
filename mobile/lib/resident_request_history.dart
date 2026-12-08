@@ -10,6 +10,7 @@ import 'resident_handover_pass.dart';
 import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 enum _ActivityQueueTab { all, yourTurn, waiting, overdue, unpaid, history }
 
@@ -487,7 +488,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
             final rows = _lastRows ?? snapshot.data;
             if (snapshot.connectionState != ConnectionState.done &&
                 rows == null) {
-              return const Center(child: CircularProgressIndicator());
+              return const HulamSkeletonList(label: 'Loading requests');
             }
             if (snapshot.hasError && rows == null) {
               return HulamStateMessage(
@@ -499,7 +500,7 @@ class _ResidentRequestHistoryState extends State<ResidentRequestHistory> {
               );
             }
             if (rows == null) {
-              return const Center(child: CircularProgressIndicator());
+              return const HulamSkeletonList(label: 'Loading requests');
             }
             final hasNext = rows.length > _pageSize;
             final pageRows = hasNext ? rows.sublist(0, _pageSize) : rows;

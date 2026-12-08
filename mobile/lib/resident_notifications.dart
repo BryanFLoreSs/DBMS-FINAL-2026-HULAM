@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'resident_app_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
+import 'hulam_skeleton.dart';
 
 /// Filter groups for the resident Notification Center.
 enum NotificationFilterGroup {
@@ -506,7 +507,11 @@ class _ResidentNotificationsScreenState
             ),
             Expanded(
               child: _loading && _items.isEmpty
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const HulamSkeletonList(
+                      style: HulamSkeletonStyle.row,
+                      count: 6,
+                      label: 'Loading notifications',
+                    )
                   : _error != null && _items.isEmpty
                   ? HulamStateMessage(
                       icon: Icons.cloud_off_outlined,
