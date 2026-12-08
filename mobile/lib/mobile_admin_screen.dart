@@ -280,33 +280,69 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
           _loading = false;
         });
       } else if (_tab == 1) {
-        final data = await widget.client
-            .from('equipment_transactions')
-            .select(
-              'transaction_id, transaction_status, deposit_confirmed_at, '
-              'return_due_at, released_at, returned_at, agreed_rental_fee, '
-              'deposit_amount, service_fee, payment_method, payment_status, paid_at, '
-              'equipment_requests(requested_start_date, requested_end_date, '
-              'request_type, requester:user_accounts(full_name), '
-              'equipment_listings(item_name, owner:user_accounts(full_name)))',
-            )
-            .order('transaction_id', ascending: false)
-            .limit(50);
-        Map<String, dynamic>? summary;
-        try {
-          final res = await widget.client.rpc('admin_service_fee_summary');
-          if (res is List && res.isNotEmpty && res.first is Map) {
-            summary = Map<String, dynamic>.from(res.first as Map);
-          } else if (res is Map) {
-            summary = Map<String, dynamic>.from(res);
-          }
-        } catch (_) {}
-        if (!mounted) return;
-        setState(() {
-          _rows = data;
-          _feeSummary = summary;
-          _loading = false;
-        });
+        if (_isSystemAdmin) {
+          final data = await widget.client
+              .from('equipment_transactions')
+              .select(
+                'transaction_id, transaction_status, deposit_confirmed_at, '
+                'return_due_at, released_at, returned_at, agreed_rental_fee, '
+                'deposit_amount, service_fee, payment_method, payment_status, paid_at, '
+                'equipment_requests(requested_start_date, requested_end_date, '
+                'request_type, requester:user_accounts(full_name), '
+                'equipment_listings(item_name, owner:user_accounts(full_name)))',
+              )
+              .order('transaction_id', ascending: false)
+              .limit(50);
+          Map<String, dynamic>? summary;
+          try {
+            final res = await widget.client.rpc('admin_service_fee_summary');
+            if (res is List && res.isNotEmpty && res.first is Map) {
+              summary = Map<String, dynamic>.from(res.first as Map);
+            } else if (res is Map) {
+              summary = Map<String, dynamic>.from(res);
+            }
+          } catch (_) {}
+          if (!mounted) return;
+          setState(() {
+            _rows = data;
+            _feeSummary = summary;
+            _loading = false;
+          });
+        } else {
+          final rpcRows = await widget.client.rpc(
+            'moderator_list_watchlist',
+            params: {'page_limit': 50, 'page_offset': 0},
+          );
+          final mapped = (rpcRows is List ? rpcRows : const [])
+              .map((raw) {
+                final r = Map<String, dynamic>.from(raw as Map);
+                return <String, dynamic>{
+                  'transaction_id': r['transaction_id'],
+                  'transaction_status': r['transaction_status'],
+                  'return_due_at': r['return_due_at'],
+                  'released_at': r['released_at'],
+                  'returned_at': r['returned_at'],
+                  'payment_status': r['payment_status'],
+                  'equipment_requests': <String, dynamic>{
+                    'requested_start_date': r['requested_start_date'],
+                    'requested_end_date': r['requested_end_date'],
+                    'request_type': r['request_type'],
+                    'requester': <String, dynamic>{'full_name': r['borrower_name']},
+                    'equipment_listings': <String, dynamic>{
+                      'item_name': r['item_name'],
+                      'owner': <String, dynamic>{'full_name': r['owner_name']},
+                    },
+                  },
+                };
+              })
+              .toList(growable: false);
+          if (!mounted) return;
+          setState(() {
+            _rows = mapped;
+            _feeSummary = null;
+            _loading = false;
+          });
+        }
       } else if (_isSystemAdmin) {
         List<Map<String, dynamic>> data = const [];
         try {

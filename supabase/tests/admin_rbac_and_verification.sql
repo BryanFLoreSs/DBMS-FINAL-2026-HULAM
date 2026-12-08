@@ -41,19 +41,22 @@ BEGIN
 END;
 $$;
 
--- 3. Web Admin cannot verify IDs or change roles, and cannot see System Admin rows.
+-- 3. Web Admin (Moderator) cannot change roles or see System Admin rows,
+--    and cannot revoke an already-verified resident.
 SELECT set_config('request.jwt.claim.sub', '90000000-0000-4000-8000-000000000002', true);
 DO $$
 DECLARE
     res_id bigint;
+    mod_id bigint;
 BEGIN
     SELECT user_id INTO STRICT res_id FROM public.user_accounts WHERE full_name = 'New Resident';
+    SELECT user_id INTO STRICT mod_id FROM public.user_accounts WHERE auth_user_id = '90000000-0000-4000-8000-000000000002'::uuid;
     IF EXISTS (SELECT 1 FROM public.user_accounts WHERE account_role = 'administrator') THEN
         RAISE EXCEPTION 'Web Admin could read System Admin account';
     END IF;
     BEGIN
-        PERFORM public.review_resident_verification(res_id, 'verified', NULL);
-        RAISE EXCEPTION USING ERRCODE = 'XX000', MESSAGE = 'Web Admin verified resident ID';
+        PERFORM public.review_resident_verification(mod_id, 'rejected', 'cannot review staff');
+        RAISE EXCEPTION USING ERRCODE = 'XX000', MESSAGE = 'Web Admin reviewed non-resident account';
     EXCEPTION WHEN insufficient_privilege THEN NULL;
     END;
     BEGIN

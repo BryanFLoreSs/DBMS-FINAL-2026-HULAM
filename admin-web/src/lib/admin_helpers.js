@@ -413,3 +413,112 @@ export function validateResetCode(value) {
   if (!/^[0-9]{6,8}$/.test(code)) return 'Enter the 6 to 8 digit code from your email.';
   return '';
 }
+
+
+export function canAccessAdminPortal(role) {
+  return role === 'administrator';
+}
+
+export function canAccessModeratorPortal(role) {
+  return role === 'administrator' || role === 'web_admin';
+}
+
+export function canReviewResidentId(role, verificationStatus) {
+  if (role === 'administrator') return true;
+  if (role === 'web_admin') {
+    return verificationStatus === 'pending' || verificationStatus === 'rejected';
+  }
+  return false;
+}
+
+const ADMIN_SECTIONS = new Set(['overview', 'health', 'accounts', 'listings', 'transactions']);
+const MODERATOR_SECTIONS = new Set(['listings', 'ids', 'watchlist']);
+
+export function resolvePortalRoute(role, pathname = '/') {
+  if (!canAccessModeratorPortal(role)) {
+    return { portal: 'denied', section: '', canonicalPath: '/' };
+  }
+
+  const cleaned = String(pathname || '/').replace(/\/+$/, '') || '/';
+  const segments = cleaned.split('/').filter(Boolean);
+  const root = segments[0] || '';
+  const sub = segments[1] || '';
+
+  if (role === 'web_admin') {
+    const section = root === 'moderator' && MODERATOR_SECTIONS.has(sub) ? sub : 'listings';
+    return {
+      portal: 'moderator',
+      section,
+      canonicalPath: `/moderator/${section}`,
+    };
+  }
+
+  if (root === 'moderator') {
+    const section = MODERATOR_SECTIONS.has(sub) ? sub : 'listings';
+    return {
+      portal: 'moderator',
+      section,
+      canonicalPath: `/moderator/${section}`,
+    };
+  }
+
+  const section = root === 'admin' && ADMIN_SECTIONS.has(sub) ? sub : 'overview';
+  return {
+    portal: 'admin',
+    section,
+    canonicalPath: `/admin/${section}`,
+  };
+}
+
+export function filterWatchlist(rows, filter, now = new Date()) {
+  if (filter === 'attention') {
+    return rows.filter(row => row.transaction_status !== 'returned');
+  }
+  if (filter === 'overdue') {
+    return rows.filter(row => isTransactionOverdue(row, now));
+  }
+  if (filter === 'unpaid') {
+    return rows.filter(
+      row =>
+        row.transaction_status !== 'returned' &&
+        (row.payment_status || 'unpaid') !== 'paid',
+    );
+  }
+  if (filter === 'completed') {
+    return rows.filter(row => row.transaction_status === 'returned');
+  }
+  return rows;
+}
+
+export function searchWatchlist(rows, query) {
+  if (!String(query ?? '').trim()) return rows;
+  return rows.filter(row =>
+    matchesSearch(
+      [
+        row.transaction_id,
+        row.transaction_id != null ? `#${row.transaction_id}` : '',
+        row.item_name,
+        row.borrower_name,
+        row.owner_name,
+        row.request_type,
+        row.payment_status,
+        row.transaction_status,
+      ],
+      query,
+    ),
+  );
+}
+
+export function formatDurationMs(ms) {
+  if (ms == null || Number.isNaN(Number(ms))) return '—';
+  const value = Math.max(0, Number(ms));
+  if (value >= 1000) return `${(value / 1000).toFixed(2)} s`;
+  return `${Math.round(value)} ms`;
+}
+
+export function formatPercent(numerator, denominator) {
+  const num = Number(numerator || 0);
+  const den = Number(denominator || 0);
+  if (!den || den <= 0) return '0%';
+  return `${((num / den) * 100).toFixed(1)}%`;
+}

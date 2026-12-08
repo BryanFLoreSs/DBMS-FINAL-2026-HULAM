@@ -5,20 +5,28 @@ import {
   buildAccountsCsv,
   buildListingsCsv,
   buildTransactionsCsv,
+  canAccessAdminPortal,
+  canAccessModeratorPortal,
   canManageAccounts,
   canReviewListings,
+  canReviewResidentId,
   csvEscape,
   filterAccounts,
   filterListings,
   filterTransactions,
+  filterWatchlist,
+  formatDurationMs,
+  formatPercent,
   isTransactionOverdue,
   normalizeAdminPrefs,
   offerLabel,
   paginateRows,
+  resolvePortalRoute,
   reviewOf,
   searchAccounts,
   searchListings,
   searchTransactions,
+  searchWatchlist,
   summarizeTransactionsLedger,
   validateEmail,
   validatePasswordReset,
@@ -357,4 +365,112 @@ test('validateResetCode requires a 6 to 8 digit verification code', () => {
   assert.notEqual(validateResetCode('abc123'), '');
   assert.equal(validateResetCode('123456'), '');
   assert.equal(validateResetCode(' 12345678 '), '');
+});
+
+
+test('portal access and ID review predicates enforce Admin vs Moderator boundaries', () => {
+  assert.equal(canAccessAdminPortal('administrator'), true);
+  assert.equal(canAccessAdminPortal('web_admin'), false);
+  assert.equal(canAccessAdminPortal('resident'), false);
+
+  assert.equal(canAccessModeratorPortal('administrator'), true);
+  assert.equal(canAccessModeratorPortal('web_admin'), true);
+  assert.equal(canAccessModeratorPortal('resident'), false);
+
+  assert.equal(canReviewResidentId('administrator', 'verified'), true);
+  assert.equal(canReviewResidentId('administrator', 'pending'), true);
+  assert.equal(canReviewResidentId('web_admin', 'pending'), true);
+  assert.equal(canReviewResidentId('web_admin', 'rejected'), true);
+  assert.equal(canReviewResidentId('web_admin', 'verified'), false);
+  assert.equal(canReviewResidentId('resident', 'pending'), false);
+});
+
+test('resolvePortalRoute redirects web_admin away from /admin and defaults each role cleanly', () => {
+  assert.deepEqual(resolvePortalRoute('web_admin', '/admin/overview'), {
+    portal: 'moderator',
+    section: 'listings',
+    canonicalPath: '/moderator/listings',
+  });
+  assert.deepEqual(resolvePortalRoute('web_admin', '/admin/health'), {
+    portal: 'moderator',
+    section: 'listings',
+    canonicalPath: '/moderator/listings',
+  });
+  assert.deepEqual(resolvePortalRoute('web_admin', '/moderator/ids'), {
+    portal: 'moderator',
+    section: 'ids',
+    canonicalPath: '/moderator/ids',
+  });
+  assert.deepEqual(resolvePortalRoute('administrator', '/'), {
+    portal: 'admin',
+    section: 'overview',
+    canonicalPath: '/admin/overview',
+  });
+  assert.deepEqual(resolvePortalRoute('administrator', '/admin/health'), {
+    portal: 'admin',
+    section: 'health',
+    canonicalPath: '/admin/health',
+  });
+  assert.deepEqual(resolvePortalRoute('administrator', '/moderator/watchlist'), {
+    portal: 'moderator',
+    section: 'watchlist',
+    canonicalPath: '/moderator/watchlist',
+  });
+  assert.deepEqual(resolvePortalRoute('resident', '/admin/overview'), {
+    portal: 'denied',
+    section: '',
+    canonicalPath: '/',
+  });
+});
+
+test('filterWatchlist and searchWatchlist handle flat moderator_list_watchlist rows', () => {
+  const now = new Date('2026-12-08T00:00:00Z');
+  const rows = [
+    {
+      transaction_id: 101,
+      item_name: 'Cordless Drill',
+      borrower_name: 'Ana Reyes',
+      owner_name: 'Marco Santos',
+      request_type: 'rent',
+      transaction_status: 'released',
+      payment_status: 'paid',
+      return_due_at: '2026-12-07T15:59:00Z',
+    },
+    {
+      transaction_id: 102,
+      item_name: 'Folding Table',
+      borrower_name: 'Liza Cruz',
+      owner_name: 'Marco Santos',
+      request_type: 'borrow',
+      transaction_status: 'awaiting_release',
+      payment_status: 'unpaid',
+      return_due_at: '2026-12-10T15:59:00Z',
+    },
+    {
+      transaction_id: 103,
+      item_name: 'Ladder',
+      borrower_name: 'Pedro Diaz',
+      owner_name: 'Ana Reyes',
+      request_type: 'rent',
+      transaction_status: 'returned',
+      payment_status: 'paid',
+      return_due_at: '2026-12-06T15:59:00Z',
+    },
+  ];
+
+  assert.deepEqual(filterWatchlist(rows, 'overdue', now).map(r => r.transaction_id), [101]);
+  assert.deepEqual(filterWatchlist(rows, 'unpaid', now).map(r => r.transaction_id), [102]);
+  assert.deepEqual(filterWatchlist(rows, 'attention', now).map(r => r.transaction_id), [101, 102]);
+  assert.deepEqual(filterWatchlist(rows, 'completed', now).map(r => r.transaction_id), [103]);
+  assert.deepEqual(searchWatchlist(rows, 'drill').map(r => r.transaction_id), [101]);
+  assert.deepEqual(searchWatchlist(rows, '#102').map(r => r.transaction_id), [102]);
+  assert.deepEqual(searchWatchlist(rows, 'pedro').map(r => r.transaction_id), [103]);
+});
+
+test('formatDurationMs and formatPercent format telemetry and KPI metrics safely', () => {
+  assert.equal(formatDurationMs(null), '—');
+  assert.equal(formatDurationMs(42), '42 ms');
+  assert.equal(formatDurationMs(1450), '1.45 s');
+  assert.equal(formatPercent(0, 0), '0%');
+  assert.equal(formatPercent(3, 10), '30.0%');
 });
