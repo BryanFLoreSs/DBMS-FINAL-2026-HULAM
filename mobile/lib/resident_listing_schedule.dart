@@ -662,15 +662,13 @@ class _ListingScheduleCalendarScreenState
                         ),
                       ),
                       const SizedBox(height: HulamSpace.xs),
-                      Wrap(
-                        spacing: HulamSpace.xs,
-                        runSpacing: HulamSpace.xs,
+                      HulamFilterBar(
                         children: [
                           for (final option in AutoAssignPriority.values)
-                            ChoiceChip(
-                              label: Text(option.label),
+                            HulamFilterChip(
+                              label: option.label,
                               selected: priority == option,
-                              onSelected: (_) =>
+                              onTap: () =>
                                   setDialogState(() => priority = option),
                             ),
                         ],
@@ -683,21 +681,17 @@ class _ListingScheduleCalendarScreenState
                         ),
                       ),
                       const SizedBox(height: HulamSpace.xs),
-                      Wrap(
-                        spacing: HulamSpace.xs,
-                        runSpacing: HulamSpace.xs,
+                      HulamFilterBar(
                         children: [
-                          ChoiceChip(
-                            label: const Text('Back-to-back'),
+                          HulamFilterChip(
+                            label: 'Back-to-back',
                             selected: gapDays == 0,
-                            onSelected: (_) =>
-                                setDialogState(() => gapDays = 0),
+                            onTap: () => setDialogState(() => gapDays = 0),
                           ),
-                          ChoiceChip(
-                            label: const Text('1-day buffer'),
+                          HulamFilterChip(
+                            label: '1-day buffer',
                             selected: gapDays == 1,
-                            onSelected: (_) =>
-                                setDialogState(() => gapDays = 1),
+                            onTap: () => setDialogState(() => gapDays = 1),
                           ),
                         ],
                       ),

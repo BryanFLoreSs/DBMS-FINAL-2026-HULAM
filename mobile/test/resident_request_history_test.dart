@@ -174,7 +174,18 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final listScrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text('Pressure Washer'),
+        200,
+        scrollable: listScrollable,
+      );
       expect(find.text('Pressure Washer'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Waiting (0)'),
+        -200,
+        scrollable: listScrollable,
+      );
       expect(find.text('Waiting (0)'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Waiting (0)'));
@@ -190,6 +201,11 @@ void main() {
       await tester.tap(find.text('Show all'));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('Pressure Washer'),
+        200,
+        scrollable: listScrollable,
+      );
       expect(find.text('Pressure Washer'), findsOneWidget);
 
       await tester.ensureVisible(find.text('Approve request'));
@@ -317,6 +333,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('All (2)'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.byType(TextField),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.enterText(find.byType(TextField), '#75');
       await tester.pumpAndSettle();
       expect(find.text('1 result'), findsOneWidget);
@@ -404,7 +425,11 @@ void main() {
       await tester.pumpAndSettle();
 
       final declineFinder = find.widgetWithText(OutlinedButton, 'Decline');
-      await tester.ensureVisible(declineFinder);
+      await tester.scrollUntilVisible(
+        declineFinder,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.pumpAndSettle();
       expect(tester.getSize(declineFinder).height, greaterThanOrEqualTo(48));
 
@@ -426,6 +451,85 @@ void main() {
         {'target_request_id': 81},
       ]);
       expect(find.text('Request declined.'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'My requests filter chips wrap within 360px width without clipping History',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(360, 720);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_requests':
+                return _jsonResponse(request, [
+                  {
+                    'request_id': 7,
+                    'request_type': 'borrow',
+                    'request_status': 'cancelled',
+                    'requested_start_date': '2026-11-25',
+                    'requested_end_date': '2026-11-25',
+                    'equipment_transactions': [],
+                    'equipment_listings': {'item_name': 'yes'},
+                  },
+                  {
+                    'request_id': 8,
+                    'request_type': 'borrow',
+                    'request_status': 'pending',
+                    'requested_start_date': '2026-11-26',
+                    'requested_end_date': '2026-11-26',
+                    'equipment_transactions': [],
+                    'equipment_listings': {'item_name': 'Drill'},
+                  },
+                  {
+                    'request_id': 9,
+                    'request_type': 'borrow',
+                    'request_status': 'pending',
+                    'requested_start_date': '2026-11-27',
+                    'requested_end_date': '2026-11-27',
+                    'equipment_transactions': [],
+                    'equipment_listings': {'item_name': 'Saw'},
+                  },
+                ]);
+              case '/rest/v1/rpc/booking_counterpart_names':
+                return _jsonResponse(request, []);
+              default:
+                throw StateError('Unexpected path: ${request.url.path}');
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentRequestHistory(client: client, authUserId: authUserId),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      for (final label in [
+        'All (3)',
+        'Action needed (0)',
+        'Waiting (2)',
+        'History (1)',
+      ]) {
+        final chip = find.text(label);
+        expect(chip, findsOneWidget);
+        expect(tester.getBottomRight(chip).dx, lessThanOrEqualTo(360.0));
+        expect(tester.getTopLeft(chip).dx, greaterThanOrEqualTo(0.0));
+      }
+      expect(tester.takeException(), isNull);
     },
   );
 }

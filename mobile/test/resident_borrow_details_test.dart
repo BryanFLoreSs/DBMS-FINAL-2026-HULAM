@@ -206,12 +206,30 @@ void main() {
       );
       await tester.pumpAndSettle();
 
+      final exploreScrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text('Aluminum Step Ladder 8ft Heavy Duty'),
+        200,
+        scrollable: exploreScrollable,
+      );
       expect(find.text('Aluminum Step Ladder 8ft Heavy Duty'), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.byType(TextField),
+        -200,
+        scrollable: exploreScrollable,
+      );
+      await tester.ensureVisible(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), 'nonexistent');
       await tester.tap(find.byTooltip('Search'));
       await tester.pumpAndSettle();
 
+      await tester.scrollUntilVisible(
+        find.text('No matching equipment'),
+        200,
+        scrollable: exploreScrollable,
+      );
       expect(find.text('No matching equipment'), findsOneWidget);
       expect(find.text('Clear filters'), findsOneWidget);
 
@@ -219,11 +237,27 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Clear filters'));
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Aluminum Step Ladder 8ft Heavy Duty'),
+        200,
+        scrollable: exploreScrollable,
+      );
       expect(find.text('Aluminum Step Ladder 8ft Heavy Duty'), findsOneWidget);
 
+      await tester.scrollUntilVisible(
+        find.text('Rent'),
+        -200,
+        scrollable: exploreScrollable,
+      );
+      await tester.ensureVisible(find.text('Rent'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Rent'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('View details'));
+      await tester.scrollUntilVisible(
+        find.text('View details'),
+        200,
+        scrollable: exploreScrollable,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('View details'));
       await tester.pumpAndSettle();
@@ -328,6 +362,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Error state renders structured title, message, and Retry action.
+      final exploreScrollable = find.byType(Scrollable).first;
+      await tester.scrollUntilVisible(
+        find.text('Could not load equipment'),
+        200,
+        scrollable: exploreScrollable,
+      );
       expect(find.text('Could not load equipment'), findsOneWidget);
       expect(find.text('Check your connection and try again.'), findsOneWidget);
       await tester.ensureVisible(find.text('Retry'));
@@ -336,11 +376,25 @@ void main() {
       await tester.pumpAndSettle();
 
       // Category and quick-date chips render without vertical clipping at 1.8x.
+      await tester.scrollUntilVisible(
+        find.text('All categories'),
+        -200,
+        scrollable: exploreScrollable,
+      );
       expect(find.text('All categories'), findsOneWidget);
       expect(find.text('Today'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Circular Saw 7-inch'),
+        200,
+        scrollable: exploreScrollable,
+      );
       expect(find.text('Circular Saw 7-inch'), findsOneWidget);
 
-      await tester.ensureVisible(find.text('View details'));
+      await tester.scrollUntilVisible(
+        find.text('View details'),
+        200,
+        scrollable: exploreScrollable,
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('View details'));
       await tester.pumpAndSettle();

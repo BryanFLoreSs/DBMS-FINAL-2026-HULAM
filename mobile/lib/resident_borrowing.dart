@@ -1363,51 +1363,82 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                   0,
                 ),
                 sliver: SliverToBoxAdapter(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final (mode, label, icon) in const [
-                          ('borrow', 'Free', Icons.volunteer_activism_outlined),
-                          ('rent', 'Rent', Icons.sell_outlined),
-                        ]) ...[
-                          HulamCategoryCircle(
-                            label: label,
-                            icon: icon,
-                            selected: _mode == mode,
-                            onTap: () {
-                              if (_mode == mode) return;
-                              setState(() {
-                                _mode = mode;
-                                _results = _search();
-                              });
-                            },
+                  child: HulamFilterBar(
+                    children: [
+                      for (final (mode, label, icon) in const [
+                        ('borrow', 'Free', Icons.volunteer_activism_outlined),
+                        ('rent', 'Rent', Icons.sell_outlined),
+                      ])
+                        HulamFilterChip(
+                          label: label,
+                          icon: icon,
+                          selected: _mode == mode,
+                          onTap: () {
+                            if (_mode == mode) return;
+                            setState(() {
+                              _mode = mode;
+                              _results = _search();
+                            });
+                          },
+                        ),
+                      HulamFilterChip(
+                        label: 'Today',
+                        icon: Icons.today_outlined,
+                        selected: sameRange(_dates, todayRange),
+                        onTap: () => _selectDateRange(todayRange),
+                      ),
+                      HulamFilterChip(
+                        label: 'Tomorrow',
+                        icon: Icons.event_outlined,
+                        selected: sameRange(_dates, tomorrowRange),
+                        onTap: () => _selectDateRange(tomorrowRange),
+                      ),
+                      HulamFilterChip(
+                        label: 'Weekend',
+                        icon: Icons.weekend_outlined,
+                        selected: sameRange(_dates, weekendRange),
+                        onTap: () => _selectDateRange(weekendRange),
+                      ),
+                      if (_categories.isNotEmpty)
+                        PopupMenuButton<int>(
+                          tooltip: 'Filter by category',
+                          onSelected: (value) {
+                            final next = value < 0 ? null : value;
+                            if (_categoryId == next) return;
+                            setState(() {
+                              _categoryId = next;
+                              _results = _search();
+                            });
+                          },
+                          itemBuilder: (_) => [
+                            const PopupMenuItem<int>(
+                              value: -1,
+                              child: Text('All categories'),
+                            ),
+                            for (final category in _categories)
+                              if (category['category_id'] case final int id)
+                                PopupMenuItem<int>(
+                                  value: id,
+                                  child: Text(
+                                    category['category_name'] as String? ??
+                                        'Other',
+                                  ),
+                                ),
+                          ],
+                          child: Semantics(
+                            button: true,
+                            label: 'Category filter: $_selectedCategoryLabel',
+                            child: ExcludeSemantics(
+                              child: HulamFilterChip(
+                                label: _selectedCategoryLabel,
+                                icon: Icons.category_outlined,
+                                trailingIcon: Icons.keyboard_arrow_down_rounded,
+                                selected: _categoryId != null,
+                              ),
+                            ),
                           ),
-                          const SizedBox(width: HulamSpace.sm),
-                        ],
-                        HulamCategoryCircle(
-                          label: 'Today',
-                          icon: Icons.today_outlined,
-                          selected: sameRange(_dates, todayRange),
-                          onTap: () => _selectDateRange(todayRange),
                         ),
-                        const SizedBox(width: HulamSpace.sm),
-                        HulamCategoryCircle(
-                          label: 'Tomorrow',
-                          icon: Icons.event_outlined,
-                          selected: sameRange(_dates, tomorrowRange),
-                          onTap: () => _selectDateRange(tomorrowRange),
-                        ),
-                        const SizedBox(width: HulamSpace.sm),
-                        HulamCategoryCircle(
-                          label: 'Weekend',
-                          icon: Icons.weekend_outlined,
-                          selected: sameRange(_dates, weekendRange),
-                          onTap: () => _selectDateRange(weekendRange),
-                        ),
-                      ],
-                    ),
+                    ],
                   ),
                 ),
               ),
@@ -1469,82 +1500,7 @@ class _BrowseBorrowListingsState extends State<BrowseBorrowListings> {
                     ),
                   ),
                 ),
-              if (_categories.isNotEmpty)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(
-                    HulamSpace.lg,
-                    HulamSpace.xs,
-                    HulamSpace.lg,
-                    0,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: PopupMenuButton<int>(
-                        tooltip: 'Filter by category',
-                        onSelected: (value) {
-                          final next = value < 0 ? null : value;
-                          if (_categoryId == next) return;
-                          setState(() {
-                            _categoryId = next;
-                            _results = _search();
-                          });
-                        },
-                        itemBuilder: (_) => [
-                          const PopupMenuItem<int>(
-                            value: -1,
-                            child: Text('All categories'),
-                          ),
-                          for (final category in _categories)
-                            if (category['category_id'] case final int id)
-                              PopupMenuItem<int>(
-                                value: id,
-                                child: Text(
-                                  category['category_name'] as String? ??
-                                      'Other',
-                                ),
-                              ),
-                        ],
-                        child: Semantics(
-                          button: true,
-                          label: 'Category filter: $_selectedCategoryLabel',
-                          child: ExcludeSemantics(
-                            child: Chip(
-                              avatar: Icon(
-                                Icons.category_outlined,
-                                size: 17,
-                                color: _categoryId != null
-                                    ? colors.primary
-                                    : null,
-                              ),
-                              label: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      _selectedCategoryLabel,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 2),
-                                  const Icon(Icons.arrow_drop_down, size: 18),
-                                ],
-                              ),
-                              backgroundColor: _categoryId != null
-                                  ? colors.primaryContainer.withValues(
-                                      alpha: 0.45,
-                                    )
-                                  : null,
-                              side: _categoryId != null
-                                  ? BorderSide(color: colors.primary)
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+
               FutureBuilder<PostgrestList>(
                 future: _results,
                 builder: (context, snapshot) {

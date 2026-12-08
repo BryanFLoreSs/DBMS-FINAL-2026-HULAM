@@ -107,6 +107,16 @@ void main() {
       expect(find.byType(HulamFloatingNavBar), findsOneWidget);
       expect(find.text('Incoming requests'), findsOneWidget);
       expect(find.text('Cordless drill'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Folding table'),
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byType(ResidentRequestHistory),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('Folding table'), findsOneWidget);
     },
   );

@@ -400,32 +400,19 @@ class _ResidentPreviewState extends State<ResidentPreview> {
               onTapCta: () => _chooseDates(forExplore: true),
             ),
             const SizedBox(height: HulamSpace.sm),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final (label, value, icon) in [
-                    ('All', null, Icons.apps_rounded),
-                    ('Borrow', false, Icons.volunteer_activism_outlined),
-                    ('Rent', true, Icons.sell_outlined),
-                  ]) ...[
-                    HulamCategoryCircle(
-                      label: label,
-                      icon: icon,
-                      selected: _rentFilter == value,
-                      onTap: () => setState(() => _rentFilter = value),
-                    ),
-                    const SizedBox(width: HulamSpace.sm),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: HulamSpace.xs),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+            HulamFilterBar(
               children: [
+                for (final (label, value, icon) in [
+                  ('All', null, Icons.apps_rounded),
+                  ('Borrow', false, Icons.volunteer_activism_outlined),
+                  ('Rent', true, Icons.sell_outlined),
+                ])
+                  HulamFilterChip(
+                    label: label,
+                    icon: icon,
+                    selected: _rentFilter == value,
+                    onTap: () => setState(() => _rentFilter = value),
+                  ),
                 PopupMenuButton<String>(
                   tooltip: 'Filter by category',
                   initialValue: _categoryFilter ?? '',
@@ -440,26 +427,22 @@ class _ResidentPreviewState extends State<ResidentPreview> {
                     for (final category in categories)
                       PopupMenuItem(value: category, child: Text(category)),
                   ],
-                  child: Chip(
-                    avatar: const Icon(Icons.category_outlined, size: 18),
-                    label: Text(_categoryFilter ?? 'All categories'),
-                    backgroundColor: _categoryFilter == null
-                        ? null
-                        : Theme.of(context).colorScheme.primaryContainer,
+                  child: HulamFilterChip(
+                    label: _categoryFilter ?? 'All categories',
+                    icon: Icons.category_outlined,
+                    trailingIcon: Icons.keyboard_arrow_down_rounded,
+                    selected: _categoryFilter != null,
                   ),
                 ),
-                InputChip(
-                  avatar: const Icon(Icons.calendar_month_outlined, size: 18),
-                  label: Text(
-                    dates == null ? 'Filter by dates' : _range(dates),
-                  ),
+                HulamFilterChip(
+                  label: dates == null ? 'Filter by dates' : _range(dates),
+                  icon: Icons.calendar_month_outlined,
                   selected: dates != null,
-                  showCheckmark: false,
-                  onPressed: () => _chooseDates(forExplore: true),
-                  onDeleted: dates == null
+                  onTap: () => _chooseDates(forExplore: true),
+                  onClear: dates == null
                       ? null
                       : () => setState(() => _availabilityFilter = null),
-                  deleteButtonTooltipMessage: 'Clear date filter',
+                  clearTooltip: 'Clear date filter',
                 ),
               ],
             ),

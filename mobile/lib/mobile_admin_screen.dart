@@ -327,7 +327,9 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                     'requested_start_date': r['requested_start_date'],
                     'requested_end_date': r['requested_end_date'],
                     'request_type': r['request_type'],
-                    'requester': <String, dynamic>{'full_name': r['borrower_name']},
+                    'requester': <String, dynamic>{
+                      'full_name': r['borrower_name'],
+                    },
                     'equipment_listings': <String, dynamic>{
                       'item_name': r['item_name'],
                       'owner': <String, dynamic>{'full_name': r['owner_name']},
@@ -1017,79 +1019,89 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                       const SizedBox(height: HulamSpace.sm),
                     ],
                     if (_tab == 0 && _rows.isNotEmpty) ...[
-                      Wrap(
-                        spacing: HulamSpace.sm,
-                        runSpacing: HulamSpace.xs,
-                        children: [
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Needs review (${_rows.where((r) => _reviewOutcomeOf(r) == 'pending').length})',
-                            ),
-                            selected: _listingFilter == 'pending',
-                            onSelected: (_) =>
-                                setState(() => _listingFilter = 'pending'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text('All listings (${_rows.length})'),
-                            selected: _listingFilter == 'all',
-                            onSelected: (_) =>
-                                setState(() => _listingFilter = 'all'),
-                          ),
-                        ],
+                      Builder(
+                        builder: (context) {
+                          final pendingCount = _rows
+                              .where((r) => _reviewOutcomeOf(r) == 'pending')
+                              .length;
+                          return HulamFilterBar(
+                            children: [
+                              HulamFilterChip(
+                                label: 'Needs review ($pendingCount)',
+                                selected: _listingFilter == 'pending',
+                                isEmpty: pendingCount == 0,
+                                onTap: () =>
+                                    setState(() => _listingFilter = 'pending'),
+                              ),
+                              HulamFilterChip(
+                                label: 'All listings (${_rows.length})',
+                                selected: _listingFilter == 'all',
+                                onTap: () =>
+                                    setState(() => _listingFilter = 'all'),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: HulamSpace.sm),
                     ],
                     if (_tab == 1 && _rows.isNotEmpty) ...[
-                      Wrap(
-                        spacing: HulamSpace.sm,
-                        runSpacing: HulamSpace.xs,
-                        children: [
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text('All (${_rows.length})'),
-                            selected: _txFilter == 'all',
-                            onSelected: (_) =>
-                                setState(() => _txFilter = 'all'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Needs attention (${_rows.where((r) => r['transaction_status'] != 'returned').length})',
-                            ),
-                            selected: _txFilter == 'attention',
-                            onSelected: (_) =>
-                                setState(() => _txFilter = 'attention'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Overdue (${_rows.where(_isTransactionOverdue).length})',
-                            ),
-                            selected: _txFilter == 'overdue',
-                            onSelected: (_) =>
-                                setState(() => _txFilter = 'overdue'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Unpaid (${_rows.where(_isTransactionUnpaid).length})',
-                            ),
-                            selected: _txFilter == 'unpaid',
-                            onSelected: (_) =>
-                                setState(() => _txFilter = 'unpaid'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Completed (${_rows.where((r) => r['transaction_status'] == 'returned').length})',
-                            ),
-                            selected: _txFilter == 'completed',
-                            onSelected: (_) =>
-                                setState(() => _txFilter = 'completed'),
-                          ),
-                        ],
+                      Builder(
+                        builder: (context) {
+                          final attentionCount = _rows
+                              .where(
+                                (r) => r['transaction_status'] != 'returned',
+                              )
+                              .length;
+                          final overdueCount = _rows
+                              .where(_isTransactionOverdue)
+                              .length;
+                          final unpaidCount = _rows
+                              .where(_isTransactionUnpaid)
+                              .length;
+                          final completedCount = _rows
+                              .where(
+                                (r) => r['transaction_status'] == 'returned',
+                              )
+                              .length;
+                          return HulamFilterBar(
+                            children: [
+                              HulamFilterChip(
+                                label: 'All (${_rows.length})',
+                                selected: _txFilter == 'all',
+                                onTap: () => setState(() => _txFilter = 'all'),
+                              ),
+                              HulamFilterChip(
+                                label: 'Needs attention ($attentionCount)',
+                                selected: _txFilter == 'attention',
+                                isEmpty: attentionCount == 0,
+                                onTap: () =>
+                                    setState(() => _txFilter = 'attention'),
+                              ),
+                              HulamFilterChip(
+                                label: 'Overdue ($overdueCount)',
+                                selected: _txFilter == 'overdue',
+                                isEmpty: overdueCount == 0,
+                                onTap: () =>
+                                    setState(() => _txFilter = 'overdue'),
+                              ),
+                              HulamFilterChip(
+                                label: 'Unpaid ($unpaidCount)',
+                                selected: _txFilter == 'unpaid',
+                                isEmpty: unpaidCount == 0,
+                                onTap: () =>
+                                    setState(() => _txFilter = 'unpaid'),
+                              ),
+                              HulamFilterChip(
+                                label: 'Completed ($completedCount)',
+                                selected: _txFilter == 'completed',
+                                isEmpty: completedCount == 0,
+                                onTap: () =>
+                                    setState(() => _txFilter = 'completed'),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       if (visibleRows.isNotEmpty) ...[
                         const SizedBox(height: HulamSpace.xs),
@@ -1114,54 +1126,63 @@ class _MobileAdminScreenState extends State<MobileAdminScreen> {
                       const SizedBox(height: HulamSpace.sm),
                     ],
                     if (_tab == 2 && _rows.isNotEmpty) ...[
-                      Wrap(
-                        spacing: HulamSpace.sm,
-                        runSpacing: HulamSpace.xs,
-                        children: [
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text('All (${_rows.length})'),
-                            selected: _accountFilter == 'all',
-                            onSelected: (_) =>
-                                setState(() => _accountFilter = 'all'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'ID Pending (${_rows.where((r) => r['verification_status'] == 'pending').length})',
-                            ),
-                            selected: _accountFilter == 'pending_id',
-                            onSelected: (_) =>
-                                setState(() => _accountFilter = 'pending_id'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Web Admins (${_rows.where((r) => r['account_role'] == 'web_admin').length})',
-                            ),
-                            selected: _accountFilter == 'web_admin',
-                            onSelected: (_) =>
-                                setState(() => _accountFilter = 'web_admin'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Active (${_rows.where((r) => r['account_status'] == 'active').length})',
-                            ),
-                            selected: _accountFilter == 'active',
-                            onSelected: (_) =>
-                                setState(() => _accountFilter = 'active'),
-                          ),
-                          ChoiceChip(
-                            showCheckmark: false,
-                            label: Text(
-                              'Inactive (${_rows.where((r) => r['account_status'] != 'active').length})',
-                            ),
-                            selected: _accountFilter == 'inactive',
-                            onSelected: (_) =>
-                                setState(() => _accountFilter = 'inactive'),
-                          ),
-                        ],
+                      Builder(
+                        builder: (context) {
+                          final pendingIdCount = _rows
+                              .where(
+                                (r) => r['verification_status'] == 'pending',
+                              )
+                              .length;
+                          final webAdminCount = _rows
+                              .where((r) => r['account_role'] == 'web_admin')
+                              .length;
+                          final activeCount = _rows
+                              .where((r) => r['account_status'] == 'active')
+                              .length;
+                          final inactiveCount = _rows
+                              .where((r) => r['account_status'] != 'active')
+                              .length;
+                          return HulamFilterBar(
+                            children: [
+                              HulamFilterChip(
+                                label: 'All (${_rows.length})',
+                                selected: _accountFilter == 'all',
+                                onTap: () =>
+                                    setState(() => _accountFilter = 'all'),
+                              ),
+                              HulamFilterChip(
+                                label: 'ID Pending ($pendingIdCount)',
+                                selected: _accountFilter == 'pending_id',
+                                isEmpty: pendingIdCount == 0,
+                                onTap: () => setState(
+                                  () => _accountFilter = 'pending_id',
+                                ),
+                              ),
+                              HulamFilterChip(
+                                label: 'Web Admins ($webAdminCount)',
+                                selected: _accountFilter == 'web_admin',
+                                isEmpty: webAdminCount == 0,
+                                onTap: () => setState(
+                                  () => _accountFilter = 'web_admin',
+                                ),
+                              ),
+                              HulamFilterChip(
+                                label: 'Active ($activeCount)',
+                                selected: _accountFilter == 'active',
+                                isEmpty: activeCount == 0,
+                                onTap: () =>
+                                    setState(() => _accountFilter = 'active'),
+                              ),
+                              HulamFilterChip(
+                                label: 'Inactive ($inactiveCount)',
+                                selected: _accountFilter == 'inactive',
+                                isEmpty: inactiveCount == 0,
+                                onTap: () =>
+                                    setState(() => _accountFilter = 'inactive'),
+                              ),
+                            ],
+                          );
+                        },
                       ),
                       const SizedBox(height: HulamSpace.sm),
                     ],

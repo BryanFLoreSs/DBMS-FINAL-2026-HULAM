@@ -100,49 +100,80 @@ void main() {
             );
           }
 
+          final allTransactions = <Map<String, dynamic>>[
+            {
+              'transaction_id': 7,
+              'transaction_status': 'released',
+              'agreed_rental_fee': 300,
+              'service_fee': 15,
+              'payment_status': 'paid',
+              'return_due_at': '2020-01-01T15:59:00Z',
+              'paid_at': '2026-11-18T02:00:00Z',
+              'equipment_requests': {
+                'requested_start_date': '2026-11-18',
+                'requested_end_date': '2026-11-19',
+                'request_type': 'rent',
+                'requester': {'full_name': 'Ana Santos'},
+                'equipment_listings': {
+                  'item_name': 'Pressure Washer',
+                  'owner': {'full_name': 'Marco Reyes'},
+                },
+              },
+            },
+            {
+              'transaction_id': 8,
+              'transaction_status': 'returned',
+              'agreed_rental_fee': null,
+              'service_fee': 0,
+              'payment_status': 'waived',
+              'return_due_at': '2026-11-20T15:59:00Z',
+              'returned_at': '2026-11-20T09:00:00Z',
+              'equipment_requests': {
+                'requested_start_date': '2026-11-20',
+                'requested_end_date': '2026-11-20',
+                'request_type': 'borrow',
+                'requester': {'full_name': 'Lito Gomez'},
+                'equipment_listings': {
+                  'item_name': 'Step Ladder',
+                  'owner': {'full_name': 'Elena Cruz'},
+                },
+              },
+            },
+            ...extraTransactions,
+          ];
+
           if (path.endsWith('/equipment_transactions')) {
             return http.Response(
-              jsonEncode([
-                {
-                  'transaction_id': 7,
-                  'transaction_status': 'released',
-                  'agreed_rental_fee': 300,
-                  'service_fee': 15,
-                  'payment_status': 'paid',
-                  'return_due_at': '2020-01-01T15:59:00Z',
-                  'paid_at': '2026-11-18T02:00:00Z',
-                  'equipment_requests': {
-                    'requested_start_date': '2026-11-18',
-                    'requested_end_date': '2026-11-19',
-                    'request_type': 'rent',
-                    'requester': {'full_name': 'Ana Santos'},
-                    'equipment_listings': {
-                      'item_name': 'Pressure Washer',
-                      'owner': {'full_name': 'Marco Reyes'},
-                    },
-                  },
-                },
-                {
-                  'transaction_id': 8,
-                  'transaction_status': 'returned',
-                  'agreed_rental_fee': null,
-                  'service_fee': 0,
-                  'payment_status': 'waived',
-                  'return_due_at': '2026-11-20T15:59:00Z',
-                  'returned_at': '2026-11-20T09:00:00Z',
-                  'equipment_requests': {
-                    'requested_start_date': '2026-11-20',
-                    'requested_end_date': '2026-11-20',
-                    'request_type': 'borrow',
-                    'requester': {'full_name': 'Lito Gomez'},
-                    'equipment_listings': {
-                      'item_name': 'Step Ladder',
-                      'owner': {'full_name': 'Elena Cruz'},
-                    },
-                  },
-                },
-                ...extraTransactions,
-              ]),
+              jsonEncode(allTransactions),
+              200,
+              headers: {'content-type': 'application/json'},
+              request: request,
+            );
+          }
+
+          if (path.endsWith('/rpc/moderator_list_watchlist')) {
+            final watchlist = allTransactions.map((tx) {
+              final req = tx['equipment_requests'] as Map<String, dynamic>;
+              final requester = req['requester'] as Map<String, dynamic>;
+              final listing = req['equipment_listings'] as Map<String, dynamic>;
+              final owner = listing['owner'] as Map<String, dynamic>;
+              return {
+                'transaction_id': tx['transaction_id'],
+                'transaction_status': tx['transaction_status'],
+                'return_due_at': tx['return_due_at'],
+                'released_at': tx['released_at'],
+                'returned_at': tx['returned_at'],
+                'payment_status': tx['payment_status'],
+                'requested_start_date': req['requested_start_date'],
+                'requested_end_date': req['requested_end_date'],
+                'request_type': req['request_type'],
+                'borrower_name': requester['full_name'],
+                'item_name': listing['item_name'],
+                'owner_name': owner['full_name'],
+              };
+            }).toList();
+            return http.Response(
+              jsonEncode(watchlist),
               200,
               headers: {'content-type': 'application/json'},
               request: request,
@@ -280,12 +311,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Cordless Drill'), findsOneWidget);
 
-      // Transactions tab shows 4 KPI metrics, filter chips, and overdue labels.
+      // Transactions tab hides financial KPIs from moderators while showing watchlist & filters.
       await tester.tap(find.text('Transactions'));
       await tester.pumpAndSettle();
-      expect(find.text('Paid rental volume'), findsOneWidget);
-      expect(find.text('₱300'), findsOneWidget);
-      expect(find.text('Paid via PayMongo'), findsOneWidget);
+      expect(find.text('Paid rental volume'), findsNothing);
       expect(find.text('Pressure Washer'), findsOneWidget);
       expect(
         find.text('Borrower: Ana Santos · Owner: Marco Reyes'),
@@ -773,9 +802,12 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Transactions: filter to Overdue (1) and copy CSV.
+      // Transactions: System Admin sees financial KPIs, filters Overdue (1), and copies CSV.
       await tester.tap(find.text('Transactions'));
       await tester.pumpAndSettle();
+      expect(find.text('Paid rental volume'), findsOneWidget);
+      expect(find.text('₱300'), findsOneWidget);
+      expect(find.text('Paid via PayMongo'), findsOneWidget);
       await tester.tap(find.text('Overdue (1)'));
       await tester.pumpAndSettle();
 

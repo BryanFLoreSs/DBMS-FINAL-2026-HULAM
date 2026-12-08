@@ -13,6 +13,8 @@ import 'resident_request_history.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 
+enum _OwnerListingFilter { all, live, pending, hidden, rejected }
+
 class ResidentOwnerListings extends StatefulWidget {
   const ResidentOwnerListings({
     super.key,
@@ -83,6 +85,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
   int _profileRefresh = 0;
   String _editingStatus = 'active';
   String? _blockError;
+  _OwnerListingFilter _listingFilter = _OwnerListingFilter.all;
+
+  _OwnerListingFilter _listingBucket(Map<String, dynamic> row) {
+    final active = row['listing_status'] != 'inactive';
+    final outcome = row['review_outcome'] as String?;
+    if (!active) return _OwnerListingFilter.hidden;
+    if (outcome == 'rejected') return _OwnerListingFilter.rejected;
+    if (outcome == 'pending') return _OwnerListingFilter.pending;
+    return _OwnerListingFilter.live;
+  }
 
   @override
   void initState() {
@@ -879,16 +891,20 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
     var liveCount = 0;
     var pendingCount = 0;
     var hiddenCount = 0;
+    var rejectedCount = 0;
     if (listings != null) {
       for (final row in listings) {
-        final active = row['listing_status'] != 'inactive';
-        final outcome = row['review_outcome'] as String?;
-        if (!active) {
-          hiddenCount++;
-        } else if (outcome == 'pending') {
-          pendingCount++;
-        } else if (outcome != 'rejected') {
-          liveCount++;
+        switch (_listingBucket(row)) {
+          case _OwnerListingFilter.live:
+            liveCount++;
+          case _OwnerListingFilter.pending:
+            pendingCount++;
+          case _OwnerListingFilter.hidden:
+            hiddenCount++;
+          case _OwnerListingFilter.rejected:
+            rejectedCount++;
+          case _OwnerListingFilter.all:
+            break;
         }
       }
     }
@@ -903,6 +919,8 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                 value: '$liveCount',
                 valueColor: HulamStatusColors.of(context)
                     .foreground[HulamTone.success],
+                onTap: () =>
+                    setState(() => _listingFilter = _OwnerListingFilter.live),
               ),
               HulamMetricItem(
                 label: 'In review',
@@ -911,8 +929,16 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                     ? HulamStatusColors.of(context)
                           .foreground[HulamTone.attention]
                     : null,
+                onTap: () => setState(
+                  () => _listingFilter = _OwnerListingFilter.pending,
+                ),
               ),
-              HulamMetricItem(label: 'Hidden', value: '$hiddenCount'),
+              HulamMetricItem(
+                label: 'Hidden',
+                value: '$hiddenCount',
+                onTap: () =>
+                    setState(() => _listingFilter = _OwnerListingFilter.hidden),
+              ),
             ],
           ),
           const SizedBox(height: HulamSpace.sm),
@@ -940,6 +966,51 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
             ),
           ),
         ),
+        if (listings != null && listings.isNotEmpty) ...[
+          HulamFilterBar(
+            children: [
+              HulamFilterChip(
+                label: 'All (${listings.length})',
+                selected: _listingFilter == _OwnerListingFilter.all,
+                onTap: () =>
+                    setState(() => _listingFilter = _OwnerListingFilter.all),
+              ),
+              HulamFilterChip(
+                label: 'Live ($liveCount)',
+                selected: _listingFilter == _OwnerListingFilter.live,
+                isEmpty: liveCount == 0,
+                onTap: () =>
+                    setState(() => _listingFilter = _OwnerListingFilter.live),
+              ),
+              HulamFilterChip(
+                label: 'In review ($pendingCount)',
+                selected: _listingFilter == _OwnerListingFilter.pending,
+                isEmpty: pendingCount == 0,
+                onTap: () => setState(
+                  () => _listingFilter = _OwnerListingFilter.pending,
+                ),
+              ),
+              HulamFilterChip(
+                label: 'Hidden ($hiddenCount)',
+                selected: _listingFilter == _OwnerListingFilter.hidden,
+                isEmpty: hiddenCount == 0,
+                onTap: () =>
+                    setState(() => _listingFilter = _OwnerListingFilter.hidden),
+              ),
+              if (rejectedCount > 0 ||
+                  _listingFilter == _OwnerListingFilter.rejected)
+                HulamFilterChip(
+                  label: 'Rejected ($rejectedCount)',
+                  selected: _listingFilter == _OwnerListingFilter.rejected,
+                  isEmpty: rejectedCount == 0,
+                  onTap: () => setState(
+                    () => _listingFilter = _OwnerListingFilter.rejected,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: HulamSpace.sm),
+        ],
       ],
     );
   }
@@ -1041,15 +1112,33 @@ class _ResidentOwnerListingsState extends State<ResidentOwnerListings> {
                   ),
           );
         }
+        final filteredItems = _listingFilter == _OwnerListingFilter.all
+            ? items
+            : [
+                for (final row in items)
+                  if (_listingBucket(row) == _listingFilter) row,
+              ];
+        if (filteredItems.isEmpty) {
+          return below(
+            HulamStateMessage(
+              icon: Icons.filter_list_off,
+              title: 'No matching listings',
+              message: 'No listings in this view.',
+              actionLabel: 'Show all',
+              onAction: () =>
+                  setState(() => _listingFilter = _OwnerListingFilter.all),
+            ),
+          );
+        }
         return RefreshIndicator(
           onRefresh: _reloadListings,
           child: ListView.builder(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(bottom: bottomPad),
-            itemCount: items.length + 1,
+            itemCount: filteredItems.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) return header;
-              final listing = items[index - 1];
+              final listing = filteredItems[index - 1];
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
                 child: HulamFadeSlideIn(

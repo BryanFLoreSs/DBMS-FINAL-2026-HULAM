@@ -87,6 +87,28 @@ void main() {
                           HulamMetricItem(value: '2', label: 'Listings'),
                         ],
                       ),
+                      const SizedBox(height: 16),
+                      HulamFilterBar(
+                        children: [
+                          HulamFilterChip(
+                            label: 'All (3)',
+                            selected: true,
+                            onTap: () {},
+                          ),
+                          HulamFilterChip(
+                            label: 'Action needed (0)',
+                            selected: false,
+                            isEmpty: true,
+                            onTap: () {},
+                          ),
+                          HulamFilterChip(
+                            label: 'Weekend',
+                            icon: Icons.weekend_outlined,
+                            selected: false,
+                            onTap: () {},
+                          ),
+                        ],
+                      ),
                     ],
                   ),
                 ),

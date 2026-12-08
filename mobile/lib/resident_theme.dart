@@ -470,7 +470,7 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
     ),
     chipTheme: base.chipTheme.copyWith(
       backgroundColor: colors.surface,
-      selectedColor: colors.primaryContainer,
+      selectedColor: colors.primary,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       labelPadding: const EdgeInsets.symmetric(horizontal: 4),
       labelStyle: baseLabel.copyWith(
@@ -479,11 +479,17 @@ ThemeData _buildTheme(ColorScheme colors, HulamStatusColors status) {
         fontWeight: FontWeight.w600,
       ),
       secondaryLabelStyle: baseLabel.copyWith(
-        color: colors.onPrimaryContainer,
+        color: colors.onPrimary,
         fontSize: 12.5,
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
       ),
-      side: BorderSide(color: colors.outlineVariant),
+      side: WidgetStateBorderSide.resolveWith(
+        (states) => BorderSide(
+          color: states.contains(WidgetState.selected)
+              ? colors.primary
+              : colors.outlineVariant,
+        ),
+      ),
       shape: const StadiumBorder(),
       showCheckmark: false,
     ),

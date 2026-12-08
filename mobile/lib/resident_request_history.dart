@@ -1342,68 +1342,40 @@ class _QueueFilterBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     Widget chip(_ActivityQueueTab tab, String label, {bool isEmpty = false}) {
-      final active = selected == tab;
-      return ChoiceChip(
-        label: Text(label),
-        selected: active,
-        showCheckmark: false,
-        materialTapTargetSize: MaterialTapTargetSize.padded,
-        onSelected: (_) => onChanged(tab),
-        selectedColor: colors.primary,
-        side: BorderSide(
-          color: active
-              ? colors.primary
-              : colors.outlineVariant.withValues(alpha: isEmpty ? 0.5 : 0.9),
-        ),
-        labelStyle: theme.textTheme.labelMedium?.copyWith(
-          color: active ? colors.onPrimary : colors.onSurfaceVariant,
-          fontWeight: active
-              ? FontWeight.w700
-              : isEmpty
-              ? FontWeight.w500
-              : FontWeight.w600,
-        ),
+      return HulamFilterChip(
+        label: label,
+        selected: selected == tab,
+        isEmpty: isEmpty,
+        onTap: () => onChanged(tab),
       );
     }
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
+    return HulamFilterBar(
       padding: const EdgeInsets.symmetric(horizontal: HulamSpace.lg),
-      child: Row(
-        children: [
-          chip(_ActivityQueueTab.all, 'All ($allCount)'),
-          const SizedBox(width: HulamSpace.sm),
-          chip(
-            _ActivityQueueTab.yourTurn,
-            'Action needed ($yourTurnCount)',
-            isEmpty: yourTurnCount == 0,
-          ),
-          const SizedBox(width: HulamSpace.sm),
-          chip(
-            _ActivityQueueTab.waiting,
-            'Waiting ($waitingCount)',
-            isEmpty: waitingCount == 0,
-          ),
-          if (overdueCount > 0 || selected == _ActivityQueueTab.overdue) ...[
-            const SizedBox(width: HulamSpace.sm),
-            chip(_ActivityQueueTab.overdue, 'Overdue ($overdueCount)'),
-          ],
-          if ((showUnpaid && unpaidCount > 0) ||
-              selected == _ActivityQueueTab.unpaid) ...[
-            const SizedBox(width: HulamSpace.sm),
-            chip(_ActivityQueueTab.unpaid, 'Pay due ($unpaidCount)'),
-          ],
-          const SizedBox(width: HulamSpace.sm),
-          chip(
-            _ActivityQueueTab.history,
-            'History ($historyCount)',
-            isEmpty: historyCount == 0,
-          ),
-        ],
-      ),
+      children: [
+        chip(_ActivityQueueTab.all, 'All ($allCount)'),
+        chip(
+          _ActivityQueueTab.yourTurn,
+          'Action needed ($yourTurnCount)',
+          isEmpty: yourTurnCount == 0,
+        ),
+        chip(
+          _ActivityQueueTab.waiting,
+          'Waiting ($waitingCount)',
+          isEmpty: waitingCount == 0,
+        ),
+        if (overdueCount > 0 || selected == _ActivityQueueTab.overdue)
+          chip(_ActivityQueueTab.overdue, 'Overdue ($overdueCount)'),
+        if ((showUnpaid && unpaidCount > 0) ||
+            selected == _ActivityQueueTab.unpaid)
+          chip(_ActivityQueueTab.unpaid, 'Pay due ($unpaidCount)'),
+        chip(
+          _ActivityQueueTab.history,
+          'History ($historyCount)',
+          isEmpty: historyCount == 0,
+        ),
+      ],
     );
   }
 }

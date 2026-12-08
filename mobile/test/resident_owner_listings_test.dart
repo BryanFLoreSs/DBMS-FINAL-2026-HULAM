@@ -632,6 +632,129 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'My listings filter bar filters Live, In review, Rejected, and Hidden buckets',
+    (tester) async {
+      const authUserId = '453831b0-1580-4efe-bd04-c8c43171c930';
+      final client = (await tester.runAsync(
+        () async => SupabaseClient(
+          'https://hulam.example.invalid',
+          'sb_publishable_test',
+          httpClient: MockClient((request) async {
+            switch (request.url.path) {
+              case '/rest/v1/user_accounts':
+                return _jsonResponse(request, {'user_id': 42});
+              case '/rest/v1/equipment_categories':
+                return _jsonResponse(request, []);
+              case '/rest/v1/equipment_listings':
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 11,
+                    'item_name': 'Pending Folding Table',
+                    'description': 'Six-foot utility table for events.',
+                    'offer_type': 'rent',
+                    'listing_status': 'active',
+                    'rental_rate': 150,
+                    'rate_unit': 'day',
+                  },
+                  {
+                    'listing_id': 12,
+                    'item_name': 'Rejected Impact Drill',
+                    'description': 'Cordless drill with two batteries.',
+                    'offer_type': 'borrow',
+                    'listing_status': 'active',
+                    'rental_rate': null,
+                    'rate_unit': null,
+                  },
+                  {
+                    'listing_id': 13,
+                    'item_name': 'Live Grass Cutter',
+                    'description': 'Brush cutter ready for yard cleanup.',
+                    'offer_type': 'rent',
+                    'listing_status': 'active',
+                    'rental_rate': 200,
+                    'rate_unit': 'day',
+                  },
+                ]);
+              case '/rest/v1/rpc/my_listing_review_statuses':
+                return _jsonResponse(request, [
+                  {
+                    'listing_id': 11,
+                    'review_outcome': 'pending',
+                    'notes': null,
+                  },
+                  {
+                    'listing_id': 12,
+                    'review_outcome': 'rejected',
+                    'notes': 'Blurry photo',
+                  },
+                  {
+                    'listing_id': 13,
+                    'review_outcome': 'approved',
+                    'notes': null,
+                  },
+                ]);
+              case '/rest/v1/equipment_availability':
+                return _jsonResponse(request, []);
+              case '/storage/v1/object/list/equipment-photos':
+                return _jsonResponse(request, []);
+              default:
+                throw StateError(
+                  'Unexpected request path: ${request.url.path}',
+                );
+            }
+          }),
+        ),
+      ))!;
+      addTearDown(() => tester.runAsync(client.dispose));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResidentOwnerListings(
+            client: client,
+            userId: authUserId,
+            signingOut: false,
+            onSignOut: () {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Lending').first);
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.descendant(
+          of: find.byType(HulamFloatingNavBar),
+          matching: find.text('My listings'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('All (3)'), findsOneWidget);
+      expect(find.text('Live (1)'), findsOneWidget);
+      expect(find.text('In review (1)'), findsOneWidget);
+      expect(find.text('Hidden (0)'), findsOneWidget);
+      expect(find.text('Rejected (1)'), findsOneWidget);
+
+      await tester.tap(find.text('Live (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Live Grass Cutter'), findsOneWidget);
+      expect(find.text('Pending Folding Table'), findsNothing);
+      expect(find.text('Rejected Impact Drill'), findsNothing);
+
+      await tester.tap(find.text('Hidden (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('No matching listings'), findsOneWidget);
+      expect(find.text('Show all'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView), const Offset(0, -160));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show all'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Pending Folding Table'), 200);
+      expect(find.text('Pending Folding Table'), findsOneWidget);
+    },
+  );
 }
 
 http.Response _jsonResponse(

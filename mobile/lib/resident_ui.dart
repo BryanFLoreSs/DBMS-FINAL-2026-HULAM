@@ -1347,3 +1347,153 @@ class HulamSearchBar extends StatelessWidget {
     );
   }
 }
+
+/// Shared wrapping filter chip bar so filter pills never clip at screen edges.
+class HulamFilterBar extends StatelessWidget {
+  const HulamFilterBar({
+    super.key,
+    required this.children,
+    this.padding = EdgeInsets.zero,
+    this.spacing = HulamSpace.sm,
+    this.runSpacing,
+  });
+
+  final List<Widget> children;
+  final EdgeInsetsGeometry padding;
+  final double spacing;
+  final double? runSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final effectiveRunSpacing =
+        runSpacing ??
+        (MediaQuery.textScalerOf(context).scale(1) > 1.5 ? HulamSpace.xs : 0.0);
+    final wrap = Wrap(
+      spacing: spacing,
+      runSpacing: effectiveRunSpacing,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: children,
+    );
+    if (padding == EdgeInsets.zero) return wrap;
+    return Padding(padding: padding, child: wrap);
+  }
+}
+
+/// Shared pill-shaped filter chip with solid primary active styling and 48dp hit target.
+class HulamFilterChip extends StatelessWidget {
+  const HulamFilterChip({
+    super.key,
+    required this.label,
+    required this.selected,
+    this.onTap,
+    this.icon,
+    this.trailingIcon,
+    this.onClear,
+    this.clearTooltip = 'Clear filter',
+    this.isEmpty = false,
+    this.semanticLabel,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final IconData? icon;
+  final IconData? trailingIcon;
+  final VoidCallback? onClear;
+  final String clearTooltip;
+  final bool isEmpty;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final bg = selected ? colors.primary : colors.surface;
+    final fg = selected ? colors.onPrimary : colors.onSurfaceVariant;
+    final border = selected
+        ? colors.primary
+        : colors.outlineVariant.withValues(alpha: isEmpty ? 0.55 : 0.9);
+
+    final pill = AnimatedContainer(
+      duration: HulamMotion.of(context, HulamMotion.quick),
+      curve: Curves.easeOutCubic,
+      padding: EdgeInsets.fromLTRB(10, 6, onClear != null ? 6 : 10, 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(HulamRadius.pill),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: fg),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: fg,
+                fontWeight: selected
+                    ? FontWeight.w700
+                    : isEmpty
+                    ? FontWeight.w500
+                    : FontWeight.w600,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          if (trailingIcon != null) ...[
+            const SizedBox(width: 2),
+            Icon(trailingIcon, size: 17, color: fg),
+          ],
+          if (onClear != null) ...[
+            const SizedBox(width: 4),
+            Tooltip(
+              message: clearTooltip,
+              child: InkResponse(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  onClear!();
+                },
+                radius: 18,
+                child: Padding(
+                  padding: const EdgeInsets.all(2),
+                  child: Icon(Icons.close_rounded, size: 16, color: fg),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    final boxedPill = ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      child: Center(widthFactor: 1, heightFactor: 1, child: pill),
+    );
+
+    if (onTap == null) return boxedPill;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: semanticLabel,
+      excludeSemantics: semanticLabel != null,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(HulamRadius.pill),
+          onTap: () {
+            HapticFeedback.selectionClick();
+            onTap!();
+          },
+          child: boxedPill,
+        ),
+      ),
+    );
+  }
+}
