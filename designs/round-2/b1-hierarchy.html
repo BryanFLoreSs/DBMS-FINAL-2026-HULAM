@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 2B1 — Field Pass (Hierarchy)</title>
+  <style>
+    :root {
+      --bg: #f1f3f1;
+      --surface: #ffffff;
+      --forest: #193e31;
+      --forest-deep: #102a20;
+      --ink: #111915;
+      --ink-muted: #4b5952;
+      --border: #d7dfd9;
+      --success-fg: #1b663b;
+      --success-bg: #daf0e2;
+      --attn-fg: #6b3904;
+      --attn-bg: #fde6be;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #dfe4e0;
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      padding: 24px 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .phone {
+      width: 390px;
+      min-height: 820px;
+      background: var(--bg);
+      border-radius: 34px;
+      border: 8px solid #161d19;
+      box-shadow: 0 24px 60px rgba(12, 24, 18, 0.25);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .hero-header {
+      background: var(--forest);
+      color: #fff;
+      padding: 12px 18px 18px;
+    }
+    .nav-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .back-link {
+      color: #d6e8de;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 600;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .role-badge {
+      background: rgba(255, 255, 255, 0.14);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+    }
+    .turn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--attn-bg);
+      color: var(--attn-fg);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 5px 10px;
+      border-radius: 8px;
+      margin-bottom: 8px;
+    }
+    .hero-header h1 {
+      font-size: 21px;
+      font-weight: 800;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+    }
+    .meta-inline {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 13px;
+      color: #d3e6dc;
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-inline strong { color: #fff; font-weight: 700; }
+    .stack {
+      flex: 1;
+      padding: 14px 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .done-pill {
+      background: #f6fbf8;
+      border: 1px solid #c6e2d0;
+      border-radius: 12px;
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+    }
+    .done-pill span {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+      color: var(--success-fg);
+    }
+    .done-pill time { font-size: 12px; color: var(--ink-muted); }
+    .active-card {
+      background: var(--surface);
+      border: 2.5px solid var(--forest);
+      border-left: 7px solid var(--forest);
+      border-radius: 16px;
+      padding: 18px 16px;
+      box-shadow: 0 14px 30px rgba(25, 62, 49, 0.16);
+    }
+    .kicker-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+    .kicker {
+      font-size: 12px;
+      font-weight: 800;
+      color: var(--forest);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .chip-face {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: var(--attn-fg);
+      background: var(--attn-bg);
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .active-card h2 {
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+    }
+    .active-card p {
+      font-size: 14px;
+      line-height: 1.45;
+      color: var(--ink-muted);
+      margin-bottom: 16px;
+    }
+    .primary-cta {
+      width: 100%;
+      min-height: 56px;
+      border: none;
+      border-radius: 14px;
+      background: var(--forest);
+      color: #fff;
+      font-size: 16px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .primary-cta:hover { background: var(--forest-deep); }
+    .cta-hint {
+      margin-top: 8px;
+      text-align: center;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--forest);
+    }
+    .future-group {
+      margin-top: 4px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .future-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #606e67;
+      padding-left: 2px;
+    }
+    .muted-tile {
+      background: #f7f8f7;
+      border: 1.5px dashed #c0c8c2;
+      border-radius: 13px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .muted-tile.solid { border-style: solid; border-color: var(--border); background: #fff; }
+    .icon-box {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: #e7ece8;
+      color: #4f5d55;
+      font-size: 13px;
+      font-weight: 800;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .muted-tile strong { display: block; font-size: 14px; }
+    .muted-tile span { display: block; font-size: 12.5px; color: var(--ink-muted); margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="HULAM Field Pass — B1 Hierarchy">
+    <header class="hero-header">
+      <div class="nav-row">
+        <a class="back-link" href="#back">← Activity</a>
+        <span class="role-badge">Lending · Marco Reyes</span>
+      </div>
+      <div class="turn-pill">● Your turn · Step 2 of 4</div>
+      <h1>Heavy-Duty Folding Table (6ft)</h1>
+      <div class="meta-inline">
+        <span><strong>Nov 28–29</strong></span>
+        <span>·</span>
+        <span><strong>₱300</strong> (₱150/day)</span>
+        <span>·</span>
+        <span>Due 11:59 PM</span>
+      </div>
+    </header>
+
+    <section class="stack">
+      <div class="done-pill">
+        <span>✓ 1. Request approved</span>
+        <time>Nov 24 · 2:15 PM</time>
+      </div>
+
+      <article class="active-card">
+        <div class="kicker-row">
+          <span class="kicker">Step 2 · Action needed</span>
+          <span class="chip-face">Settled in person</span>
+        </div>
+        <h2>Confirm deposit received</h2>
+        <p>Collect the agreed deposit face-to-face from Marco Reyes before handing over the table.</p>
+        <button class="primary-cta" type="button">✓ Confirm deposit received</button>
+        <div class="cta-hint">Next: unlocks “Release item” immediately</div>
+      </article>
+
+      <div class="future-group">
+        <span class="future-label">Coming up next</span>
+        <div class="muted-tile">
+          <div class="icon-box" aria-hidden="true">🔒</div>
+          <div>
+            <strong>3. Release item</strong>
+            <span>Locked until you confirm deposit receipt above.</span>
+          </div>
+        </div>
+        <div class="muted-tile solid">
+          <div class="icon-box" aria-hidden="true">4</div>
+          <div>
+            <strong>4. Mark returned</strong>
+            <span>Due Sun, Nov 29 · 11:59 PM (Asia/Manila). Early return frees remaining dates.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

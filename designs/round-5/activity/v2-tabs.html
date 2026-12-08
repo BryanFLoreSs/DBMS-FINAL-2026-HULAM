@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 5 · Activity V2 — Segmented Queue Tabs</title>
+  <style>
+    :root {
+      --bg: #f3f4f2; --surface: #ffffff; --forest: #193e31; --forest-tint: #e8f1ec;
+      --ink: #141c18; --ink-muted: #505e56; --border: #dde3de;
+      --attn-fg: #7a4206; --attn-bg: #fdebcf; --danger-fg: #9b2c1e; --danger-bg: #fbe4df;
+      --info-fg: #1f4e7a; --info-bg: #e1ecf7; --success-fg: #1e6b3f; --success-bg: #ddf1e3;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #e1e6e2; color: var(--ink); display: flex; justify-content: center; padding: 20px 10px; }
+    .phone { width: 390px; min-height: 820px; background: var(--bg); border-radius: 34px; border: 8px solid #161d19; box-shadow: 0 24px 60px rgba(12,24,18,.24); display: flex; flex-direction: column; overflow: hidden; }
+    .header { background: var(--forest); color: #fff; padding: 16px 16px 28px; display: flex; align-items: center; justify-content: space-between; }
+    .header h1 { font-size: 21px; font-weight: 800; letter-spacing: -0.02em; }
+    .acct-btn { width: 40px; height: 40px; border-radius: 999px; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.12); color: #fff; font-weight: 700; font-size: 13px; }
+    .sheet { flex: 1; margin-top: -14px; background: var(--bg); border-radius: 22px 22px 0 0; padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 12px; }
+    .seg-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; background: #e5eae6; padding: 4px; border-radius: 14px; }
+    .seg-btn { min-height: 44px; border: none; border-radius: 10px; background: transparent; color: var(--ink-muted); font-size: 12.5px; font-weight: 800; cursor: pointer; }
+    .seg-btn.active { background: var(--surface); color: var(--forest); box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+    .card { background: var(--surface); border: 1.5px solid var(--border); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 8px; text-decoration: none; color: inherit; }
+    .card.overdue { border-color: #d9897c; background: #fffbfa; }
+    .card.turn { border-color: var(--forest); }
+    .card-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .status-pill { font-size: 11.5px; font-weight: 800; padding: 4px 8px; border-radius: 8px; }
+    .status-pill.danger { background: var(--danger-bg); color: var(--danger-fg); }
+    .status-pill.attn { background: var(--attn-bg); color: var(--attn-fg); }
+    .status-pill.info { background: var(--info-bg); color: var(--info-fg); }
+    .status-pill.done { background: var(--success-bg); color: var(--success-fg); }
+    .role-tag { font-size: 11.5px; font-weight: 700; color: var(--ink-muted); background: #eef1ef; padding: 3px 8px; border-radius: 999px; }
+    .card h3 { font-size: 15.5px; font-weight: 800; }
+    .card-meta { font-size: 12.5px; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+    .next-line { font-size: 13px; font-weight: 700; color: var(--forest); }
+    .card.overdue .next-line { color: var(--danger-fg); }
+    .panel { display: none; flex-direction: column; gap: 10px; }
+    .panel.active { display: flex; }
+    .nav { background: var(--surface); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px 8px 12px; }
+    .nav-item { min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; color: var(--ink-muted); text-decoration: none; position: relative; }
+    .nav-item.active { color: var(--forest); }
+    .badge-dot { background: var(--danger-fg); color: #fff; font-size: 10px; font-weight: 800; padding: 1px 6px; border-radius: 999px; position: absolute; top: 4px; right: 24px; }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="Activity Queue V2 — Segmented Queue Tabs">
+    <header class="header">
+      <h1>Activity</h1>
+      <button class="acct-btn" type="button" aria-label="Account">BF</button>
+    </header>
+
+    <section class="sheet">
+      <div class="seg-bar" role="tablist">
+        <button class="seg-btn active" data-tab="turn" role="tab" type="button">Your turn (2)</button>
+        <button class="seg-btn" data-tab="waiting" role="tab" type="button">Waiting (1)</button>
+        <button class="seg-btn" data-tab="history" role="tab" type="button">History (4)</button>
+      </div>
+
+      <div class="panel active" id="tab-turn">
+        <a class="card overdue" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill danger">▲ Overdue · Past Nov 23 11:59 PM</span>
+            <span class="role-tag">Lending</span>
+          </div>
+          <h3>Cordless Impact Drill (18V)</h3>
+          <p class="card-meta">Ana Santos · ₱200 total</p>
+          <span class="next-line">Next: Mark item returned →</span>
+        </a>
+
+        <a class="card turn" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill attn">● Step 2 · In-person deposit</span>
+            <span class="role-tag">Lending</span>
+          </div>
+          <h3>Heavy-Duty Folding Table (6ft)</h3>
+          <p class="card-meta">Marco Reyes · Nov 28–29 · ₱300</p>
+          <span class="next-line">Next: Confirm deposit received →</span>
+        </a>
+      </div>
+
+      <div class="panel" id="tab-waiting">
+        <a class="card" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill info">○ Waiting on owner</span>
+            <span class="role-tag">Borrowing</span>
+          </div>
+          <h3>Grass Cutter (2-Stroke)</h3>
+          <p class="card-meta">Owner: Elena Cruz · Nov 30 · Free borrow</p>
+          <span class="next-line" style="color:var(--info-fg);">Step 1 of 4 · Pending approval</span>
+        </a>
+      </div>
+
+      <div class="panel" id="tab-history">
+        <a class="card" href="../../final/handover-pass.html">
+          <div class="card-top">
+            <span class="status-pill done">✓ Returned</span>
+            <span class="role-tag">Borrowing</span>
+          </div>
+          <h3>Aluminum Step Ladder (6ft)</h3>
+          <p class="card-meta">Returned Nov 19 · ₱150 total</p>
+        </a>
+      </div>
+    </section>
+
+    <nav class="nav" aria-label="Main navigation">
+      <a class="nav-item" href="#explore">Explore</a>
+      <a class="nav-item active" href="#activity"><span class="badge-dot">2</span>Activity</a>
+      <a class="nav-item" href="#listings">My Listings</a>
+    </nav>
+  </main>
+  <script>
+    document.querySelectorAll('.seg-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+      });
+    });
+  </script>
+</body>
+</html>

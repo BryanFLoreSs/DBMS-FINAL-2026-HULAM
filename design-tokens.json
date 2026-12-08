@@ -1,0 +1,48 @@
+{
+  "name": "HULAM Field Pass Design Tokens",
+  "version": "1.0.0",
+  "color": {
+    "brand": {
+      "forest": "#193E31",
+      "forestDeep": "#112B22",
+      "forestTint": "#E8F1EC"
+    },
+    "canvas": {
+      "bg": "#F3F4F2",
+      "surface": "#FFFFFF",
+      "surfaceSubtle": "#F7F9F7"
+    },
+    "ink": {
+      "primary": "#141C18",
+      "muted": "#505E56"
+    },
+    "border": {
+      "subtle": "#DDE3DE",
+      "dashed": "#BFC9C2"
+    },
+    "status": {
+      "success": { "fg": "#1E6B3F", "bg": "#DDF1E3" },
+      "attention": { "fg": "#7A4206", "bg": "#FDEBCF" },
+      "danger": { "fg": "#9B2C1E", "bg": "#FBE4DF" },
+      "info": { "fg": "#1F4E7A", "bg": "#E1ECF7" },
+      "neutral": { "fg": "#4E5A52", "bg": "#ECEFEC" }
+    }
+  },
+  "space": {
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "xxl": 32
+  },
+  "radius": {
+    "sm": 10,
+    "md": 14,
+    "lg": 18,
+    "sheet": 22,
+    "pill": 999
+  },
+  "touchTargetMinDp": 48,
+  "primaryCtaMinDp": 52
+}

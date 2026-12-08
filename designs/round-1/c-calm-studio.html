@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HULAM · Round 1C — Calm Split-Focus Sheet</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --sage: #eef4f0;
+      --sage-strong: #dce9e1;
+      --forest: #193e31;
+      --forest-hover: #122e24;
+      --ink: #16211c;
+      --ink-muted: #55645c;
+      --border: #e4ebe6;
+      --attn-fg: #7a4206;
+      --attn-bg: #fef0d6;
+      --radius-xl: 22px;
+      --radius-md: 14px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: #e6ece8;
+      color: var(--ink);
+      display: flex;
+      justify-content: center;
+      padding: 24px 12px;
+      -webkit-font-smoothing: antialiased;
+    }
+    .phone {
+      width: 390px;
+      min-height: 820px;
+      background: var(--bg);
+      border-radius: 34px;
+      border: 8px solid #18201c;
+      box-shadow: 0 24px 60px rgba(18, 30, 24, 0.2);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .topbar {
+      padding: 16px 18px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .back {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--forest);
+      text-decoration: none;
+      min-height: 44px;
+      display: inline-flex;
+      align-items: center;
+    }
+    .pill-role {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--forest);
+      background: var(--sage);
+      padding: 6px 12px;
+      border-radius: 999px;
+    }
+    .stepper {
+      padding: 6px 18px 16px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+    .seg {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .bar {
+      height: 6px;
+      border-radius: 999px;
+      background: var(--border);
+    }
+    .seg.done .bar { background: #2b7a4b; }
+    .seg.active .bar { background: var(--forest); }
+    .seg span {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--ink-muted);
+    }
+    .seg.active span { color: var(--forest); font-weight: 800; }
+    .body {
+      flex: 1;
+      padding: 4px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .item-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--sage);
+      border-radius: var(--radius-md);
+    }
+    .item-strip h1 {
+      font-size: 15.5px;
+      font-weight: 700;
+      line-height: 1.25;
+    }
+    .item-strip p {
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      margin-top: 2px;
+    }
+    .fee-chip {
+      text-align: right;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .fee-chip strong {
+      display: block;
+      font-size: 15px;
+      color: var(--forest);
+    }
+    .fee-chip span {
+      font-size: 11.5px;
+      color: var(--ink-muted);
+    }
+    .focus-card {
+      background: #fff;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-xl);
+      padding: 22px 18px;
+      box-shadow: 0 8px 28px rgba(25, 62, 49, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .turn-chip {
+      align-self: flex-start;
+      background: var(--attn-bg);
+      color: var(--attn-fg);
+      font-size: 12px;
+      font-weight: 800;
+      padding: 6px 11px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .focus-card h2 {
+      font-size: 21px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+    .focus-card p {
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--ink-muted);
+    }
+    .next-preview {
+      margin-top: 4px;
+      padding: 12px 14px;
+      border-radius: var(--radius-md);
+      background: #f8faf9;
+      border: 1px dashed #c7d4cc;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #4f5e56;
+    }
+    .timeline-summary {
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .timeline-summary h3 {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-muted);
+    }
+    .mini-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+    .mini-row strong { color: var(--ink); font-weight: 600; }
+    .footer {
+      padding: 12px 18px 22px;
+      background: var(--bg);
+      border-top: 1px solid var(--border);
+    }
+    .cta {
+      width: 100%;
+      min-height: 54px;
+      border: none;
+      border-radius: 999px;
+      background: var(--forest);
+      color: #fff;
+      font-size: 15.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .cta:hover { background: var(--forest-hover); }
+  </style>
+</head>
+<body>
+  <main class="phone" aria-label="HULAM Handover Pass — Direction C Calm Split-Focus Sheet">
+    <header class="topbar">
+      <a class="back" href="#back">← Activity</a>
+      <span class="pill-role">Lending · Marco Reyes</span>
+    </header>
+
+    <nav class="stepper" aria-label="Handover progress: step 2 of 4">
+      <div class="seg done"><div class="bar"></div><span>1. Approved</span></div>
+      <div class="seg active"><div class="bar"></div><span>2. Deposit</span></div>
+      <div class="seg"><div class="bar"></div><span>3. Release</span></div>
+      <div class="seg"><div class="bar"></div><span>4. Return</span></div>
+    </nav>
+
+    <section class="body">
+      <div class="item-strip">
+        <div>
+          <h1>Heavy-Duty Folding Table (6ft)</h1>
+          <p>Sat, Nov 28 – Sun, Nov 29</p>
+        </div>
+        <div class="fee-chip">
+          <strong>₱300</strong>
+          <span>₱150/day</span>
+        </div>
+      </div>
+
+      <article class="focus-card">
+        <span class="turn-chip">● Your turn · Step 2</span>
+        <h2>Confirm in-person deposit</h2>
+        <p>
+          Meet Marco Reyes in person to settle the deposit. Once you have it in hand, tap below so both of you have a clear record.
+        </p>
+        <div class="next-preview">
+          <span aria-hidden="true">🔒</span>
+          <span><strong>Next up:</strong> “Release item” unlocks right after you confirm the deposit.</span>
+        </div>
+      </article>
+
+      <section class="timeline-summary">
+        <h3>Booking summary</h3>
+        <div class="mini-row"><span>Approved</span><strong>Nov 24 · 2:15 PM</strong></div>
+        <div class="mini-row"><span>Return deadline</span><strong>Nov 29 · 11:59 PM</strong></div>
+        <div class="mini-row"><span>Early return</span><strong>Frees remaining days</strong></div>
+      </section>
+    </section>
+
+    <footer class="footer">
+      <button class="cta" type="button">Confirm deposit received</button>
+    </footer>
+  </main>
+</body>
+</html>
