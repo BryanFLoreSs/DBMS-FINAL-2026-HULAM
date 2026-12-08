@@ -16,3 +16,6 @@ supabase/.temp/
 graphify-out/
 mobile/ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
 mobile/ios/Runner.xcworkspace/xcshareddata/swiftpm/
+
+# Vite dependency cache
+.vite/
