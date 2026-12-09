@@ -185,6 +185,14 @@
     .member .role { margin: 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--success-fg); }
     .member h3 { margin: 0 0 6px; font-size: 20px; line-height: 1.25; }
     .member p.desc { margin: 0; color: var(--muted); font-size: 15.5px; }
+    /* Course: subjects and instructors */
+    .course { margin-top: 48px; }
+    .course h3 { margin: 0 0 16px; font-size: 20px; }
+    .subjects { display: grid; gap: 16px; list-style: none; margin: 0; padding: 0; }
+    @media (min-width: 760px) { .subjects { grid-template-columns: repeat(3, 1fr); } }
+    .subject { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 20px; }
+    .subject .role { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--success-fg); }
+    .subject p { margin: 0; font-size: 17px; font-weight: 600; }
 
     /* Get the app */
     .get { background: var(--forest-deep); color: var(--on-forest); }
@@ -313,7 +321,7 @@
             <p class="eyebrow" style="color: var(--success-fg);">About us</p>
             <h2>The people behind HULAM</h2>
           </div>
-          <p><em>Hulam</em> means “to borrow.” We are a student team that built HULAM as our database systems final project, so that a neighbor's ladder or grass cutter can do more than sit in storage.</p>
+          <p><em>Hulam</em> means “to borrow.” We are a student team from San Isidro College that built HULAM as our final project for Database Management Systems, System Integration, and App Development, so that a neighbor's ladder or grass cutter can do more than sit in storage.</p>
         </div>
 
         <ul class="team">
@@ -358,6 +366,24 @@
             </article>
           </li>
         </ul>
+
+        <div class="course">
+          <h3>Course subjects and instructors · San Isidro College</h3>
+          <ul class="subjects">
+            <li class="subject">
+              <p class="role">Database Management Systems</p>
+              <p>EJ Loudale Cañete</p>
+            </li>
+            <li class="subject">
+              <p class="role">System Integration</p>
+              <p>EJ Loudale Cañete</p>
+            </li>
+            <li class="subject">
+              <p class="role">App Development</p>
+              <p>James Paul Pandan</p>
+            </li>
+          </ul>
+        </div>
       </div>
     </section>
 
@@ -378,7 +404,7 @@
   <footer>
     <div class="wrap foot">
       <span>© 2026 HULAM · Barangay 10, Malaybalay City, Bukidnon</span>
-      <span>A DBMS final project</span>
+      <span>A San Isidro College final project for DBMS, System Integration, and App Development</span>
       <a href="privacy.html">Privacy Policy</a>
       <a href="terms.html">Terms and Conditions</a>
       <a href="delete-account.html">Delete your account</a>

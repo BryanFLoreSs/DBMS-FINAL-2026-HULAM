@@ -13,6 +13,7 @@ import 'hulam_floating_nav_bar.dart';
 import 'resident_theme.dart';
 import 'resident_ui.dart';
 import 'resident_wallet.dart';
+import 'wallet_withdrawal.dart';
 
 /// P2P trust-centric resident Profile tab inspired by Airbnb & Carousell:
 /// identity & verification badges, dual-role activity counts, quick shortcuts,
@@ -807,6 +808,16 @@ class _ResidentProfileTabState extends State<ResidentProfileTab> {
                             widget.client,
                             effectiveWallet,
                           ),
+                          onWithdraw: _walletSummary == null
+                              ? null
+                              : () async {
+                                  final changed = await showWalletWithdrawSheet(
+                                    context,
+                                    widget.client,
+                                    balancePhp: _walletSummary!.balancePhp,
+                                  );
+                                  if (changed && mounted) await _load();
+                                },
                         ),
                         const SizedBox(height: HulamSpace.lg),
                         const _SectionLabel(label: 'Neighbor Journey'),

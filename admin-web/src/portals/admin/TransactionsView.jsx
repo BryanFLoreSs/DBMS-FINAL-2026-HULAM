@@ -10,10 +10,11 @@ import {
 import { dateRange, downloadCsvFile, manila, peso } from '../../lib/formatters.js';
 import { reportWebError } from '../../lib/telemetry.js';
 import { Badge, PaginationBar, SearchBar } from '../../components/SharedUi.jsx';
+import { WithdrawalRequestsPanel } from './WithdrawalRequestsPanel.jsx';
 
 const PAGE_SIZE = 25;
 
-export function TransactionsView({ client, refreshKey, busy, onNotice, onError }) {
+export function TransactionsView({ client, refreshKey, busy, onRunAction, onConfirm, onNotice, onError }) {
   const [subtab, setSubtab] = useState('ledger'); // 'ledger' | 'webhooks'
   const [rows, setRows] = useState([]);
   const [feeSummary, setFeeSummary] = useState(null);
@@ -109,6 +110,15 @@ export function TransactionsView({ client, refreshKey, busy, onNotice, onError }
           )}
         </div>
       </div>
+
+      <WithdrawalRequestsPanel
+        client={client}
+        refreshKey={refreshKey}
+        busy={busy}
+        onRunAction={onRunAction}
+        onConfirm={onConfirm}
+        onError={onError}
+      />
 
       <div className="kpi-grid">
         <article className="kpi-card">

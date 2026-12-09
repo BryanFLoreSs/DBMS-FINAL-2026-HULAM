@@ -49,7 +49,7 @@ Future<void> main() async {
               try {
                 await recoveryClient.auth.resetPasswordForEmail(
                   email,
-                  redirectTo: 'https://hulam-admin.vercel.app/',
+                  redirectTo: 'https://dbms-final-2026-hulam.vercel.app/',
                 );
               } finally {
                 await recoveryClient.dispose();
