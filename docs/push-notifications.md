@@ -27,6 +27,8 @@ The code ships switched off. Until the steps below are done, the app runs as bef
 
 Gradle applies the Google Services plugin only when `google-services.json` exists, so builds without it still work.
 
+`google-services.json` and `GoogleService-Info.plist` are git-ignored: keep them local and never commit them. In Google Cloud Console → **APIs & Services → Credentials**, restrict the Android API key to the `com.hulam.hulam` package and your signing SHA-1, and to the Firebase APIs the app uses.
+
 ## 2. Apply the migration
 
 Apply `20261210000000_push_device_tokens.sql` the same way as the other migrations. It enables `pg_net` where it is available.
