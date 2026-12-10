@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+
+# Firebase client config: download from the Firebase console, never commit.
+# Gradle skips the Google Services plugin when it is missing.
+app/google-services.json
